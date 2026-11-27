@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { decodeSession, SESSION_COOKIE_NAME } from "@/lib/admin/auth/session";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { resolveUserRole } from "@/lib/admin/auth/supabase-user";
 
 export const dynamic = "force-dynamic";
 
@@ -11,9 +11,13 @@ const patchSchema = z.object({
 });
 
 async function requireAdmin() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-  return decodeSession(token);
+  const supabase = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return null;
+  const role = resolveUserRole(user);
+  return role ? user : null;
 }
 
 export async function PATCH(

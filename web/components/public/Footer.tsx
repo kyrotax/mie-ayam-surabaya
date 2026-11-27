@@ -1,58 +1,54 @@
-import Link from "next/link";
+"use client";
+
 import Image from "next/image";
-import { MapPin, Phone, Instagram, Clock, ExternalLink } from "lucide-react";
+import Link from "next/link";
+import { useLiveData } from "@/lib/public/LiveDataContext";
+import { MapPin, Phone, Instagram, Clock } from "lucide-react";
 
 export default function Footer() {
+  const { siteData } = useLiveData();
+
   return (
-    <footer className="bg-[#FAF8F5] border-t border-stone-200 pt-16 pb-12 px-5 sm:px-8 text-stone-700">
-      <div className="max-w-6xl mx-auto">
-        {/* Main Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-10 pb-12 border-b border-stone-200">
-          {/* Brand Column (5 cols) */}
-          <div className="lg:col-span-5 space-y-4">
-            <div className="flex items-center gap-3">
-              <div className="relative w-11 h-11 rounded-full overflow-hidden border-2 border-[#BA382A] shadow-sm shrink-0 bg-white">
+    <footer className="bg-[#1E1612] text-[#E3DDD6]" aria-label="Footer Mie Ayam Surabaya">
+      <div className="mx-auto max-w-6xl px-5 pt-14 pb-10">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-10 pb-12 border-b border-[#34261F]">
+          {/* Kolom 1: Logo + deskripsi 1 kalimat */}
+          <div className="md:col-span-4 space-y-3">
+            <div className="flex items-center gap-2.5">
+              <div className="relative h-10 w-10 rounded-full overflow-hidden border border-[#483329] bg-[#251C17] shrink-0 ring-1 ring-white/10">
                 <Image
-                  src="/images/logo.jpg"
-                  alt="Logo Mie Ayam Surabaya"
+                  src="/images/logo-umkm.jpg"
+                  alt={`Logo ${siteData.brandName}`}
                   fill
                   className="object-cover"
+                  sizes="40px"
                 />
               </div>
-              <div>
-                <div className="flex items-center gap-1.5">
-                  <span className="font-display text-2xl font-bold tracking-tight text-stone-900 uppercase leading-none">
-                    Mie Ayam Surabaya
-                  </span>
-                  <span className="saigetsu-stamp">東方</span>
-                </div>
-                <p className="text-[10px] tracking-[0.2em] uppercase text-stone-500 font-semibold mt-0.5">
-                  Autentik Oriental · Sejak 2024
-                </p>
-              </div>
+              <span className="text-base font-semibold text-white tracking-[-0.02em]">
+                {siteData.brandName}
+              </span>
             </div>
-            <p className="text-sm text-stone-600 font-sans leading-relaxed max-w-sm">
-              Menyajikan mie ayam oriental dengan tekstur kenyal, bumbu gurih meresap, dan topping pilihan melimpah. Warung kuliner keluarga di Sidoarjo, Jawa Timur.
+            <p className="text-sm text-[#B9AEA5] leading-relaxed">
+              Mie kenyal buatan sendiri setiap pagi dengan kuah kaldu sapi gurih dan topping ayam melimpah.
             </p>
           </div>
 
-          {/* Navigation Links (2 cols) */}
-          <div className="lg:col-span-2 space-y-3">
-            <p className="text-xs tracking-[0.15em] uppercase text-[#BA382A] font-bold">
+          {/* Kolom 2: Link anchor & halaman */}
+          <div className="md:col-span-2 space-y-3">
+            <p className="text-xs font-semibold uppercase tracking-wider text-white">
               Navigasi
             </p>
-            <ul className="space-y-2 text-sm font-sans">
+            <ul className="space-y-2 text-sm text-[#B9AEA5]">
               {[
-                { label: "Beranda", href: "/" },
+                { label: "Tentang", href: "/#tentang" },
+                { label: "Menu Unggulan", href: "/#menu" },
                 { label: "Daftar Menu", href: "/menu" },
-                { label: "Tentang Kami", href: "/tentang" },
-                { label: "Lokasi & Jam", href: "/lokasi" },
+                { label: "Galeri", href: "/#galeri" },
+                { label: "Cara Pesan", href: "/#cara-pesan" },
+                { label: "Lokasi", href: "/#lokasi" },
               ].map((item) => (
                 <li key={item.href}>
-                  <Link
-                    href={item.href}
-                    className="text-stone-600 hover:text-[#BA382A] font-medium transition-colors py-1 inline-block"
-                  >
+                  <Link href={item.href} className="hover:text-white transition-colors">
                     {item.label}
                   </Link>
                 </li>
@@ -60,69 +56,103 @@ export default function Footer() {
             </ul>
           </div>
 
-          {/* Operating Hours (2 cols) */}
-          <div className="lg:col-span-2 space-y-3">
-            <p className="text-xs tracking-[0.15em] uppercase text-[#BA382A] font-bold flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5 text-[#BA382A]" aria-hidden="true" />
-              <span>Jam Buka</span>
+          {/* Kolom 3: Kontak */}
+          <div className="md:col-span-3 space-y-3">
+            <p className="text-xs font-semibold uppercase tracking-wider text-white">
+              Kontak
             </p>
-            <p className="text-sm text-stone-800 font-bold font-sans">
-              Setiap Hari
-            </p>
-            <p className="text-sm font-display font-bold text-[#BA382A]">
-              09.00 sampai 21.00 WIB
-            </p>
-            <p className="text-xs text-stone-500 leading-relaxed">
-              Makan di tempat, bawa pulang, dan pesanan WhatsApp / Gojek.
-            </p>
+            <ul className="space-y-2.5 text-sm text-[#B9AEA5]">
+              <li>
+                <a
+                  href={`https://wa.me/${siteData.kontak.wa}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 hover:text-white transition-colors"
+                >
+                  <Phone className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>{siteData.kontak.waDisplay}</span>
+                </a>
+              </li>
+              <li>
+                <a
+                  href={siteData.sosmed.igUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 hover:text-white transition-colors"
+                >
+                  <Instagram className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>{siteData.sosmed.ig}</span>
+                </a>
+              </li>
+              <li>
+                <a
+                  href={siteData.sosmed.tiktokUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 hover:text-white transition-colors"
+                >
+                  <svg className="w-4 h-4 shrink-0 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64c.298-.002.595.042.88.13V9.4a6.33 6.33 0 0 0-1-.08A6.34 6.34 0 0 0 3 15.66a6.34 6.34 0 0 0 10.82 4.47 6.27 6.27 0 0 0 1.88-4.47V8.76a8.28 8.28 0 0 0 4.89 1.57V6.89a4.84 4.84 0 0 1-1-.2z" />
+                  </svg>
+                  <span>{siteData.sosmed.tiktok}</span>
+                </a>
+              </li>
+              {siteData.sosmed.gofoodUrl && (
+                <li>
+                  <a
+                    href={siteData.sosmed.gofoodUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 text-[#FF6B6B] hover:text-white transition-colors font-medium"
+                  >
+                    <div className="relative h-4 w-4 shrink-0">
+                      <Image
+                        src="/images/gofood-icon.png"
+                        alt="GoFood"
+                        fill
+                        className="object-contain"
+                        sizes="16px"
+                      />
+                    </div>
+                    <span>Order di GoFood</span>
+                  </a>
+                </li>
+              )}
+              <li>
+                <a
+                  href={siteData.kontak.mapsLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-start gap-2 hover:text-white transition-colors"
+                >
+                  <MapPin className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>Taman Pinang Indah, Sidoarjo</span>
+                </a>
+              </li>
+            </ul>
           </div>
 
-          {/* Contact & Address (3 cols) */}
-          <div className="lg:col-span-3 space-y-3">
-            <p className="text-xs tracking-[0.15em] uppercase text-[#BA382A] font-bold">
-              Kontak & Alamat
+          {/* Kolom 4: Jam Buka */}
+          <div className="md:col-span-3 space-y-3">
+            <p className="text-xs font-semibold uppercase tracking-wider text-white">
+              Jam Buka
             </p>
-            <div className="space-y-2.5 text-sm font-sans">
-              <div className="flex items-start gap-2.5 text-stone-600">
-                <MapPin className="w-4 h-4 text-[#BA382A] shrink-0 mt-0.5" aria-hidden="true" />
-                <span className="text-xs leading-relaxed">
-                  Taman Pinang Indah, Sidoarjo, Jawa Timur
-                </span>
+            <div className="space-y-1.5 text-sm text-[#B9AEA5]">
+              <div className="flex items-center gap-2 text-white font-medium">
+                <Clock className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Selasa – Minggu</span>
               </div>
-              <a
-                href="https://wa.me/6282319195854"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-2.5 text-stone-700 hover:text-[#BA382A] transition-colors group"
-                aria-label="Nomor WhatsApp 0823-1919-5854 (buka di tab baru)"
-              >
-                <Phone className="w-4 h-4 text-[#BA382A] shrink-0" aria-hidden="true" />
-                <span className="font-semibold text-xs">0823-1919-5854</span>
-                <ExternalLink className="w-3 h-3 text-stone-400 group-hover:text-[#BA382A]" aria-hidden="true" />
-              </a>
-              <a
-                href="https://www.instagram.com/mieayamsurabaya_/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-2.5 text-stone-700 hover:text-[#BA382A] transition-colors group"
-                aria-label="Instagram @mieayamsurabaya_ (buka di tab baru)"
-              >
-                <Instagram className="w-4 h-4 text-[#BA382A] shrink-0" aria-hidden="true" />
-                <span className="font-semibold text-xs">@mieayamsurabaya_</span>
-                <ExternalLink className="w-3 h-3 text-stone-400 group-hover:text-[#BA382A]" aria-hidden="true" />
-              </a>
+              <p>13.00 – Habis</p>
+              <p className="text-xs text-[#8A7C72]">Senin Libur</p>
             </div>
           </div>
         </div>
 
-        {/* Bottom Bar */}
-        <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-stone-500 font-sans">
-          <p>© {new Date().getFullYear()} Mie Ayam Surabaya. Seluruh hak cipta dilindungi.</p>
-          <div className="flex items-center gap-4">
-            <span className="text-[11px] tracking-wider uppercase text-stone-400 font-semibold">
-              UMKM Kuliner Oriental Sidoarjo
-            </span>
-          </div>
+        <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#B9AEA5]">
+          <p>© {new Date().getFullYear()} {siteData.brandName}. Hak cipta dilindungi.</p>
+          <Link href="/admin/login" className="hover:text-white transition-colors">
+            Portal Admin
+          </Link>
         </div>
       </div>
     </footer>
