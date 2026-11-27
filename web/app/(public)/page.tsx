@@ -2,6 +2,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { prisma } from "@/lib/db";
 import StatusSign from "@/components/public/StatusSign";
+import ChatWidget from "@/components/public/ChatWidget";
 import { formatRupiah } from "@/lib/utils";
 import { MapPin, Clock, MessageCircle, ExternalLink, ArrowRight } from "lucide-react";
 
@@ -656,6 +657,7 @@ export default async function HomePage() {
         </div>
       </section>
 
+      <ChatWidget />
     </div>
   );
 }

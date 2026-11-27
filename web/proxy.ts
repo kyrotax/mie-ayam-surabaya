@@ -3,7 +3,7 @@ import type { NextRequest } from "next/server";
 import { decodeSession, SESSION_COOKIE_NAME } from "./lib/admin/auth/session";
 import { canAccess } from "./lib/admin/permissions";
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
   // Hanya periksa rute /admin
