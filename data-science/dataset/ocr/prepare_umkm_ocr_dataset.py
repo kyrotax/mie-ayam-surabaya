@@ -2,14 +2,16 @@
 Dataset Preparation Pipeline Tahap 2A — Custom OCR UMKM Mie Ayam Surabaya.
 
 Menyusun dataset train/val/test bebas kebocoran data (page-level & device-aware split):
-1. Held-out REAL TEST pages : page_003, page_005, page_009, page_013 (mencakup 13 kelas & multi-device)
-2. Held-out REAL VAL pages  : page_007, page_011, page_014 (mencakup 13 kelas & multi-device)
-3. DEV / TRAIN pages        : page_001, page_002, page_004, page_006, page_008, page_010, page_012, page_015
+1. Held-out REAL TEST pages : page_003, page_005, page_009, page_013, page_019 (mencakup 13 kelas & multi-device)
+2. Held-out REAL VAL pages  : page_007, page_011, page_014, page_017 (mencakup 13 kelas & multi-device)
+3. DEV / TRAIN pages        : page_001, page_002, page_004, page_006, page_008, page_010, page_012, page_015, page_016, page_018
 4. Memanfaatkan segmentasi ml/app/pipeline/preprocess.py, membersihkan kotak centang kosong,
    fragmen tepi, dan harga kolom kanan, lalu menjalankan bootstrap Stage-0 (font sintetis + MNIST)
    + Monotone Dynamic Programming gabungan (qty + item) dengan gerbang keamanan 1-to-1 per-crop.
 5. Menginventarisasi kandidat potongan non-menu / noise / spiral / background / kotak centang ke
-   `_unknown_candidates/` sebagai persiapan kelas `unknown` pada Tahap 2B.
+   `_unknown_candidates/` (termasuk foto artefak opsional dari `unknown_raw/`) sebagai persiapan kelas `unknown` pada Tahap 2B.
+6. Mendukung mode `--validate-only` untuk memeriksa kelengkapan file, validitas label 13 kelas,
+   dan perbandingan jumlah baris GT vs deteksi `preprocess.py` pada halaman baru (`page_016+`) sebelum panen penuh.
 """
 
 import argparse
@@ -23,7 +25,7 @@ import sys
 import tempfile
 from collections import Counter
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 import cv2
 import numpy as np
@@ -40,6 +42,8 @@ if str(ML_DIR) not in sys.path:
     sys.path.insert(0, str(ML_DIR))
 
 from app.pipeline.preprocess import (  # noqa: E402
+    build_ink_mask,
+    decode_image_bytes,
     normalize_crop_for_ocr,
     segment_left_column_rows,
     split_row_qty_and_item_bboxes,
@@ -54,12 +58,17 @@ CLASSES = [
     "MA", "MB", "MK", "MP",
     "air mineral", "es teh", "es teler", "teh hangat",
 ]
+QTY_CLASSES = {"1", "2", "3", "4", "5"}
 SHORT_MENU_CODES = {"MA", "MB", "MK", "MP"}
+VALID_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".heic"}
 
 # Pemisahan page-level & device-aware bebas leakage (semua 13 kelas terwakili di train/val/test)
-TRAIN_PAGES = {"page_001", "page_002", "page_004", "page_006", "page_008", "page_010", "page_012", "page_015"}
-VAL_PAGES = {"page_007", "page_011", "page_014"}
-TEST_PAGES = {"page_003", "page_005", "page_009", "page_013"}
+TRAIN_PAGES = {
+    "page_001", "page_002", "page_004", "page_006", "page_008",
+    "page_010", "page_012", "page_015", "page_016", "page_018",
+}
+VAL_PAGES = {"page_007", "page_011", "page_014", "page_017"}
+TEST_PAGES = {"page_003", "page_005", "page_009", "page_013", "page_019"}
 
 # Split font ketat agar generalisasi diuji pada gaya tulisan yang belum pernah dilihat model
 TRAIN_FONTS = [
@@ -132,21 +141,52 @@ def normalize_gt_item(item_raw: str) -> Optional[str]:
     return mapping.get(key)
 
 
-def parse_label_file(label_path: Path) -> List[Tuple[str, str]]:
-    """Membaca baris pasangan (qty, menu_class) dari *_label.txt dan membuang baris TOTAL."""
+def parse_label_file_with_errors(label_path: Path) -> Tuple[List[Tuple[str, str]], List[Dict[str, Any]]]:
+    """
+    Membaca baris pasangan (qty, menu_class) dari *_label.txt, mengabaikan baris kosong & TOTAL:,
+    serta melaporkan baris yang melanggar format atau di luar 13 kelas resmi.
+    """
     pairs: List[Tuple[str, str]] = []
+    errors: List[Dict[str, Any]] = []
     with open(label_path, "r", encoding="utf-8", errors="replace") as fh:
-        for raw in fh:
+        for line_no, raw in enumerate(fh, start=1):
             line = raw.strip()
             if not line or line.upper().startswith("TOTAL:"):
                 continue
             m = re.match(r"^(\d+)\s+(.+)$", line)
             if not m:
+                errors.append({
+                    "line_no": line_no,
+                    "line": line,
+                    "reason": "Format baris tidak dikenali (harus '<qty> <menu>' atau 'TOTAL: <angka>').",
+                })
                 continue
             qty_str, item_str = m.group(1), m.group(2)
             norm_item = normalize_gt_item(item_str)
-            if qty_str in {"1", "2", "3", "4", "5"} and norm_item in CLASSES:
-                pairs.append((qty_str, norm_item))
+            if qty_str not in QTY_CLASSES:
+                errors.append({
+                    "line_no": line_no,
+                    "line": line,
+                    "reason": f"Qty '{qty_str}' di luar kelas resmi {sorted(QTY_CLASSES)}.",
+                })
+                continue
+            if norm_item is None or norm_item not in CLASSES:
+                errors.append({
+                    "line_no": line_no,
+                    "line": line,
+                    "reason": (
+                        f"Menu '{item_str}' tidak dikenal. Kelas resmi: "
+                        "MA, MB, MK, MP, Air Mineral, Es Teh, Es Teler, Teh Hangat."
+                    ),
+                })
+                continue
+            pairs.append((qty_str, norm_item))
+    return pairs, errors
+
+
+def parse_label_file(label_path: Path) -> List[Tuple[str, str]]:
+    """Membaca baris pasangan (qty, menu_class) dari *_label.txt dan membuang baris TOTAL."""
+    pairs, _ = parse_label_file_with_errors(label_path)
     return pairs
 
 
@@ -628,12 +668,54 @@ def _dp_align_rows_to_gt(
     return aligned
 
 
-def _page_split_name(page_id: str) -> str:
-    if page_id in TEST_PAGES:
+def parse_page_list(raw_values: Optional[Iterable[str]]) -> Optional[Set[str]]:
+    """Mem-parse daftar page ID dari argumen CLI (mendukung pemisah spasi maupun koma)."""
+    if raw_values is None:
+        return None
+    pages: Set[str] = set()
+    for token in raw_values:
+        for part in str(token).split(","):
+            cleaned = part.strip()
+            if cleaned:
+                pages.add(cleaned)
+    return pages
+
+
+def resolve_split_pages(
+    val_pages: Optional[Iterable[str]] = None,
+    test_pages: Optional[Iterable[str]] = None,
+) -> Tuple[Set[str], Set[str], Set[str]]:
+    """
+    Menghasilkan set halaman (train, val, test) tanpa kebocoran data.
+    Jika val_pages/test_pages diberikan, nilai tersebut meng-override VAL_PAGES/TEST_PAGES default.
+    """
+    active_val = set(VAL_PAGES) if val_pages is None else set(val_pages)
+    active_test = set(TEST_PAGES) if test_pages is None else set(test_pages)
+    overlap = active_val & active_test
+    if overlap:
+        raise ValueError(f"Page leakage antara VAL dan TEST: {sorted(overlap)}")
+    known_pages = TRAIN_PAGES | VAL_PAGES | TEST_PAGES
+    active_train = known_pages - active_val - active_test
+    return active_train, active_val, active_test
+
+
+def _page_split_name(
+    page_id: str,
+    val_pages: Optional[Set[str]] = None,
+    test_pages: Optional[Set[str]] = None,
+) -> str:
+    active_val = VAL_PAGES if val_pages is None else val_pages
+    active_test = TEST_PAGES if test_pages is None else test_pages
+    if page_id in active_test:
         return "test"
-    if page_id in VAL_PAGES:
+    if page_id in active_val:
         return "val"
     return "train"
+
+
+def _extract_page_num(page_id: str) -> Optional[int]:
+    m = re.search(r"(\d+)$", page_id)
+    return int(m.group(1)) if m else None
 
 
 def _save_unknown_candidate(
@@ -644,14 +726,374 @@ def _save_unknown_candidate(
     stem: str,
     idx: int,
     unk_dir: Optional[Path],
-) -> None:
-    if unk_dir is None:
-        return
+) -> bool:
     crop = _crop_padded(img, bbox, pad=3)
     if crop is None or crop.size == 0 or crop.shape[0] < 6 or crop.shape[1] < 4:
-        return
-    pil_unk = normalize_crop_for_ocr(crop)
-    pil_unk.save(unk_dir / f"{category}__{page_id}__{stem}__u{idx:03d}.png")
+        return False
+    if unk_dir is not None:
+        pil_unk = normalize_crop_for_ocr(crop)
+        pil_unk.save(unk_dir / f"{category}__{page_id}__{stem}__u{idx:03d}.png")
+    return True
+
+
+def _extract_clean_rows_from_image(
+    img_bytes: bytes,
+    page_id: str = "",
+    stem: str = "",
+    unk_dir: Optional[Path] = None,
+    unknown_counts: Optional[Counter] = None,
+) -> Tuple[Optional[np.ndarray], List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """
+    Menjalankan segment_left_column_rows() lalu pembersihan token, penyaringan speckle/low-ink,
+    dan penyaringan x-outlier agar identik antara tahap validasi dan panen dataset.
+    """
+    img, raw_rows = segment_left_column_rows(img_bytes)
+    if img is None or not raw_rows:
+        return img, [], []
+
+    med_rh = float(np.median([r["row_bbox"][3] for r in raw_rows]))
+    clean_rows: List[Dict[str, Any]] = []
+    unk_seq = 0
+
+    for raw_r in raw_rows:
+        cleaned_r, stripped_unks = _clean_row_tokens(img, raw_r, med_rh)
+        for cat, ubox in stripped_unks:
+            if unknown_counts is not None:
+                unknown_counts[cat] += 1
+            if unk_dir is not None:
+                _save_unknown_candidate(img, ubox, cat, page_id, stem, unk_seq, unk_dir)
+                unk_seq += 1
+        if cleaned_r is None:
+            continue
+        _, _, bw, bh = cleaned_r["row_bbox"]
+        if bh > med_rh * 1.85 or bw > img.shape[1] * 0.55:
+            continue
+        row_crop = _crop_padded(img, cleaned_r["row_bbox"], pad=3)
+        if not _is_clean_stroke_crop(row_crop, min_largest_h=max(9, int(med_rh * 0.36))):
+            if unknown_counts is not None:
+                unknown_counts["speckle_or_low_ink"] += 1
+            if unk_dir is not None:
+                _save_unknown_candidate(img, cleaned_r["row_bbox"], "speckle", page_id, stem, unk_seq, unk_dir)
+                unk_seq += 1
+            continue
+        clean_rows.append(cleaned_r)
+
+    if len(clean_rows) >= 4:
+        anchor_x = float(np.median([r["row_bbox"][0] for r in clean_rows]))
+        kept_rows: List[Dict[str, Any]] = []
+        for cr in clean_rows:
+            rx = cr["row_bbox"][0]
+            if rx > anchor_x + max(48.0, med_rh * 1.85) or rx < anchor_x - max(55.0, med_rh * 1.85):
+                if unknown_counts is not None:
+                    unknown_counts["x_outlier_noise"] += 1
+                if unk_dir is not None:
+                    _save_unknown_candidate(img, cr["row_bbox"], "outlier", page_id, stem, unk_seq, unk_dir)
+                    unk_seq += 1
+            else:
+                kept_rows.append(cr)
+        clean_rows = kept_rows
+
+    return img, raw_rows, clean_rows
+
+
+def _bbox_iou(box_a: List[int], box_b: List[int]) -> float:
+    ax1, ay1, aw, ah = box_a
+    bx1, by1, bw, bh = box_b
+    ax2, ay2 = ax1 + aw, ay1 + ah
+    bx2, by2 = bx1 + bw, by1 + bh
+    ix1, iy1 = max(ax1, bx1), max(ay1, by1)
+    ix2, iy2 = min(ax2, bx2), min(ay2, by2)
+    inter = max(0, ix2 - ix1) * max(0, iy2 - iy1)
+    if inter <= 0:
+        return 0.0
+    union = aw * ah + bw * bh - inter
+    return float(inter) / float(max(1, union))
+
+
+def _collect_unknown_raw_crops(
+    img: np.ndarray,
+    raw_rows: List[Dict[str, Any]],
+    max_extra_contours: int = 20,
+) -> List[Tuple[str, List[int]]]:
+    """
+    Mengambil kandidat crop kelas `unknown` dari foto artefak tanpa label (kawat spiral,
+    coretan, catatan non-menu) baik dari baris terdeteksi maupun kontur artefak bebas.
+    """
+    candidates: List[Tuple[str, List[int]]] = []
+    seen_boxes: List[List[int]] = []
+
+    for row in raw_rows:
+        toks = [list(t) for t in (row.get("token_bboxes") or [])]
+        boxes = toks if len(toks) > 1 else [list(row["row_bbox"])]
+        for box in boxes:
+            crop = _crop_padded(img, box, pad=4)
+            if _is_clean_stroke_crop(crop, min_largest_h=9):
+                candidates.append(("unknown_raw_row", box))
+                seen_boxes.append(box)
+
+    if len(candidates) < 4:
+        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY) if len(img.shape) == 3 else img.copy()
+        h_img, w_img = gray.shape[:2]
+        bg_k = max(31, (max(h_img, w_img) // 12) | 1)
+        bg = cv2.GaussianBlur(gray, (bg_k, bg_k), 0)
+        norm = np.clip((gray.astype(np.float32) / np.maximum(bg.astype(np.float32), 1.0)) * 220.0, 0, 255).astype(np.uint8)
+        block_size = max(15, (max(h_img, w_img) // 50) | 1)
+        thresh = cv2.adaptiveThreshold(
+            cv2.GaussianBlur(norm, (3, 3), 0),
+            255,
+            cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
+            cv2.THRESH_BINARY_INV,
+            block_size,
+            12,
+        )
+        # Buang garis panjang lurus buku agar yang terambil hanya spiral, coretan, atau catatan
+        h_open = cv2.morphologyEx(thresh, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (max(32, int(w_img * 0.12)), 1)))
+        v_open = cv2.morphologyEx(thresh, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (1, max(55, int(h_img * 0.08)))))
+        art_mask = cv2.subtract(cv2.subtract(thresh, h_open), v_open)
+        contours, _ = cv2.findContours(art_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        extra_added = 0
+        for cnt in contours:
+            bx, by, bw, bh = cv2.boundingRect(cnt)
+            if bh < 12 or bw < 8 or (bw * bh) < 120:
+                continue
+            if bh > h_img * 0.25 or bw > w_img * 0.45:
+                continue
+            box = [bx, by, bw, bh]
+            if any(_bbox_iou(box, prev) >= 0.40 for prev in seen_boxes):
+                continue
+            crop = _crop_padded(img, box, pad=4)
+            if _is_clean_stroke_crop(crop, min_largest_h=10):
+                candidates.append(("unknown_raw_art", box))
+                seen_boxes.append(box)
+                extra_added += 1
+                if extra_added >= max_extra_contours:
+                    break
+
+    return candidates
+
+
+def _resolve_unknown_raw_dir(raw_dir: Path, unknown_raw_dir: Optional[Path] = None) -> Optional[Path]:
+    if unknown_raw_dir is not None:
+        return unknown_raw_dir
+    default_dir = raw_dir / "unknown_raw"
+    return default_dir if default_dir.is_dir() else None
+
+
+def _harvest_unknown_raw_dir(
+    unk_raw_dir: Optional[Path],
+    unk_dir: Optional[Path],
+    unknown_counts: Counter,
+    dry_run: bool = False,
+) -> Dict[str, Any]:
+    """Memanen crop artefak `unknown` dari folder `unknown_raw/` tanpa memerlukan *_label.txt."""
+    if unk_raw_dir is None:
+        return {"enabled": False, "dir": None, "images": []}
+    if not unk_raw_dir.exists() or not unk_raw_dir.is_dir():
+        raise FileNotFoundError(f"Direktori unknown_raw tidak ditemukan: {unk_raw_dir}")
+
+    img_files = sorted(f for f in unk_raw_dir.iterdir() if f.is_file() and f.suffix.lower() in VALID_IMAGE_EXTS)
+    audits: List[Dict[str, Any]] = []
+    for img_path in img_files:
+        if "rotate" in img_path.name.lower():
+            audits.append({"image": img_path.name, "status": "SKIP_ROTATE", "crops": 0})
+            continue
+        img_bytes = img_path.read_bytes()
+        img, raw_rows = segment_left_column_rows(img_bytes)
+        if img is None:
+            audits.append({"image": img_path.name, "status": "INVALID_IMAGE", "crops": 0})
+            continue
+        crops = _collect_unknown_raw_crops(img, raw_rows)
+        saved = 0
+        for idx, (cat, bbox) in enumerate(crops):
+            ok = _save_unknown_candidate(
+                img,
+                bbox,
+                cat,
+                "unknown_raw",
+                img_path.stem,
+                idx,
+                None if dry_run else unk_dir,
+            )
+            if ok:
+                unknown_counts[cat] += 1
+                saved += 1
+        audits.append({"image": img_path.name, "status": "HARVESTED_UNKNOWN", "crops": saved})
+
+    return {"enabled": True, "dir": str(unk_raw_dir), "images": audits}
+
+
+def validate_dataset_pages(
+    raw_dir: Path = RAW_UMKM_DIR,
+    val_pages: Optional[Iterable[str]] = None,
+    test_pages: Optional[Iterable[str]] = None,
+    unknown_raw_dir: Optional[Path] = None,
+    new_page_min_num: int = 16,
+    check_all_detection: bool = False,
+) -> Dict[str, Any]:
+    """
+    Memvalidasi seluruh folder page_* (dan unknown_raw opsional) di DATASET_TULIS secara read-only:
+    1. Minimal 1 gambar valid (.jpg/.jpeg/.png/.heic) dan 1 file *_label.txt per page_*.
+    2. Seluruh pasangan (qty, item) valid terhadap 13 kelas resmi tanpa baris typo/tak dikenal.
+    3. Perbandingan jumlah baris GT vs jumlah baris terdeteksi preprocess.py untuk halaman baru (page_016+).
+    """
+    if not raw_dir.exists():
+        raise FileNotFoundError(f"Direktori dataset mentah tidak ditemukan: {raw_dir}")
+
+    active_train, active_val, active_test = resolve_split_pages(val_pages=val_pages, test_pages=test_pages)
+    errors: List[str] = []
+    warnings: List[str] = []
+    page_reports: Dict[str, Dict[str, Any]] = {}
+
+    page_dirs = [p for p in sorted(raw_dir.glob("page_*")) if p.is_dir()]
+    if not page_dirs:
+        errors.append(f"Tidak ada folder page_* ditemukan di {raw_dir}")
+
+    print("=" * 72)
+    print(f"VALIDATING DATASET_TULIS (READ-ONLY) | raw={raw_dir}")
+    print("=" * 72)
+
+    new_page_detection_rows: List[Dict[str, Any]] = []
+    for page_dir in page_dirs:
+        page_id = page_dir.name
+        split_name = _page_split_name(page_id, val_pages=active_val, test_pages=active_test)
+        label_files = sorted(page_dir.glob("*_label.txt"))
+        img_files = sorted(f for f in page_dir.iterdir() if f.is_file() and f.suffix.lower() in VALID_IMAGE_EXTS)
+
+        page_err: List[str] = []
+        valid_images: List[Path] = []
+        invalid_images: List[str] = []
+        for img_path in img_files:
+            img_bytes = img_path.read_bytes()
+            if decode_image_bytes(img_bytes) is None:
+                invalid_images.append(img_path.name)
+                page_err.append(f"[{page_id}] File gambar rusak / gagal didekode: {img_path.name}")
+            else:
+                valid_images.append(img_path)
+
+        if not valid_images:
+            page_err.append(f"[{page_id}] Minimal harus memiliki 1 file gambar valid (.jpg/.jpeg/.png/.heic).")
+        elif all("rotate" in f.name.lower() for f in valid_images):
+            warnings.append(f"[{page_id}] Semua gambar mengandung 'rotate' di nama file sehingga akan dilewati saat panen.")
+
+        gt_pairs: List[Tuple[str, str]] = []
+        label_errors: List[Dict[str, Any]] = []
+        label_file_name: Optional[str] = None
+        if not label_files:
+            page_err.append(f"[{page_id}] Tidak ditemukan file *_label.txt.")
+        else:
+            if len(label_files) > 1:
+                warnings.append(f"[{page_id}] Ditemukan >1 file *_label.txt; memakai {label_files[0].name}.")
+            label_file_name = label_files[0].name
+            gt_pairs, label_errors = parse_label_file_with_errors(label_files[0])
+            for err in label_errors:
+                page_err.append(
+                    f"[{page_id}/{label_file_name}] Baris {err['line_no']} ('{err['line']}'): {err['reason']}"
+                )
+            if not gt_pairs:
+                page_err.append(f"[{page_id}/{label_file_name}] Tidak ada pasangan (qty, item) valid.")
+
+        page_num = _extract_page_num(page_id)
+        should_check_det = check_all_detection or (page_num is not None and page_num >= new_page_min_num)
+        det_checks: List[Dict[str, Any]] = []
+        if should_check_det and valid_images:
+            for img_path in valid_images:
+                if "rotate" in img_path.name.lower():
+                    det_checks.append({
+                        "image": img_path.name,
+                        "status": "SKIP_ROTATE",
+                        "raw_rows": 0,
+                        "clean_rows": 0,
+                        "gt_rows": len(gt_pairs),
+                        "diff": None,
+                    })
+                    continue
+                _, raw_rows, clean_rows = _extract_clean_rows_from_image(img_path.read_bytes())
+                diff = len(clean_rows) - len(gt_pairs)
+                status = "1-to-1 OK" if gt_pairs and diff == 0 else (f"SELISIH({diff:+d})" if gt_pairs else "NO_GT")
+                row_info = {
+                    "image": img_path.name,
+                    "status": status,
+                    "raw_rows": len(raw_rows),
+                    "clean_rows": len(clean_rows),
+                    "gt_rows": len(gt_pairs),
+                    "diff": diff,
+                }
+                det_checks.append(row_info)
+                new_page_detection_rows.append({"page_id": page_id, "split": split_name, **row_info})
+
+        errors.extend(page_err)
+        page_reports[page_id] = {
+            "split": split_name,
+            "label_file": label_file_name,
+            "gt_rows": len(gt_pairs),
+            "valid_images": [f.name for f in valid_images],
+            "invalid_images": invalid_images,
+            "label_errors": label_errors,
+            "detection_checks": det_checks,
+            "ok": len(page_err) == 0,
+        }
+
+        status_tag = "OK" if not page_err else "ERROR"
+        print(
+            f" - {page_id:<8} | split={split_name:<5} | imgs={len(valid_images)} | "
+            f"gt_rows={len(gt_pairs):>2} | {status_tag}"
+        )
+        for e in page_err:
+            print(f"     [!] {e}")
+
+    print("\nPERBANDINGAN GT VS DETEKSI PREPROCESS.PY (HALAMAN BARU page_016+):")
+    if new_page_detection_rows:
+        for item in new_page_detection_rows:
+            print(
+                f" - {item['page_id']} ({item['split']}) | {item['image']:<26} | "
+                f"GT={item['gt_rows']:>2} | raw={item['raw_rows']:>2} | clean={item['clean_rows']:>2} | {item['status']}"
+            )
+    else:
+        print(f" - Belum ada folder halaman baru (page_{new_page_min_num:03d}+) di {raw_dir}.")
+
+    unk_report: Dict[str, Any] = {"enabled": False, "dir": None, "valid_images": 0, "invalid_images": [], "candidate_crops": 0}
+    resolved_unk_dir = _resolve_unknown_raw_dir(raw_dir, unknown_raw_dir)
+    if unknown_raw_dir is not None and (not unknown_raw_dir.exists() or not unknown_raw_dir.is_dir()):
+        errors.append(f"Direktori --unknown-raw-dir tidak ditemukan: {unknown_raw_dir}")
+    elif resolved_unk_dir is not None:
+        unk_report["enabled"] = True
+        unk_report["dir"] = str(resolved_unk_dir)
+        unk_imgs = sorted(f for f in resolved_unk_dir.iterdir() if f.is_file() and f.suffix.lower() in VALID_IMAGE_EXTS)
+        for img_path in unk_imgs:
+            if "rotate" in img_path.name.lower():
+                continue
+            img, raw_rows = segment_left_column_rows(img_path.read_bytes())
+            if img is None:
+                unk_report["invalid_images"].append(img_path.name)
+                errors.append(f"[unknown_raw] File gambar rusak / gagal didekode: {img_path.name}")
+            else:
+                unk_report["valid_images"] += 1
+                unk_report["candidate_crops"] += len(_collect_unknown_raw_crops(img, raw_rows))
+        print(
+            f"\nUNKNOWN_RAW ({resolved_unk_dir.name}): valid_imgs={unk_report['valid_images']}, "
+            f"kandidat_crop_unknown={unk_report['candidate_crops']}"
+        )
+
+    if warnings:
+        print("\nPERINGATAN:")
+        for w in warnings:
+            print(f" - {w}")
+
+    ok = len(errors) == 0
+    print(f"\nSTATUS VALIDASI: {'PASS (SIAP PANEN)' if ok else f'GAGAL ({len(errors)} error)'}")
+    return {
+        "ok": ok,
+        "raw_dir": str(raw_dir),
+        "split_pages_config": {
+            "train": sorted(active_train | {p for p in page_reports if page_reports[p]["split"] == "train"}),
+            "val": sorted(active_val),
+            "test": sorted(active_test),
+        },
+        "errors": errors,
+        "warnings": warnings,
+        "pages": page_reports,
+        "unknown_raw": unk_report,
+    }
 
 
 def prepare_dataset(
@@ -661,14 +1103,22 @@ def prepare_dataset(
     mnist_cache: Optional[Path] = None,
     stage0_samples: int = 100,
     stage0_epochs: int = 6,
+    val_pages: Optional[Iterable[str]] = None,
+    test_pages: Optional[Iterable[str]] = None,
+    unknown_raw_dir: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Menjalankan ekstraksi real crops, pemisahan train/val/test, penyeimbangan sintetis, dan audit."""
-    assert TRAIN_PAGES.isdisjoint(VAL_PAGES), "Page leakage antara TRAIN dan VAL!"
-    assert TRAIN_PAGES.isdisjoint(TEST_PAGES), "Page leakage antara TRAIN dan TEST!"
-    assert VAL_PAGES.isdisjoint(TEST_PAGES), "Page leakage antara VAL dan TEST!"
+    active_train, active_val, active_test = resolve_split_pages(val_pages=val_pages, test_pages=test_pages)
+    assert active_train.isdisjoint(active_val), "Page leakage antara TRAIN dan VAL!"
+    assert active_train.isdisjoint(active_test), "Page leakage antara TRAIN dan TEST!"
+    assert active_val.isdisjoint(active_test), "Page leakage antara VAL dan TEST!"
 
     if not raw_dir.exists():
         raise FileNotFoundError(f"Direktori dataset mentah tidak ditemukan: {raw_dir}")
+
+    resolved_unk_raw = _resolve_unknown_raw_dir(raw_dir, unknown_raw_dir)
+    if unknown_raw_dir is not None and (not unknown_raw_dir.exists() or not unknown_raw_dir.is_dir()):
+        raise FileNotFoundError(f"Direktori unknown_raw tidak ditemukan: {unknown_raw_dir}")
 
     train_dir = out_dir / "train"
     val_dir = out_dir / "val"
@@ -701,7 +1151,7 @@ def prepare_dataset(
         )
 
     class_to_idx = {c: idx for idx, c in enumerate(s0_classes)}
-    menu_indices = [class_to_idx[c] for c in CLASSES if c not in {"1", "2", "3", "4", "5"}]
+    menu_indices = [class_to_idx[c] for c in CLASSES if c not in QTY_CLASSES]
     qty_indices = [class_to_idx[c] for c in ("1", "2", "3", "4", "5")]
     tfm = transforms.Compose([
         transforms.Resize((64, 128)),
@@ -711,29 +1161,32 @@ def prepare_dataset(
 
     print("[2/4] Mengekstrak & memverifikasi crop nyata 1-to-1 dari DATASET_TULIS (train/val/test)...")
     counts_real = {sp: {c: 0 for c in CLASSES} for sp in ("train", "val", "test")}
-    split_pages_harvested: Dict[str, set] = {"train": set(), "val": set(), "test": set()}
+    split_pages_harvested: Dict[str, Set[str]] = {"train": set(), "val": set(), "test": set()}
     unknown_counts: Counter = Counter()
     page_audit: Dict[str, Dict[str, Any]] = {}
+    discovered_train_pages: Set[str] = set(active_train)
 
     for page_dir in sorted(raw_dir.glob("page_*")):
         if not page_dir.is_dir():
             continue
         page_id = page_dir.name
-        label_files = list(page_dir.glob("*_label.txt"))
+        label_files = sorted(page_dir.glob("*_label.txt"))
         if not label_files:
             continue
         gt_pairs = parse_label_file(label_files[0])
         if not gt_pairs:
             continue
 
-        split_name = _page_split_name(page_id)
+        split_name = _page_split_name(page_id, val_pages=active_val, test_pages=active_test)
+        if split_name == "train":
+            discovered_train_pages.add(page_id)
         out_root = {"train": train_dir, "val": val_dir, "test": test_dir}[split_name]
         counter = counts_real[split_name]
         img_audits: List[Dict[str, Any]] = []
 
         img_files = sorted(
             f for f in page_dir.iterdir()
-            if f.suffix.lower() in {".jpg", ".jpeg", ".png", ".heic"}
+            if f.is_file() and f.suffix.lower() in VALID_IMAGE_EXTS
         )
         for img_path in img_files:
             lname = img_path.name.lower()
@@ -741,52 +1194,22 @@ def prepare_dataset(
                 img_audits.append({"image": img_path.name, "status": "SKIP_ROTATE", "items": 0, "qty": 0})
                 continue
 
-            with open(img_path, "rb") as fh:
-                img, raw_rows = segment_left_column_rows(fh.read())
+            stem = img_path.stem
+            img, raw_rows, clean_rows = _extract_clean_rows_from_image(
+                img_path.read_bytes(),
+                page_id=page_id,
+                stem=stem,
+                unk_dir=unk_dir,
+                unknown_counts=unknown_counts,
+            )
             if img is None or not raw_rows:
                 img_audits.append({"image": img_path.name, "status": "SKIP_NO_ROWS", "items": 0, "qty": 0})
                 continue
-
-            stem = img_path.stem
-            med_rh = float(np.median([r["row_bbox"][3] for r in raw_rows]))
-            clean_rows: List[Dict[str, Any]] = []
-            unk_seq = 0
-
-            for raw_r in raw_rows:
-                cleaned_r, stripped_unks = _clean_row_tokens(img, raw_r, med_rh)
-                for cat, ubox in stripped_unks:
-                    unknown_counts[cat] += 1
-                    _save_unknown_candidate(img, ubox, cat, page_id, stem, unk_seq, unk_dir)
-                    unk_seq += 1
-                if cleaned_r is None:
-                    continue
-                _, _, bw, bh = cleaned_r["row_bbox"]
-                if bh > med_rh * 1.85 or bw > img.shape[1] * 0.55:
-                    continue
-                row_crop = _crop_padded(img, cleaned_r["row_bbox"], pad=3)
-                if not _is_clean_stroke_crop(row_crop, min_largest_h=max(9, int(med_rh * 0.36))):
-                    unknown_counts["speckle_or_low_ink"] += 1
-                    _save_unknown_candidate(img, cleaned_r["row_bbox"], "speckle", page_id, stem, unk_seq, unk_dir)
-                    unk_seq += 1
-                    continue
-                clean_rows.append(cleaned_r)
-
-            if len(clean_rows) >= 4:
-                anchor_x = float(np.median([r["row_bbox"][0] for r in clean_rows]))
-                kept_rows: List[Dict[str, Any]] = []
-                for cr in clean_rows:
-                    rx = cr["row_bbox"][0]
-                    if rx > anchor_x + max(48.0, med_rh * 1.85) or rx < anchor_x - max(55.0, med_rh * 1.85):
-                        unknown_counts["x_outlier_noise"] += 1
-                        _save_unknown_candidate(img, cr["row_bbox"], "outlier", page_id, stem, unk_seq, unk_dir)
-                        unk_seq += 1
-                    else:
-                        kept_rows.append(cr)
-                clean_rows = kept_rows
-
             if not clean_rows:
                 img_audits.append({"image": img_path.name, "status": "SKIP_NO_CLEAN_ROWS", "items": 0, "qty": 0})
                 continue
+
+            med_rh = float(np.median([r["row_bbox"][3] for r in raw_rows]))
 
             item_lps, qty_lps, split_bboxes = _score_row_probs(s0_model, tfm, img, clean_rows)
             aligned = _dp_align_rows_to_gt(item_lps, qty_lps, clean_rows, gt_pairs, class_to_idx, img.shape[0])
@@ -911,9 +1334,18 @@ def prepare_dataset(
             "images": img_audits,
         }
 
+    unknown_raw_audit = _harvest_unknown_raw_dir(
+        unk_raw_dir=resolved_unk_raw,
+        unk_dir=unk_dir,
+        unknown_counts=unknown_counts,
+        dry_run=dry_run,
+    )
+
     print("   Real TRAIN crops per class:", counts_real["train"])
     print("   Real VAL   crops per class:", counts_real["val"])
     print("   Real TEST  crops per class:", counts_real["test"])
+    if unknown_raw_audit["enabled"]:
+        print(f"   Unknown raw harvested ({unknown_raw_audit['dir']}): {len(unknown_raw_audit['images'])} images")
 
     if not dry_run:
         print("[3/4] Menyeimbangkan TRAIN dengan domain randomization multi-font & angka MNIST...")
@@ -945,13 +1377,14 @@ def prepare_dataset(
         "out_dir": str(out_dir),
         "classes": CLASSES,
         "split_pages_config": {
-            "train": sorted(TRAIN_PAGES),
-            "val": sorted(VAL_PAGES),
-            "test": sorted(TEST_PAGES),
+            "train": sorted(discovered_train_pages),
+            "val": sorted(active_val),
+            "test": sorted(active_test),
         },
         "split_pages_harvested": {k: sorted(v) for k, v in split_pages_harvested.items()},
         "real_counts": counts_real,
         "unknown_candidates_inventory": dict(unknown_counts),
+        "unknown_raw_audit": unknown_raw_audit,
         "page_audit": page_audit,
     }
     if not dry_run:
@@ -971,14 +1404,35 @@ def main() -> None:
     parser.add_argument("--raw-dir", type=Path, default=RAW_UMKM_DIR, help="Path ke folder DATASET_TULIS (read-only).")
     parser.add_argument("--out-dir", type=Path, default=OCR_DATASET_DIR, help="Path output dataset OCR (train/val/test).")
     parser.add_argument("--mnist-cache", type=Path, default=None, help="Path opsional cache MNIST lokal.")
+    parser.add_argument("--unknown-raw-dir", type=Path, default=None, help="Folder opsional foto artefak unknown tanpa label (default: <raw-dir>/unknown_raw jika ada).")
+    parser.add_argument("--val-pages", nargs="+", default=None, help="Override daftar page_* untuk split VAL (pisahkan spasi atau koma).")
+    parser.add_argument("--test-pages", nargs="+", default=None, help="Override daftar page_* untuk split TEST (pisahkan spasi atau koma).")
+    parser.add_argument("--validate-only", action="store_true", help="Validasi read-only kelengkapan file, label 13 kelas, dan deteksi halaman baru (page_016+) tanpa menulis dataset.")
     parser.add_argument("--dry-run", action="store_true", help="Hanya audit & hitung ringkasan tanpa menulis file PNG.")
     args = parser.parse_args()
+
+    val_pages = parse_page_list(args.val_pages)
+    test_pages = parse_page_list(args.test_pages)
+
+    if args.validate_only:
+        report = validate_dataset_pages(
+            raw_dir=args.raw_dir,
+            val_pages=val_pages,
+            test_pages=test_pages,
+            unknown_raw_dir=args.unknown_raw_dir,
+        )
+        if not report["ok"]:
+            sys.exit(1)
+        return
 
     prepare_dataset(
         raw_dir=args.raw_dir,
         out_dir=args.out_dir,
         dry_run=args.dry_run,
         mnist_cache=args.mnist_cache,
+        val_pages=val_pages,
+        test_pages=test_pages,
+        unknown_raw_dir=args.unknown_raw_dir,
     )
 
 

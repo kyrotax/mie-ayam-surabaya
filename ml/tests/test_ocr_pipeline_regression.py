@@ -222,18 +222,26 @@ def test_train_custom_ocr_page_aware_split_prevents_leakage():
     assert train_pages.isdisjoint(val_pages)
 
 
-def test_prepare_dataset_split_disjoint_and_row_cleaning():
-    """prepare_umkm_ocr_dataset.py wajib bebas overlap halaman, membuang kotak centang/harga, dan DP tahan noise."""
+def _load_prepare_dataset_module():
     prep_script = REPO_ROOT / "data-science" / "dataset" / "ocr" / "prepare_umkm_ocr_dataset.py"
     spec = importlib.util.spec_from_file_location("prepare_umkm_ocr_dataset", prep_script)
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
+    return mod
+
+
+def test_prepare_dataset_split_disjoint_and_row_cleaning():
+    """prepare_umkm_ocr_dataset.py wajib bebas overlap halaman, membuang kotak centang/harga, dan DP tahan noise."""
+    mod = _load_prepare_dataset_module()
 
     assert mod.TRAIN_PAGES.isdisjoint(mod.VAL_PAGES)
     assert mod.TRAIN_PAGES.isdisjoint(mod.TEST_PAGES)
     assert mod.VAL_PAGES.isdisjoint(mod.TEST_PAGES)
-    assert len(mod.TRAIN_PAGES | mod.VAL_PAGES | mod.TEST_PAGES) == 15
+    assert len(mod.TRAIN_PAGES | mod.VAL_PAGES | mod.TEST_PAGES) == 19
+    assert {"page_016", "page_018"}.issubset(mod.TRAIN_PAGES)
+    assert "page_017" in mod.VAL_PAGES
+    assert "page_019" in mod.TEST_PAGES
 
     # Simulasi kotak centang kosong di kiri + teks '1 MA' + ekor harga '20' di kanan
     img = np.full((120, 420, 3), 235, dtype=np.uint8)
@@ -295,3 +303,122 @@ def test_prepare_dataset_split_disjoint_and_row_cleaning():
     )
     assert (1, 0) in aligned
     assert (0, 0) not in aligned
+
+
+def _make_sample_note_image_bytes(lines: list[str]) -> bytes:
+    img = np.full((640, 480, 3), 236, dtype=np.uint8)
+    for idx, txt in enumerate(lines):
+        cv2.putText(img, txt, (70, 120 + idx * 64), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (25, 25, 25), 2)
+    return _encode_jpg(img)
+
+
+def test_prepare_dataset_routing_and_cli_override(tmp_path):
+    """Routing default page_016..019 dan override --val-pages/--test-pages harus bebas leakage."""
+    import pytest
+
+    mod = _load_prepare_dataset_module()
+
+    assert mod._page_split_name("page_016") == "train"
+    assert mod._page_split_name("page_017") == "val"
+    assert mod._page_split_name("page_018") == "train"
+    assert mod._page_split_name("page_019") == "test"
+    assert mod._page_split_name("page_020") == "train"
+
+    parsed_val = mod.parse_page_list(["page_017,page_020", "page_022"])
+    parsed_test = mod.parse_page_list(["page_019,page_021"])
+    train_s, val_s, test_s = mod.resolve_split_pages(val_pages=parsed_val, test_pages=parsed_test)
+    assert val_s == {"page_017", "page_020", "page_022"}
+    assert test_s == {"page_019", "page_021"}
+    assert train_s.isdisjoint(val_s) and train_s.isdisjoint(test_s) and val_s.isdisjoint(test_s)
+    assert mod._page_split_name("page_020", val_pages=val_s, test_pages=test_s) == "val"
+    assert mod._page_split_name("page_021", val_pages=val_s, test_pages=test_s) == "test"
+    assert mod._page_split_name("page_016", val_pages=val_s, test_pages=test_s) == "train"
+
+    with pytest.raises(ValueError, match="Page leakage"):
+        mod.resolve_split_pages(val_pages={"page_020"}, test_pages={"page_020"})
+
+    raw_dir = tmp_path / "DATASET_TULIS"
+    p20 = raw_dir / "page_020"
+    p20.mkdir(parents=True)
+    (p20 / "page_020_bright.jpg").write_bytes(_make_sample_note_image_bytes(["1 MA", "2 MB"]))
+    (p20 / "page_020_label.txt").write_text("1 MA\n2 MB\nTOTAL: 65\n", encoding="utf-8")
+
+    prep_script = REPO_ROOT / "data-science" / "dataset" / "ocr" / "prepare_umkm_ocr_dataset.py"
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(prep_script),
+            "--raw-dir",
+            str(raw_dir),
+            "--val-pages",
+            "page_020",
+            "--test-pages",
+            "page_019",
+            "--validate-only",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr + proc.stdout
+    assert "page_020" in proc.stdout
+    assert "split=val" in proc.stdout
+    assert "STATUS VALIDASI: PASS" in proc.stdout
+
+
+def test_prepare_dataset_validate_labels_detection_and_unknown_raw(tmp_path):
+    """Validator mengecek kelengkapan file, typo label 13 kelas, deteksi page_016+, dan unknown_raw."""
+    from collections import Counter
+
+    mod = _load_prepare_dataset_module()
+    raw_dir = tmp_path / "DATASET_TULIS"
+
+    # page_016: valid 3 baris 1-to-1
+    p16 = raw_dir / "page_016"
+    p16.mkdir(parents=True)
+    (p16 / "page_016_bright.jpeg").write_bytes(_make_sample_note_image_bytes(["1 MA", "2 Es Teh", "1 Air Mineral"]))
+    (p16 / "page_016_label.txt").write_text("1 MA\n2 Es Teh\n1 Air Mineral\nTOTAL: 35\n", encoding="utf-8")
+
+    # unknown_raw: foto spiral + coretan tanpa label menu
+    unk_raw = raw_dir / "unknown_raw"
+    unk_raw.mkdir(parents=True)
+    unk_img = np.full((420, 360, 3), 232, dtype=np.uint8)
+    for rx in range(60, 300, 60):
+        cv2.ellipse(unk_img, (rx, 48), (12, 30), 0, 0, 360, (35, 35, 35), 3)
+    cv2.putText(unk_img, "Coretan", (80, 200), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (30, 30, 30), 2)
+    (unk_raw / "spiral_01.jpg").write_bytes(_encode_jpg(unk_img))
+
+    ok_report = mod.validate_dataset_pages(raw_dir=raw_dir)
+    assert ok_report["ok"] is True
+    assert ok_report["pages"]["page_016"]["gt_rows"] == 3
+    assert ok_report["pages"]["page_016"]["detection_checks"][0]["clean_rows"] == 3
+    assert ok_report["pages"]["page_016"]["detection_checks"][0]["status"] == "1-to-1 OK"
+    assert ok_report["unknown_raw"]["enabled"] is True
+    assert ok_report["unknown_raw"]["valid_images"] == 1
+    assert ok_report["unknown_raw"]["candidate_crops"] >= 1
+
+    # Panen unknown_raw ke folder sementara
+    out_unk = tmp_path / "_unknown_candidates"
+    out_unk.mkdir()
+    unk_counter = Counter()
+    unk_audit = mod._harvest_unknown_raw_dir(unk_raw, out_unk, unk_counter, dry_run=False)
+    assert unk_audit["enabled"] is True
+    assert unk_audit["images"][0]["crops"] >= 1
+    assert len(list(out_unk.glob("unknown_raw_*.png"))) >= 1
+
+    # Tambah page_017 dengan typo menu & qty > 5, serta page_018 tanpa label -> harus gagal jelas
+    p17 = raw_dir / "page_017"
+    p17.mkdir()
+    (p17 / "page_017_bright.jpg").write_bytes(_make_sample_note_image_bytes(["2 MA"]))
+    (p17 / "page_017_label.txt").write_text("2 Es Jeruk\n6 MA\n", encoding="utf-8")
+
+    p18 = raw_dir / "page_018"
+    p18.mkdir()
+    (p18 / "page_018_bright.jpg").write_bytes(_make_sample_note_image_bytes(["1 MP"]))
+
+    bad_report = mod.validate_dataset_pages(raw_dir=raw_dir)
+    assert bad_report["ok"] is False
+    joined_errors = "\n".join(bad_report["errors"])
+    assert "Es Jeruk" in joined_errors
+    assert "Qty '6'" in joined_errors
+    assert "page_018" in joined_errors and "*_label.txt" in joined_errors
