@@ -165,11 +165,16 @@ def build_ink_mask(img: np.ndarray) -> np.ndarray:
         abs_hf = cv2.absdiff(gray, cv2.GaussianBlur(gray, (9, 9), 0))
         hf = cv2.blur(abs_hf.astype(np.float32), (35, 35))
         sat_delta = sat_smooth - center_sat
-        dark_margin = small_bg < (paper_ref - 25.0)
-        colored_textured_bg = ((sat_delta > 30.0) & dark_margin) | ((sat_delta > 18.0) & dark_margin & (hf > 4.0))
-        frac = float(np.mean(colored_textured_bg))
-        if 0.02 < frac < 0.60:
-            cb_u8 = cv2.dilate(colored_textured_bg.astype(np.uint8) * 255, np.ones((17, 17), np.uint8))
+        dark_margin = small_bg < (paper_ref - 28.0)
+        colored_textured_bg = ((sat_delta > 30.0) & dark_margin) | ((sat_delta > 20.0) & dark_margin & (hf > 4.0) & (sat_smooth > 28.0))
+        n_c, lbl_c, st_c, _ = cv2.connectedComponentsWithStats(colored_textured_bg.astype(np.uint8), connectivity=8)
+        border_ctb = np.zeros((h, w), dtype=np.uint8)
+        for cid in range(1, n_c):
+            cx_c, cy_c, cw_c, ch_c, carea = st_c[cid]
+            if (cx_c <= 4 or cy_c <= 4 or (cx_c + cw_c) >= w - 4 or (cy_c + ch_c) >= h - 4) and carea < h * w * 0.45:
+                border_ctb[lbl_c == cid] = 255
+        if float(np.mean(border_ctb > 0)) > 0.01:
+            cb_u8 = cv2.dilate(border_ctb, np.ones((17, 17), np.uint8))
             cleaned = cv2.bitwise_and(cleaned, cv2.bitwise_not(cb_u8))
 
         # Jika kertas nota kecil/terpusat di atas lantai/meja gelap (semua tepi luar lebih gelap),
@@ -422,11 +427,15 @@ def _cluster_rows_and_tokens(
         if (rx2 - rx) < est_h * 1.1 and len(merged_tokens) == 1:
             continue
 
-        # Tolak baris berbintik meja terrazzo/karpet atau kotak bayangan kosong
+        # Tolak baris berbintik meja terrazzo/karpet atau kotak bayangan kosong (terutama tepi atas/bawah)
         if ink_mask is not None and w_ref >= 500:
-            patch_ink = ink_mask[max(0, ry) : min(ink_mask.shape[0], ry2), max(0, rx) : min(ink_mask.shape[1], rx2)]
+            h_img = ink_mask.shape[0]
+            patch_ink = ink_mask[max(0, ry) : min(h_img, ry2), max(0, rx) : min(ink_mask.shape[1], rx2)]
             if patch_ink.size > 0:
-                if (rx2 - rx) > max(120, int(est_h * 3.5)) and float(np.mean(patch_ink > 0)) < 0.03:
+                ink_density = float(np.mean(patch_ink > 0))
+                near_vert_edge = (ry < h_img * 0.03) or (ry2 > h_img * 0.92)
+                min_density = 0.048 if near_vert_edge else 0.03
+                if (rx2 - rx) > max(120, int(est_h * 3.5)) and ink_density < min_density:
                     continue
                 n_cc, _, stats_cc, _ = cv2.connectedComponentsWithStats(patch_ink, connectivity=8)
                 if n_cc > 1:
@@ -434,7 +443,8 @@ def _cluster_rows_and_tokens(
                     heights_cc = stats_cc[1:, cv2.CC_STAT_HEIGHT]
                     max_area = int(areas.max())
                     max_h = int(heights_cc.max())
-                    if max_h < max(10, int(est_h * 0.52)) or max_area < max(24, int(est_h * 1.35)):
+                    min_edge_area = max(28, int(est_h * 1.5)) if near_vert_edge else max(24, int(est_h * 1.35))
+                    if max_h < max(10, int(est_h * 0.52)) or max_area < min_edge_area:
                         continue
                     tiny_cnt = int(np.sum(areas < 14))
                     if len(areas) >= 8 and tiny_cnt > len(areas) * 0.72 and max_area < est_h * 3.5:
@@ -446,6 +456,16 @@ def _cluster_rows_and_tokens(
                 "token_bboxes": [list(t) for t in merged_tokens],
             }
         )
+
+    # Buang fragmen 1-token yang berdiri sendiri jauh di kanan kolom utama (mis. kurung '}' lebar / noise kanan)
+    if len(structured_rows) >= 4:
+        multi_xs = [r["row_bbox"][0] for r in structured_rows if len(r["token_bboxes"]) >= 2]
+        col_anchor = float(np.median(multi_xs)) if multi_xs else float(np.median([r["row_bbox"][0] for r in structured_rows]))
+        structured_rows = [
+            r
+            for r in structured_rows
+            if not (len(r["token_bboxes"]) == 1 and r["row_bbox"][0] > col_anchor + max(est_h * 3.5, w_ref * 0.10))
+        ]
 
     return structured_rows
 

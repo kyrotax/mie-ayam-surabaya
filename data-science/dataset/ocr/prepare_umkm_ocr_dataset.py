@@ -256,7 +256,7 @@ def load_mnist_digit_samples(per_digit: int = 120) -> Dict[str, List[Image.Image
     """
     result: Dict[str, List[Image.Image]] = {str(d): [] for d in range(1, 6)}
     try:
-        mnist_root = OCR_DATASET_DIR / "_mnist_cache"
+        mnist_root = ROOT_DIR / "data-science" / "dataset" / "raw" / "_mnist_cache"
         ds = datasets.MNIST(root=str(mnist_root), train=True, download=True)
         by_label: Dict[int, List[np.ndarray]] = {d: [] for d in range(1, 6)}
         for img_pil, lbl in ds:
@@ -285,8 +285,6 @@ def load_mnist_digit_samples(per_digit: int = 120) -> Dict[str, List[Image.Image
                     digit[ly : ly + 1, :] = np.minimum(digit[ly : ly + 1, :], random.randint(145, 195))
                 bgr = cv2.cvtColor(digit, cv2.COLOR_GRAY2BGR)
                 result[str(d)].append(normalize_crop_for_ocr(bgr))
-        if mnist_root.exists():
-            shutil.rmtree(mnist_root, ignore_errors=True)
     except Exception as exc:
         print(f"   [Info] Skip MNIST digit enrichment ({exc}), lanjut dengan font + data UMKM.")
     return result
@@ -504,16 +502,16 @@ def main():
             if f.suffix.lower() in {".jpg", ".jpeg", ".png", ".heic"}
         )
         for img_path in img_files:
-            # Skip rotated / extreme angle / zoom_out saat ekstraksi crop agar tidak ada baris menyatu vertikal / bergeser
+            # Skip rotated / extreme angle / zoom_out / zoom_in saat ekstraksi crop agar tidak ada baris terpotong / bergeser
             lname = img_path.name.lower()
-            if any(tag in lname for tag in ("rotate", "zoom_out", "side_angle", "left_angle", "right_angle")):
+            if any(tag in lname for tag in ("rotate", "zoom_out", "zoom_in", "side_angle", "left_angle", "right_angle")):
                 continue
             with open(img_path, "rb") as fh:
                 img, rows = segment_left_column_rows(fh.read())
             if img is None or not rows:
                 continue
-            max_diff = 0 if is_test_page else max(2, int(len(gt_pairs) * 0.08))
-            if abs(len(rows) - len(gt_pairs)) > max_diff:
+            # Hanya ekstrak halaman yang exact 1-to-1 sejajar dengan jumlah baris label agar nol pergeseran label
+            if len(rows) != len(gt_pairs):
                 continue
 
             row_heights = [r["row_bbox"][3] for r in rows]
