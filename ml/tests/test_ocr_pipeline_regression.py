@@ -220,3 +220,78 @@ def test_train_custom_ocr_page_aware_split_prevents_leakage():
     val_pages = {Path(samples[i][0]).name.split("__")[1] for i in val_idx if Path(samples[i][0]).name.startswith("real__")}
     assert train_pages and val_pages
     assert train_pages.isdisjoint(val_pages)
+
+
+def test_prepare_dataset_split_disjoint_and_row_cleaning():
+    """prepare_umkm_ocr_dataset.py wajib bebas overlap halaman, membuang kotak centang/harga, dan DP tahan noise."""
+    prep_script = REPO_ROOT / "data-science" / "dataset" / "ocr" / "prepare_umkm_ocr_dataset.py"
+    spec = importlib.util.spec_from_file_location("prepare_umkm_ocr_dataset", prep_script)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    assert mod.TRAIN_PAGES.isdisjoint(mod.VAL_PAGES)
+    assert mod.TRAIN_PAGES.isdisjoint(mod.TEST_PAGES)
+    assert mod.VAL_PAGES.isdisjoint(mod.TEST_PAGES)
+    assert len(mod.TRAIN_PAGES | mod.VAL_PAGES | mod.TEST_PAGES) == 15
+
+    # Simulasi kotak centang kosong di kiri + teks '1 MA' + ekor harga '20' di kanan
+    img = np.full((120, 420, 3), 235, dtype=np.uint8)
+    cv2.rectangle(img, (20, 40), (62, 68), (50, 50, 50), 2)
+    cv2.putText(img, "1 MA", (110, 66), cv2.FONT_HERSHEY_SIMPLEX, 0.85, (30, 30, 30), 2)
+    cv2.putText(img, "20", (245, 66), cv2.FONT_HERSHEY_SIMPLEX, 0.85, (30, 30, 30), 2)
+
+    row = {
+        "row_bbox": [20, 40, 265, 32],
+        "token_bboxes": [
+            [20, 40, 42, 28],   # hollow checkbox
+            [110, 44, 14, 24],  # '1'
+            [140, 44, 42, 24],  # 'MA'
+            [245, 44, 34, 24],  # '20' price tail
+        ],
+    }
+    cleaned, unknowns = mod._clean_row_tokens(img, row, med_rh=26.0)
+    assert cleaned is not None
+    assert len(cleaned["token_bboxes"]) == 2
+    assert cleaned["token_bboxes"][0] == [110, 44, 14, 24]
+    assert cleaned["token_bboxes"][1] == [140, 44, 42, 24]
+    cats = [c for c, _ in unknowns]
+    assert "hollow_checkbox" in cats
+    assert "price_or_brace" in cats
+
+    # Pastikan '2 MB' lebar yang diikuti harga '60' tidak dibuang sebagai border_fragment
+    img2 = np.full((120, 420, 3), 235, dtype=np.uint8)
+    cv2.putText(img2, "2 MB", (80, 66), cv2.FONT_HERSHEY_SIMPLEX, 0.85, (30, 30, 30), 2)
+    cv2.putText(img2, "60", (220, 66), cv2.FONT_HERSHEY_SIMPLEX, 0.85, (30, 30, 30), 2)
+    row2 = {
+        "row_bbox": [80, 42, 175, 28],
+        "token_bboxes": [
+            [80, 42, 72, 26],   # '2 MB'
+            [220, 42, 34, 26],  # '60'
+        ],
+    }
+    cleaned2, unknowns2 = mod._clean_row_tokens(img2, row2, med_rh=26.0)
+    assert cleaned2 is not None
+    assert cleaned2["token_bboxes"] == [[80, 42, 72, 26]]
+    assert [c for c, _ in unknowns2] == ["price_or_brace"]
+
+    # Simulasi N_det == N_gt (2 == 2) dengan 1 noise di atas + 1 baris bergeser: DP tidak boleh membuta [(0,0),(1,1)]
+    c2i = {c: idx for idx, c in enumerate(mod.CLASSES)}
+    lp_noise = np.full(len(mod.CLASSES), -4.0)
+    lp_ma = np.full(len(mod.CLASSES), -5.0)
+    lp_ma[c2i["MA"]] = -0.1
+    fake_rows = [
+        {"row_bbox": [100, 20, 40, 20], "token_bboxes": [[100, 20, 40, 20]]},
+        {"row_bbox": [100, 80, 60, 25], "token_bboxes": [[100, 80, 60, 25]]},
+    ]
+    gt_pairs = [("1", "MA"), ("2", "MK")]
+    aligned = mod._dp_align_rows_to_gt(
+        [lp_noise, lp_ma],
+        [None, None],
+        fake_rows,
+        gt_pairs,
+        c2i,
+        img_height=150,
+    )
+    assert (1, 0) in aligned
+    assert (0, 0) not in aligned

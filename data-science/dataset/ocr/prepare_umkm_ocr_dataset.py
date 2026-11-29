@@ -1,17 +1,18 @@
 """
-Dataset Preparation Pipeline Fase 3 — Custom OCR UMKM Mie Ayam Surabaya.
+Dataset Preparation Pipeline Tahap 2A — Custom OCR UMKM Mie Ayam Surabaya.
 
-Menyusun dataset train/test bebas kebocoran data (page-level split):
-1. Held-out REAL TEST pages : page_003, page_005, page_009 (sesuai split tim DS)
-2. DEV / TRAIN pages       : page_001, 002, 004, 006, 007, 008, 010, 011, 012
-3. Melakukan bootstrap Stage-0 (hanya font tulisan tangan umum) + Monotone Dynamic Programming
-   untuk menyelaraskan baris segmentasi ke _label.txt dan mengekstrak crop nyata (qty & item).
-4. Menggabungkan crop nyata (DEV) + domain randomization 12 font tulisan tangan & distorsi elastis
-   di TRAIN agar model OCR tidak overfitting ke tulisan 12 halaman saja.
-5. Menambahkan evaluasi UNSEEN TEST (4 font baru yang tidak pernah dipakai di train) pada seluruh
-   13 kelas resmi (termasuk 4, 5, air mineral) sebagai benchmark generalisasi.
+Menyusun dataset train/val/test bebas kebocoran data (page-level & device-aware split):
+1. Held-out REAL TEST pages : page_003, page_005, page_009, page_013 (mencakup 13 kelas & multi-device)
+2. Held-out REAL VAL pages  : page_007, page_011, page_014 (mencakup 13 kelas & multi-device)
+3. DEV / TRAIN pages        : page_001, page_002, page_004, page_006, page_008, page_010, page_012, page_015
+4. Memanfaatkan segmentasi ml/app/pipeline/preprocess.py, membersihkan kotak centang kosong,
+   fragmen tepi, dan harga kolom kanan, lalu menjalankan bootstrap Stage-0 (font sintetis + MNIST)
+   + Monotone Dynamic Programming gabungan (qty + item) dengan gerbang keamanan 1-to-1 per-crop.
+5. Menginventarisasi kandidat potongan non-menu / noise / spiral / background / kotak centang ke
+   `_unknown_candidates/` sebagai persiapan kelas `unknown` pada Tahap 2B.
 """
 
+import argparse
 import json
 import math
 import os
@@ -19,8 +20,10 @@ import random
 import re
 import shutil
 import sys
+import tempfile
+from collections import Counter
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import cv2
 import numpy as np
@@ -44,18 +47,19 @@ from app.pipeline.preprocess import (  # noqa: E402
 
 RAW_UMKM_DIR = ROOT_DIR / "data-science" / "dataset" / "raw" / "DATASET_TULIS"
 OCR_DATASET_DIR = ROOT_DIR / "data-science" / "dataset" / "ocr"
-TRAIN_DIR = OCR_DATASET_DIR / "train"
-TEST_DIR = OCR_DATASET_DIR / "test"
-SYNTH_BOOT_DIR = OCR_DATASET_DIR / "_stage0_synth"
 
-# 13 kelas resmi aktif (tanpa BKS/PGR yang sudah dihapus, fokus kolom kiri menu + qty)
+# 13 kelas resmi aktif (fokus qty 1-5 + 8 menu katalog)
 CLASSES = [
     "1", "2", "3", "4", "5",
     "MA", "MB", "MK", "MP",
     "air mineral", "es teh", "es teler", "teh hangat",
 ]
+SHORT_MENU_CODES = {"MA", "MB", "MK", "MP"}
 
-TEST_PAGES = {"page_003", "page_005", "page_009"}
+# Pemisahan page-level & device-aware bebas leakage (semua 13 kelas terwakili di train/val/test)
+TRAIN_PAGES = {"page_001", "page_002", "page_004", "page_006", "page_008", "page_010", "page_012", "page_015"}
+VAL_PAGES = {"page_007", "page_011", "page_014"}
+TEST_PAGES = {"page_003", "page_005", "page_009", "page_013"}
 
 # Split font ketat agar generalisasi diuji pada gaya tulisan yang belum pernah dilihat model
 TRAIN_FONTS = [
@@ -249,15 +253,35 @@ def render_generalized_handwriting_crop(cls_name: str, font_pool: List[str]) -> 
     return normalize_crop_for_ocr(bgr_final)
 
 
-def load_mnist_digit_samples(per_digit: int = 120) -> Dict[str, List[Image.Image]]:
+def _resolve_mnist_cache(raw_dir: Optional[Path] = None, mnist_cache: Optional[Path] = None) -> Tuple[Path, bool]:
+    """Menemukan cache MNIST lokal secara read-only bila sudah tersedia agar tidak mengunduh ulang."""
+    candidates: List[Path] = []
+    if mnist_cache is not None:
+        candidates.append(mnist_cache)
+    if raw_dir is not None:
+        candidates.append(raw_dir.parent / "_mnist_cache")
+    candidates.append(ROOT_DIR / "data-science" / "dataset" / "raw" / "_mnist_cache")
+
+    for cand in candidates:
+        if (cand / "MNIST" / "raw").exists():
+            return cand, False
+    fallback = mnist_cache or (ROOT_DIR / "data-science" / "dataset" / "raw" / "_mnist_cache")
+    return fallback, True
+
+
+def load_mnist_digit_samples(
+    per_digit: int = 120,
+    raw_dir: Optional[Path] = None,
+    mnist_cache: Optional[Path] = None,
+) -> Dict[str, List[Image.Image]]:
     """
     Mengambil sampel tulisan tangan manusia nyata untuk angka '1'..'5' dari MNIST,
     lalu merendernya di atas kertas bergaris/kompresi ringan agar kuat di tulisan kecil/miring.
     """
     result: Dict[str, List[Image.Image]] = {str(d): [] for d in range(1, 6)}
     try:
-        mnist_root = ROOT_DIR / "data-science" / "dataset" / "raw" / "_mnist_cache"
-        ds = datasets.MNIST(root=str(mnist_root), train=True, download=True)
+        mnist_root, should_download = _resolve_mnist_cache(raw_dir=raw_dir, mnist_cache=mnist_cache)
+        ds = datasets.MNIST(root=str(mnist_root), train=True, download=should_download)
         by_label: Dict[int, List[np.ndarray]] = {d: [] for d in range(1, 6)}
         for img_pil, lbl in ds:
             if lbl in by_label and len(by_label[lbl]) < per_digit * 2:
@@ -269,9 +293,7 @@ def load_mnist_digit_samples(per_digit: int = 120) -> Dict[str, List[Image.Image
             cands = by_label[d]
             random.shuffle(cands)
             for arr in cands[:per_digit]:
-                # MNIST putih di atas hitam -> balik menjadi tinta gelap di atas kertas terang
                 inv = 255 - arr
-                # Crop ketat digit MNIST + variasi skala aspek sempit/lebar
                 ys, xs = np.where(inv < 210)
                 if xs.size > 8:
                     inv = inv[max(0, ys.min() - 1) : min(28, ys.max() + 2), max(0, xs.min() - 1) : min(28, xs.max() + 2)]
@@ -279,7 +301,6 @@ def load_mnist_digit_samples(per_digit: int = 120) -> Dict[str, List[Image.Image
                 squeeze = random.uniform(0.75, 1.15)
                 new_w = max(6, int(round(inv.shape[1] * (new_h / float(max(1, inv.shape[0]))) * squeeze)))
                 digit = cv2.resize(inv, (new_w, new_h), interpolation=cv2.INTER_AREA)
-                # Tambahkan garis buku tipis sesekali
                 if random.random() > 0.5:
                     ly = random.randint(max(0, new_h - 6), new_h - 1)
                     digit[ly : ly + 1, :] = np.minimum(digit[ly : ly + 1, :], random.randint(145, 195))
@@ -290,40 +311,58 @@ def load_mnist_digit_samples(per_digit: int = 120) -> Dict[str, List[Image.Image
     return result
 
 
-def train_stage0_bootstrap_model() -> Tuple[nn.Module, List[str]]:
+def train_stage0_bootstrap_model(
+    boot_dir: Path,
+    raw_dir: Optional[Path] = None,
+    mnist_cache: Optional[Path] = None,
+    samples_per_class: int = 100,
+    epochs: int = 6,
+) -> Tuple[nn.Module, List[str]]:
     """
-    Melatih classifier Stage-0 cepat HANYA dari font sintetis generalisasi (tanpa menyentuh
-    DATASET_TULIS) untuk membantu DP alignment baris nota terhadap _label.txt.
+    Melatih classifier Stage-0 dari font sintetis generalisasi + digit MNIST
+    (tanpa menyentuh DATASET_TULIS) untuk membantu DP alignment baris nota terhadap _label.txt.
     """
-    if SYNTH_BOOT_DIR.exists():
-        shutil.rmtree(SYNTH_BOOT_DIR)
+    if boot_dir.exists():
+        shutil.rmtree(boot_dir)
+    mnist_digits = load_mnist_digit_samples(per_digit=samples_per_class, raw_dir=raw_dir, mnist_cache=mnist_cache)
     for cls in CLASSES:
-        cdir = SYNTH_BOOT_DIR / cls
+        cdir = boot_dir / cls
         cdir.mkdir(parents=True, exist_ok=True)
-        for idx in range(70):
+        for idx in range(samples_per_class):
             pil = render_generalized_handwriting_crop(cls, VALID_TRAIN_FONTS)
             pil.save(cdir / f"s0_{idx:03d}.png")
+        for idx, pil_m in enumerate(mnist_digits.get(cls, [])):
+            pil_m.save(cdir / f"m0_{idx:03d}.png")
 
     tfm = transforms.Compose([
         transforms.Resize((64, 128)),
+        transforms.RandomAffine(
+            degrees=8,
+            translate=(0.04, 0.04),
+            scale=(0.92, 1.06),
+            shear=6,
+            fill=(250, 250, 250),
+        ),
         transforms.ToTensor(),
         transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
     ])
-    ds = datasets.ImageFolder(str(SYNTH_BOOT_DIR), transform=tfm)
+    ds = datasets.ImageFolder(str(boot_dir), transform=tfm)
     loader = DataLoader(ds, batch_size=32, shuffle=True)
 
     model = models.resnet18(weights=models.ResNet18_Weights.DEFAULT)
     model.fc = nn.Sequential(nn.Dropout(0.3), nn.Linear(model.fc.in_features, len(ds.classes)))
-    criterion = nn.CrossEntropyLoss()
-    optimizer = optim.Adam(model.parameters(), lr=0.0008)
+    criterion = nn.CrossEntropyLoss(label_smoothing=0.05)
+    optimizer = optim.AdamW(model.parameters(), lr=0.0009, weight_decay=1e-4)
+    scheduler = optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=max(1, epochs))
 
     model.train()
-    for epoch in range(4):
+    for _ in range(epochs):
         for imgs, lbls in loader:
             optimizer.zero_grad()
             loss = criterion(model(imgs), lbls)
             loss.backward()
             optimizer.step()
+        scheduler.step()
 
     model.eval()
     return model, ds.classes
@@ -355,6 +394,121 @@ def _is_clean_stroke_crop(crop_bgr: np.ndarray, min_largest_h: int = 11) -> bool
     return True
 
 
+def _is_hollow_checkbox_crop(img: np.ndarray, bbox: List[int]) -> bool:
+    """
+    Mendeteksi kotak centang kosong tercetak di tepi kiri agar tidak masuk sebagai angka qty.
+    Mensyaratkan tinta ada di keempat sisi tepi (atas/bawah/kiri/kanan) dan bagian tengah kosong.
+    """
+    bx, by, bw, bh = bbox
+    if bw < 16 or bh < 12:
+        return False
+    aspect = bw / float(max(1, bh))
+    if not (0.95 <= aspect <= 3.6):
+        return False
+    h_img, w_img = img.shape[:2]
+    patch = img[max(0, by) : min(h_img, by + bh), max(0, bx) : min(w_img, bx + bw)]
+    if patch.size == 0:
+        return False
+    gray = cv2.cvtColor(patch, cv2.COLOR_BGR2GRAY) if len(patch.shape) == 3 else patch
+    k = max(15, (max(bh, bw) // 2) | 1)
+    bg = cv2.GaussianBlur(gray, (k, k), 0)
+    ink = (cv2.subtract(bg, gray) > 18).astype(np.uint8)
+    cy1, cy2 = max(1, bh // 4), max(2, (3 * bh) // 4)
+    cx1, cx2 = max(1, bw // 4), max(2, (3 * bw) // 4)
+    center = ink[cy1:cy2, cx1:cx2]
+    if center.size == 0:
+        return False
+    if float(np.mean(center > 0)) >= 0.055:
+        return False
+    edge = max(2, min(5, min(bh, bw) // 5))
+    top_d = float(np.mean(ink[:edge, :] > 0))
+    bot_d = float(np.mean(ink[-edge:, :] > 0))
+    left_d = float(np.mean(ink[:, :edge] > 0))
+    right_d = float(np.mean(ink[:, -edge:] > 0))
+    return min(top_d, bot_d, left_d, right_d) >= 0.08
+
+
+def _clean_row_tokens(
+    img: np.ndarray,
+    row: Dict[str, Any],
+    med_rh: float,
+) -> Tuple[Optional[Dict[str, Any]], List[Tuple[str, List[int]]]]:
+    """
+    Membersihkan kotak centang kosong, kurung kurawal '}', dan ekor angka harga kanan
+    dari token_bboxes baris sebelum penyelarasan DP, sekaligus mencatat kandidat kelas `unknown`.
+    """
+    toks = [list(t) for t in (row.get("token_bboxes") or [])]
+    if not toks:
+        return None, []
+    unknown_boxes: List[Tuple[str, List[int]]] = []
+
+    while toks and _is_hollow_checkbox_crop(img, toks[0]):
+        unknown_boxes.append(("hollow_checkbox", toks.pop(0)))
+    if not toks:
+        return None, unknown_boxes
+
+    # Hanya buang fragmen tepi kertas sempit di kiri (garis margin/centang pecah) yang sangat tipis, bukan teks menu
+    while len(toks) >= 2:
+        gap0 = toks[1][0] - (toks[0][0] + toks[0][2])
+        is_thin_edge_bar = toks[0][2] <= max(8.0, med_rh * 0.25) and toks[0][3] >= med_rh * 0.65 and gap0 > max(24.0, med_rh * 0.90)
+        if is_thin_edge_bar:
+            unknown_boxes.append(("border_fragment", toks.pop(0)))
+        else:
+            break
+
+    cut = len(toks)
+    for k in range(1, len(toks)):
+        bx, _, bw, bh = toks[k]
+        prev_end = toks[k - 1][0] + toks[k - 1][2]
+        gap = bx - prev_end
+        is_brace = bh > max(med_rh * 1.35, 34.0) and bh > bw * 1.35
+        prefix_w = prev_end - toks[0][0]
+        # Pangkas angka harga pendek di kanan yang terpisah celah lebar tanpa memotong kata kedua ('Hangat'/'Mineral')
+        is_price_tail = (
+            (k >= 2 or prefix_w >= max(24.0, med_rh * 1.2))
+            and gap >= max(24.0, med_rh * 0.88)
+            and bw <= med_rh * 1.75
+        )
+        if is_brace or is_price_tail:
+            cut = k
+            break
+
+    if cut < len(toks):
+        for tok in toks[cut:]:
+            unknown_boxes.append(("price_or_brace", tok))
+        toks = toks[:cut]
+
+    if not toks:
+        return None, unknown_boxes
+
+    rx = min(b[0] for b in toks)
+    ry = min(b[1] for b in toks)
+    rx2 = max(b[0] + b[2] for b in toks)
+    ry2 = max(b[1] + b[3] for b in toks)
+    return {"row_bbox": [rx, ry, rx2 - rx, ry2 - ry], "token_bboxes": toks}, unknown_boxes
+
+
+def _trim_short_menu_price_tail(item_bbox: List[int], row_tokens: List[List[int]], med_rh: float) -> List[int]:
+    """Untuk kode menu 2 huruf (MA/MB/MK/MP), pangkas token harga di kanan jika terpisah celah jelas."""
+    ix, _, iw, _ = item_bbox
+    in_item = [t for t in row_tokens if ix - 2 <= (t[0] + t[2] * 0.5) <= ix + iw + 2]
+    if len(in_item) <= 1:
+        return item_bbox
+    kept = [in_item[0]]
+    for tok in in_item[1:]:
+        prev_end = kept[-1][0] + kept[-1][2]
+        gap = tok[0] - prev_end
+        cur_w = prev_end - kept[0][0]
+        if gap >= max(13.0, med_rh * 0.48) and cur_w >= max(18.0, med_rh * 0.70):
+            break
+        kept.append(tok)
+    nx = min(b[0] for b in kept)
+    ny = min(b[1] for b in kept)
+    nx2 = max(b[0] + b[2] for b in kept)
+    ny2 = max(b[1] + b[3] for b in kept)
+    return [nx, ny, nx2 - nx, ny2 - ny]
+
+
 def _crop_padded(img: np.ndarray, bbox: List[int], pad: int = 4) -> np.ndarray:
     h_img, w_img = img.shape[:2]
     bx, by, bw, bh = bbox
@@ -367,47 +521,62 @@ def _crop_padded(img: np.ndarray, bbox: List[int], pad: int = 4) -> np.ndarray:
 
 def _score_row_probs(
     model: nn.Module,
-    class_to_idx: Dict[str, int],
     tfm: transforms.Compose,
     img: np.ndarray,
-    rows: List[Dict],
-) -> Tuple[List[np.ndarray], List[Tuple[Optional[List[int]], List[int]]]]:
-    """Menghitung distribusi log-probabilitas kelas (item & qty) untuk tiap baris terdeteksi."""
-    pairs_bbox = [split_row_qty_and_item_bboxes(img, r) for r in rows]
-    tensors = []
-    for _, item_box in pairs_bbox:
-        crop = _crop_padded(img, item_box, pad=4)
-        pil = normalize_crop_for_ocr(crop)
-        tensors.append(tfm(pil))
-    if not tensors:
-        return [], pairs_bbox
-    batch = torch.stack(tensors, dim=0)
+    rows: List[Dict[str, Any]],
+) -> Tuple[List[np.ndarray], List[Optional[np.ndarray]], List[Tuple[Optional[List[int]], List[int]]]]:
+    """Menghitung log-probabilitas kelas untuk item dan qty tiap baris bersih."""
+    split_bboxes = [split_row_qty_and_item_bboxes(img, r) for r in rows]
+    item_tensors = []
+    qty_tensors = []
+    qty_map: List[Optional[int]] = []
+
+    for qty_box, item_box in split_bboxes:
+        item_crop = _crop_padded(img, item_box, pad=4)
+        item_tensors.append(tfm(normalize_crop_for_ocr(item_crop)))
+        if qty_box is not None and qty_box[2] <= qty_box[3] * 1.45:
+            qty_crop = _crop_padded(img, qty_box, pad=3)
+            if _is_clean_stroke_crop(qty_crop, min_largest_h=10) and not _is_hollow_checkbox_crop(img, qty_box):
+                qty_map.append(len(qty_tensors))
+                qty_tensors.append(tfm(normalize_crop_for_ocr(qty_crop)))
+                continue
+        qty_map.append(None)
+
+    if not item_tensors:
+        return [], [], split_bboxes
+
     with torch.no_grad():
-        probs = torch.softmax(model(batch), dim=1).numpy()
-    return [np.log(np.clip(p, 1e-6, 1.0)) for p in probs], pairs_bbox
+        item_probs = torch.softmax(model(torch.stack(item_tensors, dim=0)), dim=1).numpy()
+        item_lps = [np.log(np.clip(p, 1e-6, 1.0)) for p in item_probs]
+        if qty_tensors:
+            qty_probs = torch.softmax(model(torch.stack(qty_tensors, dim=0)), dim=1).numpy()
+            qty_lps: List[Optional[np.ndarray]] = [
+                np.log(np.clip(qty_probs[m], 1e-6, 1.0)) if m is not None else None for m in qty_map
+            ]
+        else:
+            qty_lps = [None] * len(rows)
+    return item_lps, qty_lps, split_bboxes
 
 
 def _dp_align_rows_to_gt(
-    row_log_probs: List[np.ndarray],
-    rows: List[Dict],
+    item_log_probs: List[np.ndarray],
+    qty_log_probs: List[Optional[np.ndarray]],
+    rows: List[Dict[str, Any]],
     gt_pairs: List[Tuple[str, str]],
     class_to_idx: Dict[str, int],
     img_height: int,
 ) -> List[Tuple[int, int]]:
     """
-    Monotone sequence alignment antara N baris segmentasi terdeteksi dan M baris ground truth.
-    Mengembalikan daftar (det_idx, gt_idx) yang paling konsisten secara urutan & kemiripan Stage-0.
+    Monotone sequence alignment gabungan (item + qty) antara N baris bersih dan M baris ground truth.
+    Selalu menjalankan DP meski N == M agar noise/missed yang kebetulan berjumlah sama tidak menggeser label.
     """
     n_det = len(rows)
     n_gt = len(gt_pairs)
     if n_det == 0 or n_gt == 0:
         return []
-    if n_det == n_gt:
-        return [(i, i) for i in range(n_det)]
 
-    # Penalti skip noise row vs miss ground truth line
     skip_det_cost = -1.6
-    skip_gt_cost = -3.8
+    skip_gt_cost = -3.4
     neg_inf = -1e9
     dp = np.full((n_det + 1, n_gt + 1), neg_inf, dtype=np.float64)
     back = np.zeros((n_det + 1, n_gt + 1), dtype=np.int8)  # 1: match, 2: skip det, 3: skip gt
@@ -423,11 +592,12 @@ def _dp_align_rows_to_gt(
         ry = rows[i - 1]["row_bbox"][1] + rows[i - 1]["row_bbox"][3] * 0.5
         rel_y_det = ry / max(1.0, float(img_height))
         for j in range(1, n_gt + 1):
-            _, gt_item = gt_pairs[j - 1]
-            c_idx = class_to_idx[gt_item]
-            match_ll = float(row_log_probs[i - 1][c_idx])
+            gt_qty, gt_item = gt_pairs[j - 1]
+            match_ll = float(item_log_probs[i - 1][class_to_idx[gt_item]])
+            if qty_log_probs[i - 1] is not None:
+                match_ll += 0.45 * float(qty_log_probs[i - 1][class_to_idx[gt_qty]])
             rel_y_gt = (j - 0.5) / float(n_gt)
-            pos_pen = -2.0 * abs(rel_y_det - rel_y_gt)
+            pos_pen = -1.8 * abs(rel_y_det - rel_y_gt)
             cand_match = dp[i - 1, j - 1] + match_ll + pos_pen
             cand_skip_det = dp[i - 1, j] + skip_det_cost
             cand_skip_gt = dp[i, j - 1] + skip_gt_cost
@@ -458,31 +628,94 @@ def _dp_align_rows_to_gt(
     return aligned
 
 
-def main():
-    print("=" * 64)
-    print("PREPARING GENERALIZED UMKM + HANDWRITING OCR DATASET (13 KELAS)")
-    print("=" * 64)
+def _page_split_name(page_id: str) -> str:
+    if page_id in TEST_PAGES:
+        return "test"
+    if page_id in VAL_PAGES:
+        return "val"
+    return "train"
 
-    for target in (TRAIN_DIR, TEST_DIR):
-        if target.exists():
-            shutil.rmtree(target)
-        for cls in CLASSES:
-            (target / cls).mkdir(parents=True, exist_ok=True)
 
-    print("[1/4] Training Stage-0 General Handwriting Bootstrap (hanya synthetic train fonts)...")
-    s0_model, s0_classes = train_stage0_bootstrap_model()
+def _save_unknown_candidate(
+    img: np.ndarray,
+    bbox: List[int],
+    category: str,
+    page_id: str,
+    stem: str,
+    idx: int,
+    unk_dir: Optional[Path],
+) -> None:
+    if unk_dir is None:
+        return
+    crop = _crop_padded(img, bbox, pad=3)
+    if crop is None or crop.size == 0 or crop.shape[0] < 6 or crop.shape[1] < 4:
+        return
+    pil_unk = normalize_crop_for_ocr(crop)
+    pil_unk.save(unk_dir / f"{category}__{page_id}__{stem}__u{idx:03d}.png")
+
+
+def prepare_dataset(
+    raw_dir: Path = RAW_UMKM_DIR,
+    out_dir: Path = OCR_DATASET_DIR,
+    dry_run: bool = False,
+    mnist_cache: Optional[Path] = None,
+    stage0_samples: int = 100,
+    stage0_epochs: int = 6,
+) -> Dict[str, Any]:
+    """Menjalankan ekstraksi real crops, pemisahan train/val/test, penyeimbangan sintetis, dan audit."""
+    assert TRAIN_PAGES.isdisjoint(VAL_PAGES), "Page leakage antara TRAIN dan VAL!"
+    assert TRAIN_PAGES.isdisjoint(TEST_PAGES), "Page leakage antara TRAIN dan TEST!"
+    assert VAL_PAGES.isdisjoint(TEST_PAGES), "Page leakage antara VAL dan TEST!"
+
+    if not raw_dir.exists():
+        raise FileNotFoundError(f"Direktori dataset mentah tidak ditemukan: {raw_dir}")
+
+    train_dir = out_dir / "train"
+    val_dir = out_dir / "val"
+    test_dir = out_dir / "test"
+    unk_dir = None if dry_run else (out_dir / "_unknown_candidates")
+
+    print("=" * 72)
+    print(f"PREPARING UMKM OCR DATASET (13 KELAS) | raw={raw_dir} | dry_run={dry_run}")
+    print("=" * 72)
+
+    if not dry_run:
+        for target in (train_dir, val_dir, test_dir):
+            if target.exists():
+                shutil.rmtree(target)
+            for cls in CLASSES:
+                (target / cls).mkdir(parents=True, exist_ok=True)
+        if unk_dir is not None:
+            if unk_dir.exists():
+                shutil.rmtree(unk_dir)
+            unk_dir.mkdir(parents=True, exist_ok=True)
+
+    with tempfile.TemporaryDirectory(prefix="umkm_stage0_") as tmp_boot:
+        print("[1/4] Training Stage-0 Bootstrap (synthetic train fonts + MNIST digits)...")
+        s0_model, s0_classes = train_stage0_bootstrap_model(
+            boot_dir=Path(tmp_boot),
+            raw_dir=raw_dir,
+            mnist_cache=mnist_cache,
+            samples_per_class=stage0_samples,
+            epochs=stage0_epochs,
+        )
+
     class_to_idx = {c: idx for idx, c in enumerate(s0_classes)}
+    menu_indices = [class_to_idx[c] for c in CLASSES if c not in {"1", "2", "3", "4", "5"}]
+    qty_indices = [class_to_idx[c] for c in ("1", "2", "3", "4", "5")]
     tfm = transforms.Compose([
         transforms.Resize((64, 128)),
         transforms.ToTensor(),
         transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
     ])
 
-    print("[2/4] Mengekstrak crop nyata terverifikasi dari DATASET_TULIS (page-level split)...")
-    counts_real_train = {c: 0 for c in CLASSES}
-    counts_real_test = {c: 0 for c in CLASSES}
+    print("[2/4] Mengekstrak & memverifikasi crop nyata 1-to-1 dari DATASET_TULIS (train/val/test)...")
+    counts_real = {sp: {c: 0 for c in CLASSES} for sp in ("train", "val", "test")}
+    split_pages_harvested: Dict[str, set] = {"train": set(), "val": set(), "test": set()}
+    unknown_counts: Counter = Counter()
+    page_audit: Dict[str, Dict[str, Any]] = {}
 
-    for page_dir in sorted(RAW_UMKM_DIR.glob("page_*")):
+    for page_dir in sorted(raw_dir.glob("page_*")):
         if not page_dir.is_dir():
             continue
         page_id = page_dir.name
@@ -493,109 +726,260 @@ def main():
         if not gt_pairs:
             continue
 
-        is_test_page = page_id in TEST_PAGES
-        out_root = TEST_DIR if is_test_page else TRAIN_DIR
-        counter = counts_real_test if is_test_page else counts_real_train
+        split_name = _page_split_name(page_id)
+        out_root = {"train": train_dir, "val": val_dir, "test": test_dir}[split_name]
+        counter = counts_real[split_name]
+        img_audits: List[Dict[str, Any]] = []
 
         img_files = sorted(
             f for f in page_dir.iterdir()
             if f.suffix.lower() in {".jpg", ".jpeg", ".png", ".heic"}
         )
         for img_path in img_files:
-            # Skip rotated / extreme angle / zoom_out / zoom_in saat ekstraksi crop agar tidak ada baris terpotong / bergeser
             lname = img_path.name.lower()
-            if any(tag in lname for tag in ("rotate", "zoom_out", "zoom_in", "side_angle", "left_angle", "right_angle")):
+            if "rotate" in lname:
+                img_audits.append({"image": img_path.name, "status": "SKIP_ROTATE", "items": 0, "qty": 0})
                 continue
+
             with open(img_path, "rb") as fh:
-                img, rows = segment_left_column_rows(fh.read())
-            if img is None or not rows:
-                continue
-            # Hanya ekstrak halaman yang exact 1-to-1 sejajar dengan jumlah baris label agar nol pergeseran label
-            if len(rows) != len(gt_pairs):
-                continue
-
-            row_heights = [r["row_bbox"][3] for r in rows]
-            med_rh = float(np.median(row_heights)) if row_heights else 28.0
-            row_lps, split_bboxes = _score_row_probs(s0_model, class_to_idx, tfm, img, rows)
-            aligned = _dp_align_rows_to_gt(row_lps, rows, gt_pairs, class_to_idx, img.shape[0])
-            if not aligned:
-                continue
-
-            # Page-level alignment sanity check: tolak halaman jika banyak baris bergeser (mis. 1 noise box di atas + 1 missed di bawah)
-            menu_indices = [class_to_idx[c] for c in CLASSES if c not in {"1", "2", "3", "4", "5"}]
-            s0_hits = 0
-            for det_idx, gt_idx in aligned:
-                _, gt_item = gt_pairs[gt_idx]
-                best_menu_idx = max(menu_indices, key=lambda idx: float(row_lps[det_idx][idx]))
-                if best_menu_idx == class_to_idx[gt_item]:
-                    s0_hits += 1
-            if (s0_hits / float(len(aligned))) < 0.55:
-                print(f"   [Skip shifted page] {img_path.name}: Stage-0 page agreement {s0_hits}/{len(aligned)}")
+                img, raw_rows = segment_left_column_rows(fh.read())
+            if img is None or not raw_rows:
+                img_audits.append({"image": img_path.name, "status": "SKIP_NO_ROWS", "items": 0, "qty": 0})
                 continue
 
             stem = img_path.stem
-            for det_idx, gt_idx in aligned:
-                # Tolak baris gabungan multi-baris vertikal atau terlalu lebar masuk kolom harga
-                r_box = rows[det_idx]["row_bbox"]
-                if r_box[3] > med_rh * 1.40 or r_box[2] > img.shape[1] * 0.55:
+            med_rh = float(np.median([r["row_bbox"][3] for r in raw_rows]))
+            clean_rows: List[Dict[str, Any]] = []
+            unk_seq = 0
+
+            for raw_r in raw_rows:
+                cleaned_r, stripped_unks = _clean_row_tokens(img, raw_r, med_rh)
+                for cat, ubox in stripped_unks:
+                    unknown_counts[cat] += 1
+                    _save_unknown_candidate(img, ubox, cat, page_id, stem, unk_seq, unk_dir)
+                    unk_seq += 1
+                if cleaned_r is None:
                     continue
+                _, _, bw, bh = cleaned_r["row_bbox"]
+                if bh > med_rh * 1.85 or bw > img.shape[1] * 0.55:
+                    continue
+                row_crop = _crop_padded(img, cleaned_r["row_bbox"], pad=3)
+                if not _is_clean_stroke_crop(row_crop, min_largest_h=max(9, int(med_rh * 0.36))):
+                    unknown_counts["speckle_or_low_ink"] += 1
+                    _save_unknown_candidate(img, cleaned_r["row_bbox"], "speckle", page_id, stem, unk_seq, unk_dir)
+                    unk_seq += 1
+                    continue
+                clean_rows.append(cleaned_r)
+
+            if len(clean_rows) >= 4:
+                anchor_x = float(np.median([r["row_bbox"][0] for r in clean_rows]))
+                kept_rows: List[Dict[str, Any]] = []
+                for cr in clean_rows:
+                    rx = cr["row_bbox"][0]
+                    if rx > anchor_x + max(48.0, med_rh * 1.85) or rx < anchor_x - max(55.0, med_rh * 1.85):
+                        unknown_counts["x_outlier_noise"] += 1
+                        _save_unknown_candidate(img, cr["row_bbox"], "outlier", page_id, stem, unk_seq, unk_dir)
+                        unk_seq += 1
+                    else:
+                        kept_rows.append(cr)
+                clean_rows = kept_rows
+
+            if not clean_rows:
+                img_audits.append({"image": img_path.name, "status": "SKIP_NO_CLEAN_ROWS", "items": 0, "qty": 0})
+                continue
+
+            item_lps, qty_lps, split_bboxes = _score_row_probs(s0_model, tfm, img, clean_rows)
+            aligned = _dp_align_rows_to_gt(item_lps, qty_lps, clean_rows, gt_pairs, class_to_idx, img.shape[0])
+            if not aligned:
+                img_audits.append({"image": img_path.name, "status": "SKIP_NO_ALIGN", "items": 0, "qty": 0})
+                continue
+
+            s0_m_hits = 0
+            s0_q_hits = 0
+            s0_q_tot = 0
+            for det_idx, gt_idx in aligned:
+                gt_qty, gt_item = gt_pairs[gt_idx]
+                if max(menu_indices, key=lambda idx: float(item_lps[det_idx][idx])) == class_to_idx[gt_item]:
+                    s0_m_hits += 1
+                if qty_lps[det_idx] is not None:
+                    s0_q_tot += 1
+                    if max(qty_indices, key=lambda idx: float(qty_lps[det_idx][idx])) == class_to_idx[gt_qty]:
+                        s0_q_hits += 1
+
+            m_acc = s0_m_hits / float(len(aligned))
+            q_acc = (s0_q_hits / float(s0_q_tot)) if s0_q_tot > 0 else 1.0
+            exact_1to1 = (len(clean_rows) == len(gt_pairs)) and (len(aligned) == len(gt_pairs))
+
+            coverage = len(aligned) / float(len(gt_pairs))
+            if not exact_1to1:
+                if len(aligned) < max(7, int(0.50 * len(gt_pairs))):
+                    img_audits.append({
+                        "image": img_path.name,
+                        "status": f"SKIP_LOW_COVERAGE({len(aligned)}/{len(gt_pairs)})",
+                        "items": 0,
+                        "qty": 0,
+                    })
+                    continue
+                # Halaman dengan cakupan parsial (<75% baris) wajib sangat yakin di Stage-0 agar nol label drift
+                if coverage < 0.75:
+                    if m_acc < 0.92 or (s0_q_tot >= 4 and q_acc < 0.90):
+                        img_audits.append({
+                            "image": img_path.name,
+                            "status": f"SKIP_PARTIAL_AMBIGUOUS(cov={coverage:.2f},m={m_acc:.2f},q={q_acc:.2f})",
+                            "items": 0,
+                            "qty": 0,
+                        })
+                        continue
+                elif m_acc < 0.80 or (s0_q_tot >= 4 and q_acc < 0.80):
+                    img_audits.append({
+                        "image": img_path.name,
+                        "status": f"SKIP_LOW_STAGE0(m={m_acc:.2f},q={q_acc:.2f})",
+                        "items": 0,
+                        "qty": 0,
+                    })
+                    continue
+            elif m_acc < 0.65:
+                img_audits.append({
+                    "image": img_path.name,
+                    "status": f"SKIP_LOW_STAGE0_1TO1(m={m_acc:.2f})",
+                    "items": 0,
+                    "qty": 0,
+                })
+                continue
+
+            saved_items = 0
+            saved_qty = 0
+            for pos, (det_idx, gt_idx) in enumerate(aligned):
                 gt_qty, gt_item = gt_pairs[gt_idx]
                 qty_bbox, item_bbox = split_bboxes[det_idx]
-                if len(rows) != len(gt_pairs):
-                    prob_item = math.exp(float(row_lps[det_idx][class_to_idx[gt_item]]))
-                    if prob_item < 0.45:
+                if gt_item in SHORT_MENU_CODES:
+                    item_bbox = _trim_short_menu_price_tail(item_bbox, clean_rows[det_idx]["token_bboxes"], med_rh)
+
+                best_menu_idx = max(menu_indices, key=lambda idx: float(item_lps[det_idx][idx]))
+                item_prob = math.exp(float(item_lps[det_idx][class_to_idx[gt_item]]))
+                locked_neighbors = (
+                    0 < pos < len(aligned) - 1
+                    and aligned[pos - 1] == (det_idx - 1, gt_idx - 1)
+                    and aligned[pos + 1] == (det_idx + 1, gt_idx + 1)
+                )
+
+                if not exact_1to1:
+                    if best_menu_idx != class_to_idx[gt_item] and not (locked_neighbors and m_acc >= 0.85 and item_prob >= 0.15):
                         continue
+                if gt_item in SHORT_MENU_CODES and item_bbox[2] > med_rh * 2.8 and (best_menu_idx != class_to_idx[gt_item] or item_prob < 0.45):
+                    continue
 
                 item_crop = _crop_padded(img, item_bbox, pad=4)
-                if _is_clean_stroke_crop(item_crop, min_largest_h=12) and item_crop.shape[1] >= 12:
-                    pil_item = normalize_crop_for_ocr(item_crop)
-                    pil_item.save(out_root / gt_item / f"real__{page_id}__{stem}__r{det_idx:02d}_item.png")
+                if _is_clean_stroke_crop(item_crop, min_largest_h=11) and item_crop.shape[1] >= 12:
+                    if not dry_run:
+                        pil_item = normalize_crop_for_ocr(item_crop)
+                        pil_item.save(out_root / gt_item / f"real__{page_id}__{stem}__r{det_idx:02d}_item.png")
                     counter[gt_item] += 1
+                    saved_items += 1
 
-                if qty_bbox is not None and (qty_bbox[2] <= qty_bbox[3] * 1.45):
-                    qty_crop = _crop_padded(img, qty_bbox, pad=3)
-                    if _is_clean_stroke_crop(qty_crop, min_largest_h=10):
-                        pil_qty = normalize_crop_for_ocr(qty_crop)
-                        pil_qty.save(out_root / gt_qty / f"real__{page_id}__{stem}__r{det_idx:02d}_qty.png")
-                        counter[gt_qty] += 1
+                if qty_bbox is not None and qty_lps[det_idx] is not None:
+                    if gt_qty != "1" and qty_bbox[2] <= 7:
+                        continue
+                    best_qty_idx = max(qty_indices, key=lambda idx: float(qty_lps[det_idx][idx]))
+                    qty_prob = math.exp(float(qty_lps[det_idx][class_to_idx[gt_qty]]))
+                    qty_ok = (
+                        exact_1to1
+                        or (best_qty_idx == class_to_idx[gt_qty] and qty_prob >= 0.40)
+                        or (locked_neighbors and q_acc >= 0.90)
+                    )
+                    if qty_ok:
+                        qty_crop = _crop_padded(img, qty_bbox, pad=3)
+                        if _is_clean_stroke_crop(qty_crop, min_largest_h=10) and not _is_hollow_checkbox_crop(img, qty_bbox):
+                            if not dry_run:
+                                pil_qty = normalize_crop_for_ocr(qty_crop)
+                                pil_qty.save(out_root / gt_qty / f"real__{page_id}__{stem}__r{det_idx:02d}_qty.png")
+                            counter[gt_qty] += 1
+                            saved_qty += 1
 
-    print("   Real TRAIN crops per class:", counts_real_train)
-    print("   Real TEST  crops per class:", counts_real_test)
+            if saved_items > 0 or saved_qty > 0:
+                split_pages_harvested[split_name].add(page_id)
+            img_audits.append({
+                "image": img_path.name,
+                "status": f"HARVESTED(aln={len(aligned)}/{len(gt_pairs)},m={m_acc:.2f},q={q_acc:.2f})",
+                "items": saved_items,
+                "qty": saved_qty,
+            })
 
-    print("[3/4] Menyeimbangkan TRAIN dengan domain randomization multi-font, kompresi rendah, & angka MNIST...")
-    mnist_digits = load_mnist_digit_samples(per_digit=120)
-    target_train_per_class = 360
-    for cls in CLASSES:
-        cdir = TRAIN_DIR / cls
-        mnist_list = mnist_digits.get(cls, [])
-        for idx, pil_m in enumerate(mnist_list):
-            pil_m.save(cdir / f"mnist__{idx:04d}.png")
-        existing = counts_real_train[cls] + len(mnist_list)
-        synth_needed = max(180, target_train_per_class - existing)
-        for idx in range(synth_needed):
-            pil = render_generalized_handwriting_crop(cls, VALID_TRAIN_FONTS)
-            pil.save(cdir / f"synth__{idx:04d}.png")
+        page_audit[page_id] = {
+            "split": split_name,
+            "gt_rows": len(gt_pairs),
+            "images": img_audits,
+        }
 
-    print("[4/4] Menambahkan subset UNSEEN-FONT ke TEST (uji generalisasi tulisan baru di semua 13 kelas)...")
-    for cls in CLASSES:
-        cdir = TEST_DIR / cls
-        for idx in range(35):
-            pil = render_generalized_handwriting_crop(cls, VALID_TEST_FONTS)
-            pil.save(cdir / f"unseen__{idx:03d}.png")
+    print("   Real TRAIN crops per class:", counts_real["train"])
+    print("   Real VAL   crops per class:", counts_real["val"])
+    print("   Real TEST  crops per class:", counts_real["test"])
 
-    if SYNTH_BOOT_DIR.exists():
-        shutil.rmtree(SYNTH_BOOT_DIR)
+    if not dry_run:
+        print("[3/4] Menyeimbangkan TRAIN dengan domain randomization multi-font & angka MNIST...")
+        mnist_digits = load_mnist_digit_samples(per_digit=120, raw_dir=raw_dir, mnist_cache=mnist_cache)
+        target_train_per_class = 360
+        for cls in CLASSES:
+            cdir = train_dir / cls
+            mnist_list = mnist_digits.get(cls, [])
+            for idx, pil_m in enumerate(mnist_list):
+                pil_m.save(cdir / f"mnist__{idx:04d}.png")
+            existing = counts_real["train"][cls] + len(mnist_list)
+            synth_needed = max(180, target_train_per_class - existing)
+            for idx in range(synth_needed):
+                pil = render_generalized_handwriting_crop(cls, VALID_TRAIN_FONTS)
+                pil.save(cdir / f"synth__{idx:04d}.png")
 
-    summary = {
+        print("[4/4] Menambahkan subset UNSEEN-FONT ke TEST (uji generalisasi tulisan baru di semua 13 kelas)...")
+        for cls in CLASSES:
+            cdir = test_dir / cls
+            for idx in range(35):
+                pil = render_generalized_handwriting_crop(cls, VALID_TEST_FONTS)
+                pil.save(cdir / f"unseen__{idx:03d}.png")
+    else:
+        print("[3/4] Dry-run aktif: melewati penulisan file train/val/test dan sintetis.")
+
+    summary: Dict[str, Any] = {
+        "dry_run": dry_run,
+        "raw_dir": str(raw_dir),
+        "out_dir": str(out_dir),
         "classes": CLASSES,
-        "test_pages": sorted(TEST_PAGES),
-        "real_train_counts": counts_real_train,
-        "real_test_counts": counts_real_test,
-        "total_train_per_class": {c: len(list((TRAIN_DIR / c).glob("*.png"))) for c in CLASSES},
-        "total_test_per_class": {c: len(list((TEST_DIR / c).glob("*.png"))) for c in CLASSES},
+        "split_pages_config": {
+            "train": sorted(TRAIN_PAGES),
+            "val": sorted(VAL_PAGES),
+            "test": sorted(TEST_PAGES),
+        },
+        "split_pages_harvested": {k: sorted(v) for k, v in split_pages_harvested.items()},
+        "real_counts": counts_real,
+        "unknown_candidates_inventory": dict(unknown_counts),
+        "page_audit": page_audit,
     }
+    if not dry_run:
+        summary["total_train_per_class"] = {c: len(list((train_dir / c).glob("*.png"))) for c in CLASSES}
+        summary["total_val_per_class"] = {c: len(list((val_dir / c).glob("*.png"))) for c in CLASSES}
+        summary["total_test_per_class"] = {c: len(list((test_dir / c).glob("*.png"))) for c in CLASSES}
+        if unk_dir is not None:
+            (unk_dir / "audit_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+
     print("\nRINGKASAN DATASET:")
-    print(json.dumps(summary, indent=2))
+    print(json.dumps({k: v for k, v in summary.items() if k != "page_audit"}, indent=2))
+    return summary
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Prepare UMKM OCR dataset (train/val/test + unknown inventory).")
+    parser.add_argument("--raw-dir", type=Path, default=RAW_UMKM_DIR, help="Path ke folder DATASET_TULIS (read-only).")
+    parser.add_argument("--out-dir", type=Path, default=OCR_DATASET_DIR, help="Path output dataset OCR (train/val/test).")
+    parser.add_argument("--mnist-cache", type=Path, default=None, help="Path opsional cache MNIST lokal.")
+    parser.add_argument("--dry-run", action="store_true", help="Hanya audit & hitung ringkasan tanpa menulis file PNG.")
+    args = parser.parse_args()
+
+    prepare_dataset(
+        raw_dir=args.raw_dir,
+        out_dir=args.out_dir,
+        dry_run=args.dry_run,
+        mnist_cache=args.mnist_cache,
+    )
 
 
 if __name__ == "__main__":

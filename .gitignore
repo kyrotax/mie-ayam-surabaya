@@ -44,4 +44,7 @@ data-science/models/*.pth
 
 # Dataset Gambar Otomatis (dapat digenerate via generate_handwriting_dataset.py)
 data-science/dataset/ocr/train/
+data-science/dataset/ocr/val/
 data-science/dataset/ocr/test/
+data-science/dataset/ocr/_unknown_candidates/
+data-science/dataset/ocr/_stage0_synth/
