@@ -372,8 +372,10 @@ def _cluster_rows_and_tokens(
         while len(row_sorted) >= 2:
             left_b = row_sorted[0]
             gap_left = row_sorted[1][0] - (left_b[0] + left_b[2])
-            if gap_left > max(est_h * 1.65, w_ref * 0.055) and (
-                left_b[0] < w_ref * 0.14 or left_b[0] < origin_x - est_h * 0.6 or left_b[2] <= max(10.0, est_h * 0.38)
+            at_left_edge = left_b[0] <= max(8.0, w_ref * 0.02) and row_sorted[1][0] > w_ref * 0.07
+            if at_left_edge or (
+                gap_left > max(est_h * 1.5, w_ref * 0.05)
+                and (left_b[0] < w_ref * 0.14 or left_b[0] < origin_x - est_h * 0.6 or left_b[2] <= max(10.0, est_h * 0.38))
             ):
                 row_sorted.pop(0)
             else:
