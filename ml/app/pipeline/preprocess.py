@@ -374,7 +374,7 @@ def _cluster_rows_and_tokens(
             gap_left = row_sorted[1][0] - (left_b[0] + left_b[2])
             at_left_edge = left_b[0] <= max(8.0, w_ref * 0.02) and row_sorted[1][0] > w_ref * 0.07
             if at_left_edge or (
-                gap_left > max(est_h * 1.5, w_ref * 0.05)
+                gap_left > max(est_h * 1.25, w_ref * 0.045)
                 and (left_b[0] < w_ref * 0.14 or left_b[0] < origin_x - est_h * 0.6 or left_b[2] <= max(10.0, est_h * 0.38))
             ):
                 row_sorted.pop(0)
@@ -422,10 +422,12 @@ def _cluster_rows_and_tokens(
         if (rx2 - rx) < est_h * 1.1 and len(merged_tokens) == 1:
             continue
 
-        # Tolak baris berbintik meja terrazzo/karpet (banyak fragmen kecil tanpa goresan huruf utama)
+        # Tolak baris berbintik meja terrazzo/karpet atau kotak bayangan kosong
         if ink_mask is not None and w_ref >= 500:
             patch_ink = ink_mask[max(0, ry) : min(ink_mask.shape[0], ry2), max(0, rx) : min(ink_mask.shape[1], rx2)]
             if patch_ink.size > 0:
+                if (rx2 - rx) > max(120, int(est_h * 3.5)) and float(np.mean(patch_ink > 0)) < 0.03:
+                    continue
                 n_cc, _, stats_cc, _ = cv2.connectedComponentsWithStats(patch_ink, connectivity=8)
                 if n_cc > 1:
                     areas = stats_cc[1:, cv2.CC_STAT_AREA]
