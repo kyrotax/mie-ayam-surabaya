@@ -147,8 +147,8 @@ def build_ink_mask(img: np.ndarray) -> np.ndarray:
     norm_diff = cv2.subtract(norm_bg, norm)
     cleaned = cv2.bitwise_and(thresh, (norm_diff > 12).astype(np.uint8) * 255)
 
-    # Hapus garis horizontal panjang buku tulis serta garis vertikal margin penuh
-    h_len = max(36, int(w * 0.24))
+    # Hapus garis horizontal panjang buku tulis (termasuk segmen terputus) serta garis vertikal margin penuh
+    h_len = max(32, int(w * 0.12))
     v_len = max(55, int(h * 0.08))
     horiz_lines = cv2.morphologyEx(cleaned, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (h_len, 1)))
     vert_lines = cv2.morphologyEx(cleaned, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (1, v_len)))
