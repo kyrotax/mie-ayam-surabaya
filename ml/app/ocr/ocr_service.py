@@ -112,23 +112,37 @@ class CustomOCRService:
         pil_image: Image.Image,
         allowed_indices: Optional[List[int]] = None,
     ) -> Tuple[str, float]:
-        """Prediksi kelas dan confidence score dari gambar potongan kata/angka."""
+        """Prediksi kelas dan confidence score dengan pre-masking gate agar noise tidak dipaksa cocok."""
         rgb_image = pil_image.convert("RGB")
+        gray_arr = np.array(rgb_image.convert("L"), dtype=np.uint8)
+        if gray_arr.size == 0 or (int(gray_arr.max()) - int(gray_arr.min()) < 20) or float(np.std(gray_arr)) < 3.5:
+            return "", 0.0
+
         tensor = self.transform(rgb_image).unsqueeze(0)
         with torch.no_grad():
             outputs = self.model(tensor)
             probs = torch.softmax(outputs, dim=1)[0]
+            raw_max_prob = float(probs.max().item())
+            top2 = torch.topk(probs, k=min(2, len(probs))).values
+            raw_margin = float(top2[0].item() - top2[1].item()) if len(top2) >= 2 else raw_max_prob
+            entropy = float(-(probs * torch.log(probs.clamp_min(1e-9))).sum().item())
+
             if allowed_indices:
                 sub_probs = probs[allowed_indices]
+                allowed_mass = float(sub_probs.sum().item())
                 conf_t, rel_idx = torch.max(sub_probs, dim=0)
+                raw_sub_val = float(conf_t.item())
+                # Tolak fragmen noise/spiral/cross-group sebelum re-normalisasi agar tidak ada confidence artifisial
+                if allowed_mass < 0.50 or raw_sub_val < 0.35 or (entropy > 1.75 and raw_margin < 0.15):
+                    return "", 0.0
                 pred_idx = allowed_indices[int(rel_idx.item())]
-                # Gunakan confidence terkalibrasi terhadap distribusi kelas yang diizinkan
-                denom = float(sub_probs.sum().item())
-                conf_val = float(conf_t.item()) / max(denom, 1e-6)
+                conf_val = min(1.0, raw_sub_val / max(allowed_mass, 0.85))
                 return self.classes[pred_idx], conf_val
-            conf, pred_idx = torch.max(probs, dim=0)
-            pred_class = self.classes[int(pred_idx.item())]
-            return pred_class, float(conf.item())
+
+            if raw_max_prob < 0.35 or (entropy > 1.75 and raw_margin < 0.15):
+                return "", 0.0
+            pred_idx = int(torch.argmax(probs).item())
+            return self.classes[pred_idx], raw_max_prob
 
     def _predict_bbox(
         self,
@@ -202,6 +216,13 @@ class CustomOCRService:
                     if chosen_lbl:
                         token_labels = [chosen_lbl]
                         token_confs = [chosen_conf]
+                else:
+                    full_lbl, full_conf = self._predict_bbox(
+                        img, row["row_bbox"], pad=4, allowed_indices=self._menu_indices or None
+                    )
+                    if full_lbl and full_conf >= 0.45:
+                        token_labels = [full_lbl]
+                        token_confs = [min(full_conf, 0.72)]
             else:
                 item_lbl, item_conf = self._predict_bbox(
                     img, item_bbox, pad=4, allowed_indices=self._menu_indices or None

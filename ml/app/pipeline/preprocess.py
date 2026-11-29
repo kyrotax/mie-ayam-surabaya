@@ -172,12 +172,16 @@ def build_ink_mask(img: np.ndarray) -> np.ndarray:
         for cid in range(1, n_c):
             cx_c, cy_c, cw_c, ch_c, carea = st_c[cid]
             if (cx_c <= 4 or cy_c <= 4 or (cx_c + cw_c) >= w - 4 or (cy_c + ch_c) >= h - 4) and carea < h * w * 0.45:
-                border_ctb[lbl_c == cid] = 255
+                comp_mask = lbl_c == cid
+                # Bayangan mulus di atas kertas putih memiliki kuartil-1 tekstur rendah (<3.8),
+                # sedangkan karpet/meja bertekstur memiliki tekstur seragam di seluruh area.
+                if carea >= 200 and float(np.percentile(hf[comp_mask], 25)) >= 3.8:
+                    border_ctb[comp_mask] = 255
         if float(np.mean(border_ctb > 0)) > 0.01:
             cb_u8 = cv2.dilate(border_ctb, np.ones((17, 17), np.uint8))
             cleaned = cv2.bitwise_and(cleaned, cv2.bitwise_not(cb_u8))
 
-        # Jika kertas nota kecil/terpusat di atas lantai/meja gelap (semua tepi luar lebih gelap),
+        # Jika kertas nota kecil/terpusat di atas lantai/meja gelap/netral (semua tepi luar lebih gelap),
         # isolasi area dalam kertas agar nat keramik lantai & ring spiral di tepi atas terbuang bersih.
         bg_u8 = np.clip(small_bg, 0, 255).astype(np.uint8)
         otsu_val, _ = cv2.threshold(bg_u8, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
@@ -187,7 +191,8 @@ def build_ink_mask(img: np.ndarray) -> np.ndarray:
             float(np.median(bg_u8[:, :16])),
             float(np.median(bg_u8[:, -16:])),
         )
-        if edge_max_med < float(otsu_val) - 18.0:
+        otsu_gap = max(10.0, float(otsu_val) * 0.12)
+        if edge_max_med < float(otsu_val) - otsu_gap:
             sheet_cand = (bg_u8 >= otsu_val).astype(np.uint8) * 255
             sheet_cand = cv2.morphologyEx(sheet_cand, cv2.MORPH_CLOSE, np.ones((21, 21), np.uint8))
             n_s, l_s, s_s, _ = cv2.connectedComponentsWithStats(sheet_cand, connectivity=8)
@@ -196,10 +201,34 @@ def build_ink_mask(img: np.ndarray) -> np.ndarray:
                 sx, sy, sw, sh, sarea = s_s[best_s]
                 area_frac = float(sarea) / float(h * w)
                 rect_ratio = float(sarea) / float(max(1, sw * sh))
-                if 0.14 < area_frac < 0.52 and rect_ratio > 0.72 and sw < w * 0.72 and sh < h * 0.62 and sx > w * 0.08 and (sx + sw) < w * 0.92 and sy > h * 0.14 and (sy + sh) < h * 0.86:
+                interior_med = float(np.median(bg_u8[sy : sy + sh, sx : sx + sw]))
+                if (
+                    0.12 < area_frac < 0.55
+                    and rect_ratio > 0.72
+                    and interior_med >= edge_max_med + max(24.0, interior_med * 0.20)
+                    and sw < w * 0.74
+                    and sh < h * 0.64
+                    and sx > w * 0.06
+                    and (sx + sw) < w * 0.94
+                    and sy > h * 0.10
+                    and (sy + sh) < h * 0.88
+                ):
                     sheet_mask = (l_s == best_s).astype(np.uint8) * 255
                     sheet_mask = cv2.erode(sheet_mask, np.ones((21, 21), np.uint8))
-                    # Pangkas tipis tepi paling atas (potensi kawat spiral buku)
+                    # Hapus komponen kawat spiral yang berakar di pita tepi atas kertas sebelum pemangkasan
+                    spiral_root_y = sy + max(18, int(sh * 0.095))
+                    spiral_max_y = sy + max(30, int(sh * 0.16))
+                    n_sp, lbl_sp, st_sp, _ = cv2.connectedComponentsWithStats(cleaned, connectivity=8)
+                    for cid in range(1, n_sp):
+                        bx_s, by_s, bw_s, bh_s, _ = st_sp[cid]
+                        if (
+                            by_s <= spiral_root_y
+                            and (by_s + bh_s) <= spiral_max_y
+                            and (bx_s + bw_s) >= sx
+                            and bx_s <= (sx + sw)
+                        ):
+                            cleaned[lbl_sp == cid] = 0
+                    # Pangkas tipis tepi paling atas (potensi sisa kawat spiral buku)
                     top_trim = sy + max(18, int(sh * 0.085))
                     sheet_mask[:top_trim, :] = 0
                     cleaned = cv2.bitwise_and(cleaned, sheet_mask)
@@ -283,9 +312,9 @@ def _estimate_left_column_start(
         nbins = max(10, min(32, int(img_width / max(24.0, char_h * 1.4))))
         hist, edges = np.histogram(row_starts, bins=nbins, range=(0, img_width))
         smoothed = np.convolve(hist, [1, 1, 1], mode="same")
-        major_bins = np.where(smoothed >= max(2.0, float(smoothed.max()) * 0.35))[0]
+        major_bins = np.where(smoothed >= max(2.0, float(smoothed.max()) * 0.55))[0]
         best_bin = int(major_bins[0]) if len(major_bins) > 0 else int(np.argmax(smoothed))
-        return float(edges[max(0, best_bin - 1)])
+        return max(0.0, float(edges[best_bin]) - max(10.0, char_h * 0.5))
 
     return float(np.percentile([b[0] for b in boxes], 10))
 
@@ -309,9 +338,10 @@ def _filter_left_column_boxes(
 
     braces: List[Tuple[int, int, int, int]] = []
     char_boxes: List[Tuple[int, int, int, int]] = []
+    max_brace_h = min(img_height * 0.25, max(est_h * 11.0, 180.0))
     for bx, by, bw, bh in boxes:
         is_brace = (
-            bh > max(est_h * 2.0, 36.0)
+            max(est_h * 2.0, 36.0) < bh <= max_brace_h
             and bh > bw * 1.35
             and bx > max(img_width * 0.22, left_origin + est_h * 2.4)
         )
@@ -370,14 +400,14 @@ def _cluster_rows_and_tokens(
     token_gap_tol = max(3.5, est_h * 0.28)
 
     for row in raw_rows:
-        row_sorted = sorted([b for b in row if b[0] >= origin_x - est_h * 2.5], key=lambda b: b[0])
+        row_sorted = sorted([b for b in row if b[0] >= origin_x - est_h * 2.0], key=lambda b: b[0])
         if not row_sorted:
             continue
         # Buang fragmen tepi kotak centang/garis margin di paling kiri jika terpisah celah lebar dari teks utama
         while len(row_sorted) >= 2:
             left_b = row_sorted[0]
             gap_left = row_sorted[1][0] - (left_b[0] + left_b[2])
-            at_left_edge = left_b[0] <= max(8.0, w_ref * 0.02) and row_sorted[1][0] > w_ref * 0.07
+            at_left_edge = left_b[0] <= max(8.0, w_ref * 0.025) and row_sorted[-1][0] > w_ref * 0.07
             if at_left_edge or (
                 gap_left > max(est_h * 1.25, w_ref * 0.045)
                 and (left_b[0] < w_ref * 0.14 or left_b[0] < origin_x - est_h * 0.6 or left_b[2] <= max(10.0, est_h * 0.38))
@@ -434,6 +464,8 @@ def _cluster_rows_and_tokens(
             if patch_ink.size > 0:
                 ink_density = float(np.mean(patch_ink > 0))
                 near_vert_edge = (ry < h_img * 0.03) or (ry2 > h_img * 0.92)
+                if near_vert_edge and (len(merged_tokens) >= 6 or (rx2 - rx) > w_ref * 0.42):
+                    continue
                 min_density = 0.048 if near_vert_edge else 0.03
                 if (rx2 - rx) > max(120, int(est_h * 3.5)) and ink_density < min_density:
                     continue
@@ -457,7 +489,7 @@ def _cluster_rows_and_tokens(
             }
         )
 
-    # Buang fragmen 1-token yang berdiri sendiri jauh di kanan kolom utama (mis. kurung '}' lebar / noise kanan)
+    # Buang outlier X jauh di luar blok kolom utama (kiri tepi maupun fragmen 1-token jauh di kanan)
     if len(structured_rows) >= 4:
         multi_xs = [r["row_bbox"][0] for r in structured_rows if len(r["token_bboxes"]) >= 2]
         col_anchor = float(np.median(multi_xs)) if multi_xs else float(np.median([r["row_bbox"][0] for r in structured_rows]))
@@ -465,6 +497,7 @@ def _cluster_rows_and_tokens(
             r
             for r in structured_rows
             if not (len(r["token_bboxes"]) == 1 and r["row_bbox"][0] > col_anchor + max(est_h * 3.5, w_ref * 0.10))
+            and r["row_bbox"][0] >= col_anchor - max(est_h * 3.2, w_ref * 0.12)
         ]
 
     return structured_rows
