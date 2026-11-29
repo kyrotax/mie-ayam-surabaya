@@ -1,13 +1,15 @@
 """
 Layanan Custom OCR Lokal untuk Rekapitulasi Catatan Transaksi Harian (Stage 1).
+- Mendukung arsitektur ResNet18 maupun MobileNetV2 sesuai hasil evaluasi terbaik.
 - Fokus ke kolom kiri (qty + kode makanan / nama minuman), mengabaikan '}' & harga kanan.
-- Grouping baris berbasis koordinat Y, tidak bergantung token TUNAI/QRIS.
+- Grouping baris berbasis koordinat Y + pemisahan token (qty, item phrase) konsisten.
 - Tidak pernah mengarang baris dummy hardcoded ketika gambar kosong/gagal terbaca.
 """
 
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 import cv2
+import numpy as np
 from PIL import Image
 import torch
 import torch.nn as nn
@@ -15,7 +17,11 @@ from torchvision import models, transforms
 
 from app.matching.normalize import normalize_item_name, parse_qty_and_item
 from app.pipeline.confidence import calculate_confidence, needs_manual_review
-from app.pipeline.preprocess import segment_left_column_rows
+from app.pipeline.preprocess import (
+    normalize_crop_for_ocr,
+    segment_left_column_rows,
+    split_row_qty_and_item_bboxes,
+)
 
 _DEFAULT_WEIGHTS_PATH = Path(__file__).resolve().parent / "ocr_handwriting_best.pth"
 _ALT_DATA_SCIENCE_WEIGHTS = Path(__file__).resolve().parents[3] / "data-science" / "models" / "ocr_handwriting_best.pth"
@@ -30,9 +36,32 @@ _LEGACY_TOKEN_MAP = {
     "TELER": "es teler",
 }
 
+_QTY_TOKENS = {"1", "2", "3", "4", "5", "6", "7", "8", "9"}
+
+
+def _build_ocr_backbone(arch: str, num_classes: int) -> nn.Module:
+    """Membangun kepala klasifikasi PyTorch sesuai arsitektur tersimpan di checkpoint."""
+    normalized_arch = (arch or "resnet18").lower().strip()
+    if normalized_arch == "mobilenet_v2":
+        model = models.mobilenet_v2(weights=None)
+        in_features = model.classifier[1].in_features
+        model.classifier = nn.Sequential(
+            nn.Dropout(p=0.3),
+            nn.Linear(in_features, num_classes),
+        )
+        return model
+
+    model = models.resnet18(weights=None)
+    in_features = model.fc.in_features
+    model.fc = nn.Sequential(
+        nn.Dropout(p=0.3),
+        nn.Linear(in_features, num_classes),
+    )
+    return model
+
 
 class CustomOCRService:
-    """Custom OCR lokal berbasis OpenCV + ResNet18."""
+    """Custom OCR lokal berbasis OpenCV + PyTorch CNN (ResNet18 / MobileNetV2)."""
 
     def __init__(self, model_path: Optional[str] = None):
         candidates = []
@@ -56,13 +85,12 @@ class CustomOCRService:
         checkpoint = torch.load(resolved_path, map_location="cpu", weights_only=False)
         self.classes: List[str] = list(checkpoint["classes"])
         self.num_classes: int = int(checkpoint["num_classes"])
+        self.architecture: str = str(checkpoint.get("model_architecture", "resnet18"))
+        self.input_norm: str = str(checkpoint.get("input_norm", "raw"))
+        self._qty_indices: List[int] = [i for i, c in enumerate(self.classes) if c in _QTY_TOKENS]
+        self._menu_indices: List[int] = [i for i, c in enumerate(self.classes) if c not in _QTY_TOKENS]
 
-        self.model = models.resnet18(weights=None)
-        in_features = self.model.fc.in_features
-        self.model.fc = nn.Sequential(
-            nn.Dropout(p=0.3),
-            nn.Linear(in_features, self.num_classes),
-        )
+        self.model = _build_ocr_backbone(self.architecture, self.num_classes)
         self.model.load_state_dict(checkpoint["model_state_dict"])
         self.model.eval()
 
@@ -74,16 +102,54 @@ class CustomOCRService:
             ]
         )
 
-    def predict_crop(self, pil_image: Image.Image) -> Tuple[str, float]:
+    def _prepare_pil_for_model(self, crop_bgr: np.ndarray) -> Image.Image:
+        if self.input_norm == "illumination_letterbox_v1":
+            return normalize_crop_for_ocr(crop_bgr)
+        return Image.fromarray(cv2.cvtColor(crop_bgr, cv2.COLOR_BGR2RGB))
+
+    def predict_crop(
+        self,
+        pil_image: Image.Image,
+        allowed_indices: Optional[List[int]] = None,
+    ) -> Tuple[str, float]:
         """Prediksi kelas dan confidence score dari gambar potongan kata/angka."""
         rgb_image = pil_image.convert("RGB")
         tensor = self.transform(rgb_image).unsqueeze(0)
         with torch.no_grad():
             outputs = self.model(tensor)
             probs = torch.softmax(outputs, dim=1)[0]
+            if allowed_indices:
+                sub_probs = probs[allowed_indices]
+                conf_t, rel_idx = torch.max(sub_probs, dim=0)
+                pred_idx = allowed_indices[int(rel_idx.item())]
+                # Gunakan confidence terkalibrasi terhadap distribusi kelas yang diizinkan
+                denom = float(sub_probs.sum().item())
+                conf_val = float(conf_t.item()) / max(denom, 1e-6)
+                return self.classes[pred_idx], conf_val
             conf, pred_idx = torch.max(probs, dim=0)
             pred_class = self.classes[int(pred_idx.item())]
             return pred_class, float(conf.item())
+
+    def _predict_bbox(
+        self,
+        img: np.ndarray,
+        bbox: List[int],
+        pad: int = 4,
+        allowed_indices: Optional[List[int]] = None,
+    ) -> Tuple[str, float]:
+        h_img, w_img = img.shape[:2]
+        bx, by, bw, bh = bbox
+        y1 = max(0, by - pad)
+        y2 = min(h_img, by + bh + pad)
+        x1 = max(0, bx - pad)
+        x2 = min(w_img, bx + bw + pad)
+        crop = img[y1:y2, x1:x2]
+        if crop.size == 0:
+            return "", 0.0
+        pil_crop = self._prepare_pil_for_model(crop)
+        raw_label, conf = self.predict_crop(pil_crop, allowed_indices=allowed_indices)
+        mapped = _LEGACY_TOKEN_MAP.get(raw_label, raw_label)
+        return mapped, conf
 
     def extract_raw_rows(self, image_bytes: bytes) -> Dict[str, Any]:
         """
@@ -109,28 +175,40 @@ class CustomOCRService:
                 "perlu_tinjauan_manual": True,
             }
 
-        h_img, w_img = img.shape[:2]
         extracted_items: List[Dict[str, Any]] = []
 
         for row in segmented_rows:
+            qty_bbox, item_bbox = split_row_qty_and_item_bboxes(img, row)
             token_labels: List[str] = []
             token_confs: List[float] = []
 
-            for bx, by, bw, bh in row["token_bboxes"]:
-                pad = 4
-                y1 = max(0, by - pad)
-                y2 = min(h_img, by + bh + pad)
-                x1 = max(0, bx - pad)
-                x2 = min(w_img, bx + bw + pad)
-                crop = img[y1:y2, x1:x2]
-                if crop.size == 0:
-                    continue
+            if qty_bbox is not None:
+                qty_lbl, qty_conf = self._predict_bbox(
+                    img, qty_bbox, pad=3, allowed_indices=self._qty_indices or None
+                )
+                item_lbl, item_conf = self._predict_bbox(
+                    img, item_bbox, pad=4, allowed_indices=self._menu_indices or None
+                )
 
-                pil_crop = Image.fromarray(cv2.cvtColor(crop, cv2.COLOR_BGR2RGB))
-                raw_label, conf = self.predict_crop(pil_crop)
-                mapped_label = _LEGACY_TOKEN_MAP.get(raw_label, raw_label)
-                token_labels.append(mapped_label)
-                token_confs.append(conf)
+                if qty_lbl in _QTY_TOKENS and qty_conf >= 0.55 and item_lbl and item_lbl not in _QTY_TOKENS:
+                    token_labels = [qty_lbl, item_lbl]
+                    token_confs = [qty_conf, item_conf]
+                elif item_lbl:
+                    full_lbl, full_conf = self._predict_bbox(
+                        img, row["row_bbox"], pad=4, allowed_indices=self._menu_indices or None
+                    )
+                    chosen_lbl = item_lbl if item_conf >= full_conf else full_lbl
+                    chosen_conf = min(max(item_conf, full_conf), 0.72)
+                    if chosen_lbl:
+                        token_labels = [chosen_lbl]
+                        token_confs = [chosen_conf]
+            else:
+                item_lbl, item_conf = self._predict_bbox(
+                    img, item_bbox, pad=4, allowed_indices=self._menu_indices or None
+                )
+                if item_lbl:
+                    token_labels = [item_lbl]
+                    token_confs = [item_conf]
 
             if not token_labels:
                 continue
