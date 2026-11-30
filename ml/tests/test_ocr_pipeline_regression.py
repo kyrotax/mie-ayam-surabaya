@@ -17,9 +17,10 @@ if str(ML_DIR) not in sys.path:
     sys.path.insert(0, str(ML_DIR))
 
 from app.core.config import settings
+from app.matching.matcher import match_items
 from app.ocr.ocr_service import get_ocr_service
 from app.pipeline.postprocess import postprocess_extraction
-from app.pipeline.preprocess import segment_left_column_rows
+from app.pipeline.preprocess import _deskew_if_tilted, segment_left_column_rows
 
 
 def _encode_jpg(img: np.ndarray) -> bytes:
@@ -422,3 +423,134 @@ def test_prepare_dataset_validate_labels_detection_and_unknown_raw(tmp_path):
     assert "Es Jeruk" in joined_errors
     assert "Qty '6'" in joined_errors
     assert "page_018" in joined_errors and "*_label.txt" in joined_errors
+
+
+def test_deskew_preserves_upright_and_rectifies_tilted_and_perspective_notes(monkeypatch):
+    """Foto tegak wajib identik 100%, sedangkan nota miring (8°) & perspektif diluruskan aman."""
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", None)
+    monkeypatch.setattr(settings, "VISION_API_KEY", None)
+
+    w, h = 720, 1080
+    upright = np.full((h, w, 3), 238, dtype=np.uint8)
+    for y_rule in range(120, h - 80, 60):
+        cv2.line(upright, (40, y_rule), (w - 40, y_rule), (175, 180, 188), 1)
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    cv2.putText(upright, "1 MA", (110, 232), font, 1.0, (25, 25, 25), 2)
+    cv2.putText(upright, "1 MP", (110, 292), font, 1.0, (25, 25, 25), 2)
+    cv2.putText(upright, "1 MB", (110, 352), font, 1.0, (25, 25, 25), 2)
+
+    out_upright = _deskew_if_tilted(upright)
+    assert out_upright.shape == upright.shape
+    assert np.array_equal(out_upright, upright)
+
+    # Putar nota -8° (miring nyata) lalu pastikan deskew meluruskan & tetap terbaca Rp70.000
+    mat = cv2.getRotationMatrix2D((w * 0.5, h * 0.5), -8.0, 1.0)
+    tilted = cv2.warpAffine(upright, mat, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    deskewed = _deskew_if_tilted(tilted)
+    assert not np.array_equal(deskewed, tilted)
+
+    tilted_bytes = _encode_jpg(tilted)
+    _, rows = segment_left_column_rows(tilted_bytes)
+    assert len(rows) == 3
+
+    ocr = get_ocr_service()
+    extracted = ocr.extract_raw_rows(tilted_bytes)
+    recap = postprocess_extraction(extracted["items"], extracted["raw_text"], tanggal="2026-11-30")
+    assert [(it["menu_code"], it["qty"], it["matched"]) for it in recap["items"]] == [
+        ("MA", 1, True),
+        ("MP", 1, True),
+        ("MB", 1, True),
+    ]
+    assert recap["grand_total"] == 70000
+
+
+def test_unknown_class_pre_masking_and_non_menu_rejection(monkeypatch):
+    """Kelas ke-14 'unknown' dicek sebelum filtering indeks & menolak catatan non-menu tanpa tagihan palsu."""
+    import json
+    import torch
+
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", None)
+    monkeypatch.setattr(settings, "VISION_API_KEY", None)
+
+    classes_json = json.loads((ML_DIR / "app" / "ocr" / "ocr_classes.json").read_text(encoding="utf-8"))
+    expected_classes = [
+        "1", "2", "3", "4", "5",
+        "MA", "MB", "MK", "MP",
+        "air mineral", "es teh", "es teler", "teh hangat",
+        "unknown",
+    ]
+    assert classes_json["classes"] == expected_classes
+
+    ocr = get_ocr_service()
+    assert ocr.classes == expected_classes
+    assert ocr.num_classes == 14
+    assert ocr._unknown_idx == 13
+    assert ocr._unknown_idx not in ocr._menu_indices
+    assert ocr._unknown_idx not in ocr._qty_indices
+
+    # Simulasi logit dominan pada kelas 'unknown' sebelum filtering _menu_indices
+    orig_model = ocr.model
+    try:
+        class _UnknownWinningModel(torch.nn.Module):
+            def forward(self, x):
+                logits = torch.zeros((x.shape[0], ocr.num_classes), dtype=torch.float32)
+                logits[:, ocr._unknown_idx] = 3.2
+                logits[:, ocr._menu_indices[0]] = 1.8
+                return logits
+
+        ocr.model = _UnknownWinningModel()
+        crop = Image.new("RGB", (128, 64), color=(240, 240, 240))
+        arr = np.array(crop)
+        cv2.putText(arr, "Bungkus", (10, 42), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (25, 25, 25), 2)
+        pil_c = Image.fromarray(arr)
+
+        lbl_menu, conf_menu = ocr.predict_crop(pil_c, allowed_indices=ocr._menu_indices)
+        assert lbl_menu == ""
+        assert conf_menu == 0.0
+
+        lbl_all, conf_all = ocr.predict_crop(pil_c)
+        assert lbl_all == "unknown"
+        assert conf_all > 0.50
+    finally:
+        ocr.model = orig_model
+
+    # End-to-end catatan non-menu (Bungkus, Pedas, Tanpa Sawi, Qris, Lunas, Catatan, Selesai) -> 0 matched menu
+    note = np.full((960, 640, 3), 236, dtype=np.uint8)
+    for y_rule in range(90, 900, 75):
+        cv2.line(note, (20, y_rule), (620, y_rule), (170, 175, 180), 1)
+    for idx, word in enumerate(["Bungkus", "Pedas", "Tanpa Sawi", "Qris", "Lunas", "Catatan", "Selesai"]):
+        y_pos = 148 + idx * 75
+        cv2.rectangle(note, (35, y_pos - 26), (75, y_pos - 2), (80, 80, 80), 2)
+        cv2.putText(note, word, (125, y_pos), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (25, 25, 25), 2)
+
+    extracted = ocr.extract_raw_rows(_encode_jpg(note))
+    recap = postprocess_extraction(extracted["items"], extracted["raw_text"], tanggal="2026-11-30")
+    assert [it for it in recap["items"] if it["matched"]] == []
+    assert recap["grand_total"] == 0
+
+    # Defense-in-depth di matcher: token 'unknown' selalu ditolak
+    matched_unk = match_items(["unknown", "1 unknown"])
+    assert all(m["matched"] is False and m["subtotal"] == 0 for m in matched_unk)
+
+
+def test_prepare_dataset_unknown_raw_orientation_and_sheet_split():
+    """unknown_raw landscape dengan checkbox di bawah wajib terputar tegak & split sheet bebas leakage."""
+    mod = _load_prepare_dataset_module()
+    assert mod.ALL_CLASSES[-1] == "unknown" and len(mod.ALL_CLASSES) == 14
+    assert mod._unknown_raw_split_name("unknown_01") == "train"
+    assert mod._unknown_raw_split_name("unknown_02") == "train"
+    assert mod._unknown_raw_split_name("unknown_05") == "val"
+    assert mod._unknown_raw_split_name("unknown_03") == "test"
+    assert mod._unknown_raw_split_name("unknown_04") == "test"
+
+    # Buat foto landscape dengan checkbox kosong di tepi bawah (rotasi -90° dari portrait)
+    portrait = np.full((900, 600, 3), 235, dtype=np.uint8)
+    for idx in range(5):
+        y = 140 + idx * 80
+        cv2.rectangle(portrait, (40, y - 24), (78, y), (40, 40, 40), 2)
+        cv2.putText(portrait, "Bungkus", (120, y), cv2.FONT_HERSHEY_SIMPLEX, 0.85, (25, 25, 25), 2)
+    landscape = cv2.rotate(portrait, cv2.ROTATE_90_COUNTERCLOCKWISE)
+    oriented_bytes = mod._orient_unknown_raw_image(_encode_jpg(landscape))
+    decoded = mod.decode_image_bytes(oriented_bytes)
+    assert decoded is not None
+    assert decoded.shape[0] > decoded.shape[1]

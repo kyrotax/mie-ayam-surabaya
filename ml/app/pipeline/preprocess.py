@@ -503,28 +503,119 @@ def _cluster_rows_and_tokens(
     return structured_rows
 
 
-def _deskew_if_tilted(img: np.ndarray) -> np.ndarray:
+def _detect_ruled_line_segments(img: np.ndarray, max_angle: float = 35.0) -> List[Tuple[float, float]]:
+    """Mendeteksi segmen garis buku panjang beserta (y_tengah, sudut_derajat) sebelum pembersihan garis."""
+    h, w = img.shape[:2]
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY) if len(img.shape) == 3 else img
+    bg_k = max(31, (max(h, w) // 16) | 1)
+    bg = cv2.GaussianBlur(gray, (bg_k, bg_k), 0)
+    diff = cv2.subtract(bg, gray)
+    edges = (diff > 10).astype(np.uint8) * 255
+    lines = cv2.HoughLinesP(
+        edges,
+        1,
+        np.pi / 360.0,
+        threshold=max(60, int(w * 0.14)),
+        minLineLength=max(90, int(w * 0.25)),
+        maxLineGap=max(12, int(w * 0.02)),
+    )
+    segs: List[Tuple[float, float]] = []
+    if lines is None:
+        return segs
+    min_len = max(90.0, w * 0.25)
+    for x1, y1, x2, y2 in lines.reshape(-1, 4):
+        dx, dy = float(x2 - x1), float(y2 - y1)
+        if float(np.hypot(dx, dy)) < min_len:
+            continue
+        ang = float(np.degrees(np.arctan2(dy, dx)))
+        if ang > 90.0:
+            ang -= 180.0
+        elif ang < -90.0:
+            ang += 180.0
+        if -max_angle <= ang <= max_angle:
+            segs.append((0.5 * (y1 + y2), ang))
+    return segs
+
+
+def _rotate_image_expanded(img: np.ndarray, angle_deg: float) -> np.ndarray:
+    """Memutar gambar sebesar angle_deg dengan perluasan kanvas agar tepi tulisan tidak terpotong."""
+    h, w = img.shape[:2]
+    rad = np.deg2rad(angle_deg)
+    cos_a, sin_a = abs(np.cos(rad)), abs(np.sin(rad))
+    nw = max(1, int(round(h * sin_a + w * cos_a)))
+    nh = max(1, int(round(h * cos_a + w * sin_a)))
+    mat = cv2.getRotationMatrix2D((w * 0.5, h * 0.5), angle_deg, 1.0)
+    mat[0, 2] += (nw - w) * 0.5
+    mat[1, 2] += (nh - h) * 0.5
+    return cv2.warpAffine(img, mat, (nw, nh), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+
+
+def _deskew_if_tilted(
+    img: np.ndarray,
+    min_angle: float = 1.5,
+    max_angle: float = 35.0,
+) -> np.ndarray:
     """
-    Meluruskan foto nota yang miring (2.5° s/d 20°) berdasarkan orientasi dominan baris teks,
-    sehingga segmentasi kolom kiri & pengenalan karakter tetap stabil.
+    Meluruskan foto nota miring secara aman (1.5° s/d 35°):
+    1. Jika terdapat garis buku sejajar/mengerucut di >=5 pita vertikal, koreksi perspective keystone
+       atau rotasi seragam (foto yang sudah tegak tetap identik 100%).
+    2. Jika kertas polos tanpa garis buku, gunakan orientasi dominan blok baris tulisan (>=3.0° atau IQR ketat).
     """
     h, w = img.shape[:2]
     if max(h, w) < 500:
         return img
 
+    segs = _detect_ruled_line_segments(img, max_angle=max_angle)
+    y_bands = {int(s[0] // max(20.0, h * 0.08)) for s in segs}
+    if len(segs) >= 12 and len(y_bands) >= 5:
+        ys = np.array([s[0] for s in segs], dtype=np.float64)
+        angs = np.array([s[1] for s in segs], dtype=np.float64)
+        if np.ptp(ys) >= h * 0.25:
+            top_angs = angs[ys < h * 0.40]
+            bot_angs = angs[ys > h * 0.60]
+            if len(top_angs) >= 4 and len(bot_angs) >= 4:
+                a_top_med = float(np.median(top_angs))
+                a_bot_med = float(np.median(bot_angs))
+                top_iqr = float(np.percentile(top_angs, 75) - np.percentile(top_angs, 25))
+                bot_iqr = float(np.percentile(bot_angs, 75) - np.percentile(bot_angs, 25))
+                if top_iqr <= 6.5 and bot_iqr <= 6.5 and (abs(a_top_med) >= min_angle or abs(a_bot_med) >= min_angle):
+                    slope, intercept = np.polyfit(ys, angs, 1)
+                    res = np.abs(angs - (slope * ys + intercept))
+                    inliers = res <= max(2.5, float(np.median(res)) * 2.2)
+                    if int(np.sum(inliers)) >= 10:
+                        slope, intercept = np.polyfit(ys[inliers], angs[inliers], 1)
+                        ang_0 = float(np.clip(intercept, -max_angle, max_angle))
+                        ang_h = float(np.clip(slope * h + intercept, -max_angle, max_angle))
+                        if abs(ang_0 - ang_h) >= 2.5 and abs(ang_0) <= 25.0 and abs(ang_h) <= 25.0:
+                            dy0 = 0.5 * w * np.tan(np.deg2rad(ang_0))
+                            dyh = 0.5 * w * np.tan(np.deg2rad(ang_h))
+                            src = np.float32([
+                                [0.0, -dy0],
+                                [float(w), dy0],
+                                [float(w), float(h) + dyh],
+                                [0.0, float(h) - dyh],
+                            ])
+                            dst = np.float32([[0.0, 0.0], [float(w), 0.0], [float(w), float(h)], [0.0, float(h)]])
+                            mat = cv2.getPerspectiveTransform(src, dst)
+                            return cv2.warpPerspective(img, mat, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+
+        med_ang = float(np.median(angs))
+        iqr = float(np.percentile(angs, 75) - np.percentile(angs, 25))
+        if min_angle <= abs(med_ang) <= max_angle and iqr <= 5.0:
+            return _rotate_image_expanded(img, med_ang)
+
     ink = build_ink_mask(img)
     if cv2.countNonZero(ink) == 0:
         return img
 
-    bar_k = cv2.getStructuringElement(cv2.MORPH_RECT, (max(21, int(w * 0.025)), 3))
+    bar_k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (max(21, int(w * 0.025)), 5))
     bars = cv2.dilate(ink, bar_k, iterations=1)
     contours, _ = cv2.findContours(bars, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
 
     angles: List[float] = []
     min_bar_w = max(40, int(w * 0.04))
     for cnt in contours:
-        rect = cv2.minAreaRect(cnt)
-        (_, _), (rw, rh), ang = rect
+        (_, _), (rw, rh), ang = cv2.minAreaRect(cnt)
         if rw < rh:
             rw, rh = rh, rw
             ang += 90.0
@@ -532,19 +623,21 @@ def _deskew_if_tilted(img: np.ndarray) -> np.ndarray:
             ang -= 90.0
         elif ang < -45.0:
             ang += 90.0
-        if rw >= min_bar_w and rh >= 8 and rw >= rh * 1.8 and -22.0 <= ang <= 22.0:
+        if rw >= min_bar_w and rh >= 8 and rw >= rh * 1.8 and -max_angle <= ang <= max_angle:
             angles.append(float(ang))
 
-    if len(angles) < 4:
+    if len(angles) < 5:
         return img
 
     med_angle = float(np.median(angles))
-    if abs(med_angle) < 2.5:
+    iqr_text = float(np.percentile(angles, 75) - np.percentile(angles, 25))
+    if abs(med_angle) > max_angle:
         return img
-
-    center = (w * 0.5, h * 0.5)
-    mat = cv2.getRotationMatrix2D(center, med_angle, 1.0)
-    return cv2.warpAffine(img, mat, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    if abs(med_angle) >= 3.0 and iqr_text <= 10.0:
+        return _rotate_image_expanded(img, med_angle)
+    if min_angle <= abs(med_angle) < 3.0 and iqr_text <= 3.5:
+        return _rotate_image_expanded(img, med_angle)
+    return img
 
 
 def segment_left_column_rows(image_bytes: bytes) -> Tuple[Optional[np.ndarray], List[Dict[str, Any]]]:

@@ -1,33 +1,41 @@
-# Laporan Evaluasi Model Custom OCR — Fase 3 ML (Data Nyata UMKM + Generalisasi)
+# Laporan Evaluasi Model Custom OCR — Tahap 2B (14 Kelas + `unknown` + Deskewing)
 
-## 1. Perbandingan Arsitektur Model (Wajib Rubrik Capstone Spec)
+## 1. Perbandingan Arsitektur Model (Pemilihan via Validation Split Bersih)
 
-- **Split Data Bebas Kebocoran (Page-Level):** Halaman `page_003`, `page_005`, dan `page_009` ditahan eksklusif untuk **Test Set Nyata**, terpisah dari halaman training.
-- **Pencegahan Overfitting ke Tulisan Tertentu:** Data training memadukan potongan asli UMKM dengan 12 gaya tulisan tangan & distorsi elastis (*Gaussian illumination normalization + proportional letterbox padding*), sedangkan uji generalisasi (*Unseen Fonts*) memakai 4 font baru yang tidak pernah masuk data training.
+- **Split Data Bebas Kebocoran (Page-Level + Sheet-Level):** Halaman `page_003`, `page_005`, `page_009`, `page_013`, `page_019` serta lembar catatan non-menu `unknown_03/04` ditahan eksklusif untuk **Held-Out Test Set**. Halaman `page_007`, `page_011`, `page_014`, `page_017` serta `unknown_05` digunakan eksklusif untuk **Validation Split (`val/`)**. Pemilihan epoch checkpoint terbaik dan arsitektur terbaik dilakukan **100% menggunakan `val/`**, dan `test_loader` hanya disentuh sekali di evaluasi akhir.
+- **Penanganan Ketidakseimbangan Real vs Sintetis:** Menggunakan `WeightedRandomSampler` (`real_share=0.55`) + augmentasi online (`RandomAffine`, `GaussianBlur`, `ColorJitter`, `RandomGaussianNoise`) agar 961 crop tulisan tangan asli seimbang dan tidak tenggelam oleh 3577 crop sintetis/MNIST.
 
-| Nama Model / Konfigurasi | Overall Macro F1 | Overall Akurasi | Real UMKM Held-Out (`page_003, 005, 009`) | Unseen Handwriting Fonts | Keterangan |
-| :--- | :---: | :---: | :---: | :---: | :--- |
-| **Model 1: MobileNetV2 (Tuned)** | **0.9642** | **96.50%** | **98.31%** (59 crops) | **96.26%** (455 crops) | Pembanding Ringan |
-| **Model 2: ResNet18 (Fine-Tuned)** | **0.9846** | **98.44%** | **100.00%** (59 crops) | **98.24%** (455 crops) | **Model Terpilih** |
+| Nama Model / Konfigurasi | Validation Macro F1 | Validation Akurasi | Real UMKM Val | Keterangan |
+| :--- | :---: | :---: | :---: | :--- |
+| **Model 1: MobileNetV2 (Tuned)** | **0.9825** | **98.13%** | **99.40%** (331 crops) | **Model Terpilih** |
+| **Model 2: ResNet18 (Fine-Tuned)** | **0.9867** | **98.55%** | **97.89%** (331 crops) | Pembanding Deep CNN |
+
+### Evaluasi Akhir Model Terpilih pada Held-Out Test Set (1x Evaluasi)
+
+- **Model Terpilih:** MobileNetV2 (Transfer Learning) (`mobilenet_v2`)
+- **Overall Test Accuracy:** **96.50%** | **Macro F1:** **0.9668**
+- **Real UMKM Held-Out (`page_003, 005, 009, 013, 019` + `unknown`):** **96.99%** (366 crops)
+- **Unseen Handwriting Fonts:** **96.12%** (490 crops)
 
 ---
 
-## 2. Detail Evaluasi per Kelas (Model Terpilih: ResNet18 (Fine-Tuned))
+## 2. Detail Evaluasi per Kelas (Model Terpilih: MobileNetV2 (Transfer Learning))
 
 | Label Kelas | Precision | Recall | F1-Score | Support (Test Set) |
 | :--- | :---: | :---: | :---: | :---: |
-| `1` | 0.9500 | 1.0000 | 0.9744 | 57 |
-| `2` | 1.0000 | 0.9286 | 0.9630 | 42 |
-| `3` | 0.9167 | 0.9429 | 0.9296 | 35 |
-| `4` | 1.0000 | 0.9714 | 0.9855 | 35 |
-| `5` | 0.9714 | 0.9714 | 0.9714 | 35 |
-| `MA` | 1.0000 | 0.9762 | 0.9880 | 42 |
-| `MB` | 0.9762 | 1.0000 | 0.9880 | 41 |
-| `MK` | 1.0000 | 1.0000 | 1.0000 | 40 |
-| `MP` | 1.0000 | 1.0000 | 1.0000 | 38 |
-| `air mineral` | 1.0000 | 1.0000 | 1.0000 | 35 |
-| `es teh` | 1.0000 | 1.0000 | 1.0000 | 41 |
-| `es teler` | 1.0000 | 1.0000 | 1.0000 | 38 |
-| `teh hangat` | 1.0000 | 1.0000 | 1.0000 | 35 |
-| **Macro Avg** | **0.9857** | **0.9839** | **0.9846** | **514** |
-| **Accuracy** | **0.9844** | **0.9844** | **0.9844** | **514** |
+| `1` | 0.9500 | 0.9870 | 0.9682 | 77 |
+| `2` | 1.0000 | 1.0000 | 1.0000 | 62 |
+| `3` | 0.9565 | 1.0000 | 0.9778 | 44 |
+| `4` | 0.9811 | 0.9811 | 0.9811 | 53 |
+| `5` | 0.9464 | 0.9636 | 0.9550 | 55 |
+| `MA` | 0.9365 | 0.9833 | 0.9593 | 60 |
+| `MB` | 0.9492 | 0.9655 | 0.9573 | 58 |
+| `MK` | 0.9773 | 0.9149 | 0.9451 | 47 |
+| `MP` | 1.0000 | 0.9623 | 0.9808 | 53 |
+| `air mineral` | 0.9444 | 0.9808 | 0.9623 | 52 |
+| `es teh` | 0.9412 | 0.9412 | 0.9412 | 51 |
+| `es teler` | 0.9796 | 1.0000 | 0.9897 | 48 |
+| `teh hangat` | 0.9623 | 0.9808 | 0.9714 | 52 |
+| `unknown` | 0.9778 | 0.9167 | 0.9462 | 144 |
+| **Macro Avg** | **0.9644** | **0.9698** | **0.9668** | **856** |
+| **Accuracy** | **0.9650** | **0.9650** | **0.9650** | **856** |

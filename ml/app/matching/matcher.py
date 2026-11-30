@@ -14,8 +14,8 @@ from app.matching.normalize import (
     parse_qty_and_item,
 )
 
-# Item lama yang dihapus dan wajib ditolak agar tidak cocok secara fuzzy
-_DISCONTINUED_TOKENS = {"bks", "pgr", "bakso sapi tambahan", "pangsit goreng"}
+# Item lama yang dihapus & token unknown wajib ditolak agar tidak cocok secara fuzzy
+_DISCONTINUED_TOKENS = {"bks", "pgr", "bakso sapi tambahan", "pangsit goreng", "unknown"}
 
 
 def _fuzzy_match_menu(
