@@ -419,6 +419,7 @@ def _cluster_rows_and_tokens(
             continue
 
         # Potong angka harga di kolom kanan jika terpisah celah lebar
+        row_anchor_x = min(origin_x, float(row_sorted[0][0]))
         cutoff_idx = len(row_sorted)
         for idx in range(len(row_sorted) - 1):
             curr_end = row_sorted[idx][0] + row_sorted[idx][2]
@@ -427,7 +428,12 @@ def _cluster_rows_and_tokens(
             # Jangan memotong celah antara digit qty tunggal di idx==0 dan awal nama menu di kolom kiri
             if idx == 0 and row_sorted[0][2] <= est_h * 1.45 and next_start <= origin_x + max(est_h * 7.0, w_ref * 0.28):
                 continue
-            if gap > max(est_h * 1.85, w_ref * 0.055) and next_start > origin_x + max(est_h * 4.5, w_ref * 0.12):
+            min_price_x = (
+                row_anchor_x + max(est_h * 3.8, w_ref * 0.10)
+                if idx >= 1
+                else origin_x + max(est_h * 4.5, w_ref * 0.12)
+            )
+            if gap > max(est_h * 1.85, w_ref * 0.055) and next_start > min_price_x:
                 cutoff_idx = idx + 1
                 break
         row_sorted = row_sorted[:cutoff_idx]

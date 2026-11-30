@@ -583,3 +583,41 @@ def test_wide_qty_to_item_gap_is_not_cut_off_as_right_price():
         assert len(air_rows) == 4
         assert any(it["qty"] == 4 and it["matched"] is True for it in air_rows)
 
+
+def test_close_right_price_after_short_code_on_downscaled_spiral_note():
+    """
+    Pada nota spiral berdimensi kecil (mis. 787x1400 hasil kompresi browser), harga kanan '25'
+    di sebelah '1 MB' tetap wajib terpotong meskipun char_h sedikit membesar akibat kompresi JPEG.
+    """
+    from app.pipeline.preprocess import _cluster_rows_and_tokens
+
+    boxes = [
+        (208, 527, 5, 20), (224, 522, 34, 23),
+        (210, 569, 5, 22), (228, 566, 41, 25),
+        (212, 620, 5, 19), (226, 616, 19, 23), (248, 613, 22, 23), (346, 616, 15, 20), (364, 613, 20, 23),
+    ]
+    rows = _cluster_rows_and_tokens(boxes, img_width=787, col_start_x=211.0, char_h=31.25)
+    assert len(rows) == 3
+    rx, _, rw, _ = rows[2]["row_bbox"]
+    assert rx + rw < 280  # harga '25' di x=346 wajib terpotong
+
+    spiral_sample = Path(
+        r"C:\Users\pc\.gemini\antigravity-cli\brain\39f0f887-7632-40de-9429-cbd4208e022b\.user_uploaded\uploaded_media_1795590391287.jpg"
+    )
+    if spiral_sample.exists():
+        import io
+        with Image.open(spiral_sample) as im:
+            im_rgb = im.convert("RGB")
+            w, h = im_rgb.size
+            resized = im_rgb.resize((round(w * 1400 / h), 1400), Image.Resampling.BILINEAR)
+            buf = io.BytesIO()
+            resized.save(buf, format="JPEG", quality=50)
+            compressed_bytes = buf.getvalue()
+
+        ocr = get_ocr_service()
+        extracted = ocr.extract_raw_rows(compressed_bytes)
+        recap = postprocess_extraction(extracted["items"], extracted["raw_text"], tanggal="2026-11-30")
+        assert [(it["menu_code"], it["qty"]) for it in recap["items"]] == [("MA", 1), ("MP", 1), ("MB", 1)]
+        assert recap["grand_total"] == 70000
+
+

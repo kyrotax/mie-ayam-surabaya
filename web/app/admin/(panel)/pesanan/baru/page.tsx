@@ -40,7 +40,7 @@ export default function AdminPesananBaruPage() {
           const canvas = document.createElement("canvas");
           let width = img.width;
           let height = img.height;
-          const maxDim = 1400;
+          const maxDim = 1600;
 
           if (width > height && width > maxDim) {
             height = Math.round((height * maxDim) / width);
@@ -56,7 +56,7 @@ export default function AdminPesananBaruPage() {
           if (!ctx) return resolve(e.target?.result as string);
 
           ctx.drawImage(img, 0, 0, width, height);
-          resolve(canvas.toDataURL("image/jpeg", 0.85));
+          resolve(canvas.toDataURL("image/jpeg", 0.92));
         };
         img.onerror = reject;
         img.src = e.target?.result as string;
@@ -86,7 +86,7 @@ export default function AdminPesananBaruPage() {
         canvas.toBlob(
           (blob) => (blob ? resolve(blob) : reject(new Error("Gagal mengonversi gambar."))),
           "image/jpeg",
-          0.88
+          0.92
         );
       };
       img.onerror = () => reject(new Error("Gagal memuat pratinjau gambar."));
