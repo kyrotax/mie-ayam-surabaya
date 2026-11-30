@@ -1,4 +1,11 @@
-import { Order, OrderItem, ExtractionJob, ExtractionItem, MenuItem } from "../types";
+import {
+  Order,
+  OrderItem,
+  ExtractionJob,
+  ExtractionItem,
+  MenuItem,
+  FeedbackCorrectionPayload,
+} from "../types";
 import { getDummyState, saveDummyState } from "../mock/store";
 import { getMenuListService } from "./menu-service";
 import { supabase } from "@/src/supabaseClient";
@@ -280,7 +287,7 @@ export async function processPhotoExtractionService(
   const items: ExtractionItem[] = Array.isArray(payload.mappedItems)
     ? payload.mappedItems
     : Array.isArray(payload.items)
-    ? payload.items.map((item: Record<string, unknown>) => ({
+    ? payload.items.map((item: Record<string, unknown>, idx: number) => ({
         name: String(item.nama_menu || item.teks_mentah_ocr || ""),
         rawText: String(item.teks_mentah_ocr || ""),
         menuCode: item.menu_code ? String(item.menu_code) : null,
@@ -291,6 +298,15 @@ export async function processPhotoExtractionService(
         confidence: Number(item.ocr_confidence ?? 0),
         matched: Boolean(item.matched),
         menuItemId: item.menu_item_id != null ? Number(item.menu_item_id) : null,
+        rowIndex: item.row_index != null ? Number(item.row_index) : idx,
+        bbox: Array.isArray(item.bbox) ? (item.bbox as number[]) : undefined,
+        qtyBbox: Array.isArray(item.qty_bbox) ? (item.qty_bbox as number[]) : null,
+        itemBbox: Array.isArray(item.item_bbox) ? (item.item_bbox as number[]) : undefined,
+        predictedQty: item.predicted_qty != null ? Number(item.predicted_qty) : Number(item.qty || 1),
+        predictedItem: item.predicted_item ? String(item.predicted_item) : String(item.teks_mentah_ocr || ""),
+        predictedMenuCode: item.predicted_menu_code ? String(item.predicted_menu_code) : null,
+        qtyConfidence: item.qty_confidence != null ? Number(item.qty_confidence) : null,
+        itemConfidence: item.item_confidence != null ? Number(item.item_confidence) : Number(item.ocr_confidence ?? 0),
         note: item.matched ? String(item.metode_bayar || "") : "Perlu dicek manual",
       }))
     : [];
@@ -299,11 +315,20 @@ export async function processPhotoExtractionService(
     payload.perlu_tinjauan_manual ?? payload.needsReview ?? items.length === 0
   );
 
+  // Jangan simpan gambar data:base64 besar ke localStorage bila sudah ada URL non-data;
+  // bila storage upload fallback ke data URL, hindari menyimpan payload berlebih di luar batas aman.
+  const safePhotoRef =
+    input.photoUrl && !input.photoUrl.startsWith("data:")
+      ? input.photoUrl
+      : input.photoUrl && input.photoUrl.length <= 200_000
+      ? input.photoUrl
+      : "";
+
   const job: ExtractionJob = {
     id: `job_${Date.now()}`,
     createdAt: new Date().toISOString(),
     status: "perlu_review",
-    photoUrl: input.photoUrl || input.photoDataUrl || "",
+    photoUrl: safePhotoRef,
     result: {
       needsReview,
       items,
@@ -314,6 +339,16 @@ export async function processPhotoExtractionService(
       grandTotal: Number(payload.grand_total ?? 0),
       summary: payload.ringkasan_harian ? String(payload.ringkasan_harian) : "",
       receiptDate: payload.tanggal_catatan ? String(payload.tanggal_catatan) : undefined,
+      extractionId: payload.extractionId
+        ? String(payload.extractionId)
+        : payload.extraction_id
+        ? String(payload.extraction_id)
+        : undefined,
+      sourcePhotoHash: payload.sourcePhotoHash
+        ? String(payload.sourcePhotoHash)
+        : payload.source_photo_hash
+        ? String(payload.source_photo_hash)
+        : undefined,
     },
   };
 
@@ -350,4 +385,37 @@ export async function confirmOrderFromJobService(
   });
 
   return savedOrder;
+}
+
+/**
+ * Mengirim diff koreksi kasir secara best-effort & non-blocking ke /api/orders/feedback.
+ * Kegagalan koneksi ke layanan ML tidak pernah mengganggu penyimpanan order kasir.
+ */
+export async function submitOcrFeedbackBestEffort(params: {
+  extractionId: string;
+  sourcePhotoHash?: string;
+  corrections: FeedbackCorrectionPayload[];
+}): Promise<void> {
+  if (!params.extractionId || params.corrections.length === 0) {
+    return;
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3000);
+  try {
+    await fetch("/api/orders/feedback", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        extractionId: params.extractionId,
+        sourcePhotoHash: params.sourcePhotoHash,
+        corrections: params.corrections,
+      }),
+      keepalive: true,
+      signal: controller.signal,
+    });
+  } catch {
+    // Non-blocking best-effort: abaikan bila ML sedang offline atau timeout
+  } finally {
+    clearTimeout(timer);
+  }
 }

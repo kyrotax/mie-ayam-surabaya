@@ -48,3 +48,8 @@ data-science/dataset/ocr/val/
 data-science/dataset/ocr/test/
 data-science/dataset/ocr/_unknown_candidates/
 data-science/dataset/ocr/_stage0_synth/
+
+# Runtime Active Learning Feedback Staging & Model Backups (Tahap 4)
+ml/data/feedback_staging/
+ml/app/ocr/backups/
+data-science/models/staging/

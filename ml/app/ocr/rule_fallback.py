@@ -48,7 +48,7 @@ def parse_recap_locally(
     total_tunai = 0
     total_qris = 0
 
-    for row in matched_rows:
+    for idx, row in enumerate(matched_rows):
         metode_bayar = normalize_payment_method(row.get("metode_bayar"), default=clean_default_pay)
         subtotal = int(row.get("subtotal", 0))
         if row.get("matched"):
@@ -56,6 +56,11 @@ def parse_recap_locally(
                 total_qris += subtotal
             else:
                 total_tunai += subtotal
+
+        row_index = row.get("row_index") if row.get("row_index") is not None else idx
+        pred_qty = row.get("predicted_qty") if row.get("predicted_qty") is not None else int(row["qty"])
+        pred_item = row.get("predicted_item") or row.get("raw_item") or ""
+        pred_menu_code = row["menu_code"] if row.get("matched") else None
 
         items.append(
             {
@@ -69,6 +74,15 @@ def parse_recap_locally(
                 "subtotal": subtotal,
                 "metode_bayar": metode_bayar,
                 "matched": bool(row["matched"]),
+                "row_index": int(row_index),
+                "bbox": row.get("bbox"),
+                "qty_bbox": row.get("qty_bbox"),
+                "item_bbox": row.get("item_bbox"),
+                "predicted_qty": int(pred_qty),
+                "predicted_item": pred_item,
+                "predicted_menu_code": pred_menu_code,
+                "qty_confidence": row.get("qty_confidence"),
+                "item_confidence": row.get("item_confidence"),
             }
         )
 

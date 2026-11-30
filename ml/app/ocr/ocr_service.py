@@ -6,7 +6,9 @@ Layanan Custom OCR Lokal untuk Rekapitulasi Catatan Transaksi Harian (Stage 1).
 - Tidak pernah mengarang baris dummy hardcoded ketika gambar kosong/gagal terbaca.
 """
 
+import hashlib
 from pathlib import Path
+import threading
 from typing import Any, Dict, List, Optional, Tuple
 import cv2
 import numpy as np
@@ -86,6 +88,13 @@ class CustomOCRService:
             )
 
         checkpoint = torch.load(resolved_path, map_location="cpu", weights_only=False)
+        self.model_path: Path = resolved_path
+        ckpt_ver = checkpoint.get("model_version")
+        if ckpt_ver:
+            self.model_version: str = str(ckpt_ver)
+        else:
+            digest = hashlib.sha256(resolved_path.read_bytes()).hexdigest()[:8]
+            self.model_version = f"{resolved_path.stem}:{digest}"
         self.classes: List[str] = list(checkpoint["classes"])
         self.num_classes: int = int(checkpoint["num_classes"])
         self.architecture: str = str(checkpoint.get("model_architecture", "resnet18"))
@@ -210,7 +219,11 @@ class CustomOCRService:
         mapped = _LEGACY_TOKEN_MAP.get(raw_label, raw_label)
         return mapped, conf
 
-    def extract_raw_rows(self, image_bytes: bytes) -> Dict[str, Any]:
+    def extract_raw_rows(
+        self,
+        image_bytes: bytes,
+        include_deskewed_image: bool = False,
+    ) -> Dict[str, Any]:
         """
         Stage 1: Membaca foto nota kolom kiri menjadi daftar baris teks mentah.
         Mengabaikan kurung kurawal '}' dan angka harga di kolom kanan.
@@ -226,13 +239,16 @@ class CustomOCRService:
             }
 
         if not segmented_rows:
-            return {
+            out: Dict[str, Any] = {
                 "valid_image": True,
                 "raw_text": "",
                 "items": [],
                 "overall_confidence": 0.0,
                 "perlu_tinjauan_manual": True,
             }
+            if include_deskewed_image:
+                out["_deskewed_image"] = img
+            return out
 
         extracted_items: List[Dict[str, Any]] = []
 
@@ -241,6 +257,8 @@ class CustomOCRService:
             n_tok = len(row.get("token_bboxes") or [])
             token_labels: List[str] = []
             token_confs: List[float] = []
+            qty_conf_val: Optional[float] = None
+            item_conf_val: Optional[float] = None
 
             if qty_bbox is not None:
                 qty_lbl, qty_conf = self._predict_bbox(
@@ -270,23 +288,32 @@ class CustomOCRService:
                     ):
                         token_labels = [qty_lbl, item_lbl]
                         token_confs = [qty_conf, item_conf]
+                        qty_conf_val = round(float(qty_conf), 2)
+                        item_conf_val = round(float(item_conf), 2)
                     elif full_lbl and full_conf >= 0.55 and full_unk < 0.22:
+                        capped = min(full_conf, 0.72)
                         token_labels = [full_lbl]
-                        token_confs = [min(full_conf, 0.72)]
+                        token_confs = [capped]
+                        item_conf_val = round(float(capped), 2)
                 else:
                     qty_unk = self._bbox_unknown_prob(img, qty_bbox, pad=3)
                     if qty_lbl in _QTY_TOKENS and qty_conf >= 0.55 and item_lbl and item_lbl not in _QTY_TOKENS:
                         token_labels = [qty_lbl, item_lbl]
                         token_confs = [qty_conf, item_conf]
+                        qty_conf_val = round(float(qty_conf), 2)
+                        item_conf_val = round(float(item_conf), 2)
                     elif item_lbl and full_unk < 0.20 and qty_unk < 0.50:
                         chosen_lbl = item_lbl if item_conf >= full_conf else full_lbl
                         chosen_conf = min(max(item_conf, full_conf), 0.72)
                         if chosen_lbl:
                             token_labels = [chosen_lbl]
                             token_confs = [chosen_conf]
+                            item_conf_val = round(float(chosen_conf), 2)
                     elif full_lbl and full_conf >= 0.65 and full_unk < 0.15 and (qty_lbl != "" or item_lbl != ""):
+                        capped = min(full_conf, 0.72)
                         token_labels = [full_lbl]
-                        token_confs = [min(full_conf, 0.72)]
+                        token_confs = [capped]
+                        item_conf_val = round(float(capped), 2)
             else:
                 item_lbl, item_conf = self._predict_bbox(
                     img, item_bbox, pad=4, allowed_indices=self._menu_indices or None
@@ -294,6 +321,7 @@ class CustomOCRService:
                 if item_lbl:
                     token_labels = [item_lbl]
                     token_confs = [item_conf]
+                    item_conf_val = round(float(item_conf), 2)
 
             if not token_labels:
                 continue
@@ -303,15 +331,23 @@ class CustomOCRService:
             row_conf = round(float(min(token_confs)), 2) if token_confs else 0.0
             if qty_ambiguous:
                 row_conf = min(row_conf, 0.65)
+            pred_item = raw_item or normalize_item_name(raw_line)
 
             extracted_items.append(
                 {
+                    "row_index": len(extracted_items),
                     "raw_text": raw_line,
                     "qty": qty,
-                    "raw_item": raw_item or normalize_item_name(raw_line),
+                    "raw_item": pred_item,
                     "confidence": row_conf,
                     "metode_bayar": detected_pay,
-                    "bbox": row["row_bbox"],
+                    "bbox": list(row["row_bbox"]),
+                    "qty_bbox": list(qty_bbox) if qty_bbox is not None else None,
+                    "item_bbox": list(item_bbox) if item_bbox is not None else None,
+                    "predicted_qty": qty,
+                    "predicted_item": pred_item,
+                    "qty_confidence": qty_conf_val,
+                    "item_confidence": item_conf_val if item_conf_val is not None else row_conf,
                 }
             )
 
@@ -319,21 +355,34 @@ class CustomOCRService:
         overall_conf = calculate_confidence(extracted_items)
         manual_review = needs_manual_review(extracted_items)
 
-        return {
+        result: Dict[str, Any] = {
             "valid_image": True,
             "raw_text": raw_text,
             "items": extracted_items,
             "overall_confidence": overall_conf,
             "perlu_tinjauan_manual": manual_review,
         }
+        if include_deskewed_image:
+            result["_deskewed_image"] = img
+        return result
 
 
 _ocr_instance: Optional[CustomOCRService] = None
+_ocr_lock = threading.Lock()
 
 
 def get_ocr_service() -> CustomOCRService:
     """Mengembalikan singleton CustomOCRService."""
     global _ocr_instance
-    if _ocr_instance is None:
-        _ocr_instance = CustomOCRService()
-    return _ocr_instance
+    with _ocr_lock:
+        if _ocr_instance is None:
+            _ocr_instance = CustomOCRService()
+        return _ocr_instance
+
+
+def reload_ocr_service(model_path: Optional[str] = None) -> CustomOCRService:
+    """Memuat ulang singleton CustomOCRService dari checkpoint bobot .pth terbaru."""
+    global _ocr_instance
+    with _ocr_lock:
+        _ocr_instance = CustomOCRService(model_path=model_path)
+        return _ocr_instance

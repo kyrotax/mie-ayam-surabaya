@@ -97,6 +97,14 @@ def _coerce_input_item(item: Any, default_payment: str = "Tunai") -> Dict[str, A
         "qty": parsed_qty_int,
         "confidence": max(0.0, min(1.0, conf)),
         "metode_bayar": normalize_payment_method(pay, default=default_payment),
+        "row_index": data.get("row_index"),
+        "bbox": data.get("bbox"),
+        "qty_bbox": data.get("qty_bbox"),
+        "item_bbox": data.get("item_bbox"),
+        "predicted_qty": data.get("predicted_qty"),
+        "predicted_item": data.get("predicted_item"),
+        "qty_confidence": data.get("qty_confidence"),
+        "item_confidence": data.get("item_confidence"),
     }
 
 
@@ -171,6 +179,14 @@ def match_items(
                     "raw_text": item["raw_text"],
                     "raw_item": item["raw_item"],
                     "metode_bayar": item["metode_bayar"],
+                    "row_index": item.get("row_index"),
+                    "bbox": item.get("bbox"),
+                    "qty_bbox": item.get("qty_bbox"),
+                    "item_bbox": item.get("item_bbox"),
+                    "predicted_qty": item.get("predicted_qty"),
+                    "predicted_item": item.get("predicted_item"),
+                    "qty_confidence": item.get("qty_confidence"),
+                    "item_confidence": item.get("item_confidence"),
                 }
             )
         else:
@@ -188,6 +204,14 @@ def match_items(
                     "raw_text": item["raw_text"],
                     "raw_item": item["raw_item"],
                     "metode_bayar": item["metode_bayar"],
+                    "row_index": item.get("row_index"),
+                    "bbox": item.get("bbox"),
+                    "qty_bbox": item.get("qty_bbox"),
+                    "item_bbox": item.get("item_bbox"),
+                    "predicted_qty": item.get("predicted_qty"),
+                    "predicted_item": item.get("predicted_item"),
+                    "qty_confidence": item.get("qty_confidence"),
+                    "item_confidence": item.get("item_confidence"),
                 }
             )
 

@@ -89,6 +89,15 @@ export type ExtractionItem = {
   confidence: number;        // 0..1
   matched?: boolean;
   menuItemId: number | null; // null = tidak ada di menu
+  rowIndex?: number;
+  bbox?: number[];
+  qtyBbox?: number[] | null;
+  itemBbox?: number[];
+  predictedQty?: number;
+  predictedItem?: string;
+  predictedMenuCode?: string | null;
+  qtyConfidence?: number | null;
+  itemConfidence?: number | null;
 };
 
 export type ExtractionResult = {
@@ -101,6 +110,65 @@ export type ExtractionResult = {
   grandTotal?: number;
   summary?: string;
   receiptDate?: string;
+  extractionId?: string;
+  sourcePhotoHash?: string;
+};
+
+export type FeedbackSampleStatus =
+  | "pending"
+  | "approved"
+  | "rejected"
+  | "archived_out_of_scope"
+  | "trained";
+
+export type FeedbackSample = {
+  sample_id: string;
+  extraction_id: string;
+  source_photo_hash: string;
+  row_index: number | null;
+  created_at: string;
+  updated_at: string;
+  kind: "qty" | "item" | "unknown_candidate" | string;
+  predicted_label: string;
+  predicted_conf: number;
+  corrected_label: string;
+  in_14_classes: boolean;
+  crop_path: string;
+  status: FeedbackSampleStatus;
+  rejection_reason?: string | null;
+  model_version?: string | null;
+  notes?: string | null;
+};
+
+export type FeedbackStagingSummary = {
+  pending: number;
+  approved: number;
+  rejected: number;
+  archived_out_of_scope: number;
+  trained: number;
+  total: number;
+  approved_trainable: number;
+  unique_photos_approved: number;
+  retrain_threshold: number;
+  ready_to_retrain: boolean;
+};
+
+export type FeedbackCorrectionPayload = {
+  action_type: "corrected" | "deleted_noise";
+  row_index: number;
+  bbox?: number[];
+  qty_bbox?: number[] | null;
+  item_bbox?: number[];
+  predicted_qty?: number;
+  predicted_item?: string;
+  predicted_menu_code?: string | null;
+  ocr_confidence?: number;
+  qty_confidence?: number | null;
+  item_confidence?: number | null;
+  corrected_qty?: number;
+  corrected_menu_code?: string | null;
+  corrected_menu_name?: string;
+  notes?: string;
 };
 
 export type JobStatus = "diproses" | "perlu_review" | "terkonfirmasi" | "gagal";

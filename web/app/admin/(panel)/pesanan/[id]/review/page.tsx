@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
   ExtractionJob,
+  FeedbackCorrectionPayload,
   MenuItem,
   OrderItem,
 } from "@/lib/admin/types";
@@ -14,6 +15,7 @@ import {
   confirmOrderFromJobService,
   createOrderService,
   processPhotoExtractionService,
+  submitOcrFeedbackBestEffort,
 } from "@/lib/admin/services/order-service";
 import { getMenuListService } from "@/lib/admin/services/menu-service";
 import { getSignedFileUrl } from "@/lib/storage";
@@ -50,7 +52,45 @@ type ReviewRow = {
   note: string;
   confidence: number;
   matched: boolean;
+  ocrRowIndex?: number;
+  isManualAdded?: boolean;
+  initialMenuItemId?: number | null;
+  initialQty?: number;
+  initialMatched?: boolean;
+  predictedItem?: string;
+  predictedMenuCode?: string | null;
+  qtyConfidence?: number | null;
+  itemConfidence?: number | null;
+  bbox?: number[];
+  qtyBbox?: number[] | null;
+  itemBbox?: number[];
 };
+
+const OFFICIAL_CODE_BY_ALIAS: Record<string, string> = {
+  ma: "MA",
+  "mie ayam": "MA",
+  mp: "MP",
+  "mie ayam pangsit": "MP",
+  mb: "MB",
+  "mie ayam bakso": "MB",
+  mk: "MK",
+  "mie ayam komplit": "MK",
+  "es teh": "es teh",
+  "teh hangat": "teh hangat",
+  "es teler": "es teler",
+  "air mineral": "air mineral",
+};
+
+function resolveMenuCodeForFeedback(menu: MenuItem | undefined): string | undefined {
+  if (!menu) return undefined;
+  const nameKey = menu.name.trim().toLowerCase();
+  if (OFFICIAL_CODE_BY_ALIAS[nameKey]) return OFFICIAL_CODE_BY_ALIAS[nameKey];
+  for (const alias of menu.aliases || []) {
+    const code = OFFICIAL_CODE_BY_ALIAS[alias.trim().toLowerCase()];
+    if (code) return code;
+  }
+  return undefined;
+}
 
 function findMatchingMenu(
   menus: MenuItem[],
@@ -129,7 +169,7 @@ export default function PesananReviewPage() {
         setJob(jobData);
 
         if (jobData && jobData.result) {
-          const mappedRows: ReviewRow[] = jobData.result.items.map((item) => {
+          const mappedRows: ReviewRow[] = jobData.result.items.map((item, idx) => {
             const matchedMenu = findMatchingMenu(
               menus,
               item.menuItemId,
@@ -139,15 +179,34 @@ export default function PesananReviewPage() {
             );
             const isMatched =
               item.matched !== false && (matchedMenu !== undefined || item.menuItemId !== null);
+            const resolvedMenuId = isMatched
+              ? matchedMenu
+                ? matchedMenu.id
+                : item.menuItemId
+              : null;
+            const resolvedQty = item.qty || 1;
             return {
               rawText: item.rawText || item.name,
-              menuItemId: isMatched ? (matchedMenu ? matchedMenu.id : item.menuItemId) : null,
+              menuItemId: resolvedMenuId,
               name: matchedMenu ? matchedMenu.name : item.name,
-              qty: item.qty || 1,
+              qty: resolvedQty,
               price: matchedMenu ? matchedMenu.price : Number(item.price || 0),
               note: item.note || "",
               confidence: item.confidence,
               matched: isMatched,
+              ocrRowIndex: item.rowIndex ?? idx,
+              isManualAdded: false,
+              initialMenuItemId: resolvedMenuId,
+              initialQty: item.predictedQty ?? resolvedQty,
+              initialMatched: isMatched,
+              predictedItem: item.predictedItem ?? item.rawText ?? item.name,
+              predictedMenuCode:
+                item.predictedMenuCode ?? (isMatched ? item.menuCode ?? null : null),
+              qtyConfidence: item.qtyConfidence ?? null,
+              itemConfidence: item.itemConfidence ?? item.confidence,
+              bbox: item.bbox,
+              qtyBbox: item.qtyBbox ?? null,
+              itemBbox: item.itemBbox,
             };
           });
           setRows(mappedRows);
@@ -200,6 +259,7 @@ export default function PesananReviewPage() {
       note: "",
       confidence: 1.0,
       matched: Boolean(defaultMenu),
+      isManualAdded: true,
     };
     setRows([...rows, newRow]);
   };
@@ -274,6 +334,73 @@ export default function PesananReviewPage() {
           "H. Bambang (Owner)",
           job?.photoUrl
         );
+
+        // Deteksi diff koreksi OCR & kirim best-effort (non-blocking) ke feedback_staging
+        const extractionId = job?.result?.extractionId;
+        if (extractionId && job?.result?.items) {
+          const corrections: FeedbackCorrectionPayload[] = [];
+          const survivingRowIndices = new Set<number>();
+
+          for (const row of rows) {
+            // Item tambah manual ('+ Tambah Item') WAJIB dikecualikan karena tidak punya crop/bbox nota
+            if (row.isManualAdded || row.ocrRowIndex === undefined) {
+              continue;
+            }
+            survivingRowIndices.add(row.ocrRowIndex);
+
+            const initialQty = row.initialQty ?? row.qty;
+            const qtyChanged = row.qty !== initialQty;
+            const menuChanged =
+              row.menuItemId !== row.initialMenuItemId ||
+              (row.initialMatched === false && row.matched && row.menuItemId !== null);
+
+            if (qtyChanged || menuChanged) {
+              const selectedMenu = menuList.find((m) => m.id === row.menuItemId);
+              corrections.push({
+                action_type: "corrected",
+                row_index: row.ocrRowIndex,
+                bbox: row.bbox,
+                qty_bbox: row.qtyBbox ?? null,
+                item_bbox: row.itemBbox,
+                predicted_qty: initialQty,
+                predicted_item: row.predictedItem ?? row.rawText,
+                predicted_menu_code: row.predictedMenuCode ?? null,
+                ocr_confidence: row.confidence,
+                qty_confidence: row.qtyConfidence ?? null,
+                item_confidence: row.itemConfidence ?? row.confidence,
+                corrected_qty: row.qty,
+                corrected_menu_code: resolveMenuCodeForFeedback(selectedMenu) ?? null,
+                corrected_menu_name: selectedMenu?.name || row.name,
+                notes: row.note || undefined,
+              });
+            }
+          }
+
+          job.result.items.forEach((orig, idx) => {
+            const origRowIdx = orig.rowIndex ?? idx;
+            if (!survivingRowIndices.has(origRowIdx)) {
+              corrections.push({
+                action_type: "deleted_noise",
+                row_index: origRowIdx,
+                bbox: orig.bbox,
+                qty_bbox: orig.qtyBbox ?? null,
+                item_bbox: orig.itemBbox,
+                predicted_qty: orig.predictedQty ?? orig.qty,
+                predicted_item: orig.predictedItem ?? orig.rawText ?? orig.name,
+                predicted_menu_code: orig.predictedMenuCode ?? (orig.matched ? orig.menuCode ?? null : null),
+                ocr_confidence: orig.confidence,
+              });
+            }
+          });
+
+          if (corrections.length > 0) {
+            await submitOcrFeedbackBestEffort({
+              extractionId,
+              sourcePhotoHash: job.result.sourcePhotoHash,
+              corrections,
+            });
+          }
+        }
       }
 
       sukses(`Pesanan ${savedOrder.orderNumber} berhasil dikonfirmasi dan disimpan!`);

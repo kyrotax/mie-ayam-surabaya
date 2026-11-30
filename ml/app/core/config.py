@@ -20,6 +20,10 @@ class Settings(BaseSettings):
     DEFAULT_PAYMENT_METHOD: str = "Tunai"
     PRISMA_DATABASE_PATH: Optional[str] = None
     SYNC_CATALOG_FROM_PRISMA: bool = False
+    FEEDBACK_STAGING_DIR: Optional[str] = None
+    FEEDBACK_RETRAIN_THRESHOLD: int = 50
+    FEEDBACK_SNAPSHOT_TTL_HOURS: int = 72
+    FEEDBACK_SNAPSHOT_MAX_COUNT: int = 200
 
     model_config = SettingsConfigDict(
         env_file=(str(_REPO_ROOT / ".env"), str(_ML_ROOT / ".env"), ".env"),
@@ -54,6 +58,13 @@ class Settings(BaseSettings):
             return candidate if candidate.exists() else None
         default_db = _REPO_ROOT / "web" / "prisma" / "dev.db"
         return default_db if default_db.exists() else None
+
+    def get_feedback_staging_dir(self) -> Path:
+        """Mengembalikan direktori runtime feedback_staging aktif."""
+        raw_dir = os.getenv("FEEDBACK_STAGING_DIR") or self.FEEDBACK_STAGING_DIR
+        if raw_dir:
+            return Path(raw_dir)
+        return _ML_ROOT / "data" / "feedback_staging"
 
 
 settings = Settings()

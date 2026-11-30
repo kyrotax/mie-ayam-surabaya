@@ -1,3 +1,9 @@
+import type {
+  FeedbackCorrectionPayload,
+  FeedbackSample,
+  FeedbackStagingSummary,
+} from "@/lib/admin/types";
+
 // Satu-satunya tempat memanggil service FastAPI ML (server-side)
 
 export interface MlCatalogItemInput {
@@ -21,6 +27,15 @@ export interface MlOcrRecapItem {
   subtotal: number;
   metode_bayar: string;
   matched: boolean;
+  row_index?: number | null;
+  bbox?: number[] | null;
+  qty_bbox?: number[] | null;
+  item_bbox?: number[] | null;
+  predicted_qty?: number | null;
+  predicted_item?: string | null;
+  predicted_menu_code?: string | null;
+  qty_confidence?: number | null;
+  item_confidence?: number | null;
 }
 
 export interface MlOcrRecapResponse {
@@ -34,6 +49,8 @@ export interface MlOcrRecapResponse {
   grand_total: number;
   ringkasan_harian: string;
   perlu_tinjauan_manual: boolean;
+  extraction_id?: string | null;
+  source_photo_hash?: string | null;
 }
 
 export interface MlExtractedLineItem {
@@ -73,7 +90,7 @@ export class MlServiceError extends Error {
 }
 
 export interface CallMlServiceOptions {
-  method?: "GET" | "POST" | "PUT" | "DELETE";
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: BodyInit;
   headers?: Record<string, string>;
   timeoutMs?: number;
@@ -230,4 +247,87 @@ export async function syncCatalogToMl(items: MlCatalogItemInput[]) {
       body: JSON.stringify({ items }),
     }
   );
+}
+
+export async function submitFeedbackToMl(params: {
+  extractionId: string;
+  sourcePhotoHash?: string;
+  corrections: FeedbackCorrectionPayload[];
+  timeoutMs?: number;
+}) {
+  return callMlService<{
+    status: string;
+    saved_count: number;
+    skipped_count: number;
+    saved_samples: FeedbackSample[];
+    skipped: unknown[];
+    summary: FeedbackStagingSummary;
+  }>("/api/v1/ai/feedback-staging", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      extraction_id: params.extractionId,
+      source_photo_hash: params.sourcePhotoHash,
+      corrections: params.corrections,
+    }),
+    timeoutMs: params.timeoutMs ?? 5000,
+  });
+}
+
+export async function getFeedbackStagingSummaryFromMl(): Promise<FeedbackStagingSummary> {
+  return callMlService<FeedbackStagingSummary>("/api/v1/ai/feedback-staging/summary", {
+    method: "GET",
+    timeoutMs: 6000,
+  });
+}
+
+export async function getFeedbackStagingSamplesFromMl(params?: {
+  status?: string;
+  kind?: string;
+  limit?: number;
+  offset?: number;
+}): Promise<{ status: string; total: number; samples: FeedbackSample[] }> {
+  const qs = new URLSearchParams();
+  if (params?.status && params.status !== "all") qs.set("status", params.status);
+  if (params?.kind && params.kind !== "all") qs.set("kind", params.kind);
+  if (params?.limit) qs.set("limit", String(params.limit));
+  if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return callMlService<{ status: string; total: number; samples: FeedbackSample[] }>(
+    `/api/v1/ai/feedback-staging/samples${suffix}`,
+    {
+      method: "GET",
+      timeoutMs: 6000,
+    }
+  );
+}
+
+export async function curateFeedbackSampleInMl(
+  sampleId: string,
+  payload: {
+    status: "pending" | "approved" | "rejected" | "archived_out_of_scope";
+    rejection_reason?: string;
+    corrected_label?: string;
+  }
+): Promise<FeedbackSample> {
+  return callMlService<FeedbackSample>(
+    `/api/v1/ai/feedback-staging/samples/${encodeURIComponent(sampleId)}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      timeoutMs: 6000,
+    }
+  );
+}
+
+export async function fetchFeedbackSampleCropFromMl(sampleId: string): Promise<Response> {
+  const baseUrl = resolveMlBaseUrl();
+  const url = `${baseUrl}/api/v1/ai/feedback-staging/samples/${encodeURIComponent(sampleId)}/crop`;
+  const headers: Record<string, string> = {};
+  const apiKey = resolveMlApiKey();
+  if (apiKey) {
+    headers["X-API-Key"] = apiKey;
+  }
+  return fetch(url, { method: "GET", headers, cache: "no-store" });
 }

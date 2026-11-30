@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Order } from "@/lib/admin/types";
+import { FeedbackStagingSummary, Order } from "@/lib/admin/types";
 import { getOrdersService } from "@/lib/admin/services/order-service";
 import { PageHeader } from "@/components/admin/ui/PageHeader";
 import { DataTable, Column } from "@/components/admin/ui/DataTable";
@@ -16,6 +16,7 @@ import {
   ChevronLeft,
   ChevronRight,
   PenLine,
+  Sparkles,
 } from "lucide-react";
 
 export default function AdminPesananPage() {
@@ -27,6 +28,7 @@ export default function AdminPesananPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [isManualModalOpen, setIsManualModalOpen] = useState(false);
+  const [stagingSummary, setStagingSummary] = useState<FeedbackStagingSummary | null>(null);
   const pageSize = 10;
 
   useEffect(() => {
@@ -38,6 +40,19 @@ export default function AdminPesananPage() {
         console.error(err);
       } finally {
         setIsLoading(false);
+      }
+      try {
+        const res = await fetch("/api/admin/feedback-staging?status=pending&limit=1", {
+          cache: "no-store",
+        });
+        if (res.ok) {
+          const payload = await res.json();
+          if (payload?.mlReachable && payload.summary) {
+            setStagingSummary(payload.summary);
+          }
+        }
+      } catch {
+        // Best-effort notification banner
       }
     }
     load();
@@ -209,6 +224,27 @@ export default function AdminPesananPage() {
           </div>
         }
       />
+
+      {/* Banner Kurasi OCR & Kuota Retrain (Opsi A) */}
+      {stagingSummary && (stagingSummary.pending > 0 || stagingSummary.ready_to_retrain) && (
+        <div className="flex flex-col justify-between gap-3 rounded-[14px] border border-[#E8D19F] bg-[#FFF8EB] px-4 py-3 text-xs text-[#51463E] sm:flex-row sm:items-center">
+          <div className="flex items-center gap-2.5">
+            <Sparkles className="h-4 w-4 shrink-0 text-[#8D0D00]" />
+            <span>
+              <strong>Kurasi OCR:</strong>{" "}
+              {stagingSummary.ready_to_retrain
+                ? `${stagingSummary.approved_trainable} sampel siap untuk retrain (${stagingSummary.pending} menunggu kurasi).`
+                : `${stagingSummary.pending} koreksi kasir menunggu kurasi (${stagingSummary.approved_trainable}/${stagingSummary.retrain_threshold} disetujui).`}
+            </span>
+          </div>
+          <Link
+            href="/admin/kurasi-ocr"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#D8B979] bg-white px-3 py-1.5 font-semibold text-[#8D0D00] hover:bg-[#FAF8F5] shrink-0"
+          >
+            <span>Buka Kurasi OCR</span>
+          </Link>
+        </div>
+      )}
 
       {/* Filter Kontrol */}
       <div className="p-4 rounded-2xl bg-white border border-[#3B2416]/10 shadow-xs flex flex-col md:flex-row items-center justify-between gap-3">

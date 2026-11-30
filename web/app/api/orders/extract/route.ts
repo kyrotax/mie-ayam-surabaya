@@ -87,7 +87,7 @@ export async function POST(request: Request) {
       catalog: activeCatalog,
     });
 
-    const mappedItems = mlRecap.items.map((item) => {
+    const mappedItems = mlRecap.items.map((item, idx) => {
       const matchedCatalog = activeCatalog.find(
         (c) =>
           (item.menu_item_id != null && c.id === item.menu_item_id) ||
@@ -109,6 +109,15 @@ export async function POST(request: Request) {
         confidence: item.ocr_confidence,
         matched: item.matched,
         menuItemId: resolvedId,
+        rowIndex: item.row_index ?? idx,
+        bbox: item.bbox ?? undefined,
+        qtyBbox: item.qty_bbox ?? null,
+        itemBbox: item.item_bbox ?? undefined,
+        predictedQty: item.predicted_qty ?? item.qty,
+        predictedItem: item.predicted_item ?? item.teks_mentah_ocr,
+        predictedMenuCode: item.predicted_menu_code ?? (item.matched ? item.menu_code : null),
+        qtyConfidence: item.qty_confidence ?? null,
+        itemConfidence: item.item_confidence ?? item.ocr_confidence,
         note: item.matched
           ? `${item.metode_bayar}${item.teks_mentah_ocr ? ` · OCR: ${item.teks_mentah_ocr}` : ""}`
           : "Tidak cocok dengan menu resmi — perlu dicek",
@@ -117,6 +126,8 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       ...mlRecap,
+      extractionId: mlRecap.extraction_id ?? undefined,
+      sourcePhotoHash: mlRecap.source_photo_hash ?? undefined,
       needsReview: mlRecap.perlu_tinjauan_manual,
       mappedItems,
     });

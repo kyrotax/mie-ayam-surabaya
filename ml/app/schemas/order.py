@@ -109,6 +109,15 @@ class OcrRecapItem(BaseModel):
     subtotal: int = Field(default=0, ge=0)
     metode_bayar: str = "Tunai"
     matched: bool = True
+    row_index: Optional[int] = None
+    bbox: Optional[List[int]] = None
+    qty_bbox: Optional[List[int]] = None
+    item_bbox: Optional[List[int]] = None
+    predicted_qty: Optional[int] = None
+    predicted_item: Optional[str] = None
+    predicted_menu_code: Optional[str] = None
+    qty_confidence: Optional[float] = None
+    item_confidence: Optional[float] = None
 
 
 class OcrRecapResponse(BaseModel):
@@ -124,6 +133,116 @@ class OcrRecapResponse(BaseModel):
     grand_total: int = 0
     ringkasan_harian: str = ""
     perlu_tinjauan_manual: bool = False
+    extraction_id: Optional[str] = None
+    source_photo_hash: Optional[str] = None
+
+
+class FeedbackCorrectionItem(BaseModel):
+    """Satu diff koreksi atau baris terhapus dari UI Review kasir."""
+
+    action_type: str = "corrected"  # 'corrected' | 'deleted_noise'
+    row_index: Optional[int] = None
+    bbox: Optional[List[int]] = None
+    qty_bbox: Optional[List[int]] = None
+    item_bbox: Optional[List[int]] = None
+    predicted_qty: Optional[int] = None
+    predicted_item: Optional[str] = None
+    predicted_menu_code: Optional[str] = None
+    ocr_confidence: Optional[float] = None
+    qty_confidence: Optional[float] = None
+    item_confidence: Optional[float] = None
+    corrected_qty: Optional[int] = None
+    corrected_menu_code: Optional[str] = None
+    corrected_menu_name: Optional[str] = None
+    notes: Optional[str] = None
+
+
+class FeedbackStagingSubmitRequest(BaseModel):
+    """Request pengiriman koreksi UI Review ke karantina feedback_staging."""
+
+    extraction_id: str = Field(..., min_length=1)
+    source_photo_hash: Optional[str] = None
+    corrections: List[FeedbackCorrectionItem] = Field(default_factory=list)
+
+
+class FeedbackSampleItem(BaseModel):
+    """Representasi satu kandidat sampel crop di karantina feedback_staging."""
+
+    sample_id: str
+    extraction_id: str
+    source_photo_hash: str
+    row_index: Optional[int] = None
+    created_at: str
+    updated_at: str
+    kind: str
+    predicted_label: str
+    predicted_conf: float
+    corrected_label: str
+    in_14_classes: bool
+    crop_path: str
+    status: str
+    rejection_reason: Optional[str] = None
+    model_version: Optional[str] = None
+    notes: Optional[str] = None
+
+
+class FeedbackStagingSummaryResponse(BaseModel):
+    """Ringkasan jumlah sampel dan kesiapan kuota retrain."""
+
+    pending: int = 0
+    approved: int = 0
+    rejected: int = 0
+    archived_out_of_scope: int = 0
+    trained: int = 0
+    total: int = 0
+    approved_trainable: int = 0
+    unique_photos_approved: int = 0
+    retrain_threshold: int = 50
+    ready_to_retrain: bool = False
+
+
+class FeedbackStagingSubmitResponse(BaseModel):
+    """Response penyimpanan koreksi ke feedback_staging."""
+
+    status: str = "success"
+    saved_count: int = 0
+    skipped_count: int = 0
+    saved_samples: List[FeedbackSampleItem] = Field(default_factory=list)
+    skipped: List[dict] = Field(default_factory=list)
+    summary: FeedbackStagingSummaryResponse
+
+
+class FeedbackStagingSamplesResponse(BaseModel):
+    """Daftar sampel di karantina feedback_staging."""
+
+    status: str = "success"
+    total: int = 0
+    samples: List[FeedbackSampleItem] = Field(default_factory=list)
+
+
+class FeedbackSampleCurateRequest(BaseModel):
+    """Request kurasi sampel (approve / reject / edit label)."""
+
+    status: str = Field(..., pattern="^(pending|approved|rejected|archived_out_of_scope)$")
+    rejection_reason: Optional[str] = None
+    corrected_label: Optional[str] = None
+
+
+class ReloadModelRequest(BaseModel):
+    """Opsional payload reload model OCR live."""
+
+    model_path: Optional[str] = None
+
+
+class ReloadModelResponse(BaseModel):
+    """Response reload bobot .pth OCR live di FastAPI."""
+
+    status: str = "success"
+    architecture: str
+    num_classes: int
+    classes: List[str] = Field(default_factory=list)
+    model_path: str
+    model_version: str
 
 
 class ChatRequest(BaseModel):
