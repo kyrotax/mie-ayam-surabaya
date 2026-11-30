@@ -123,6 +123,17 @@ VALUES
     ARRAY['es teler', 'teler', 'esteler'],
     '/images/menu/es-teler.png',
     7
+),
+(
+    8,
+    'Air Mineral',
+    'Minuman',
+    'Air mineral kemasan botol segar dan higienis.',
+    5000,
+    true,
+    ARRAY['air mineral', 'mineral', 'aqua'],
+    '/images/menu/kuah-kaldu.png',
+    8
 )
 ON CONFLICT (id) DO UPDATE SET
     name = EXCLUDED.name,

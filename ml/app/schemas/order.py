@@ -1,7 +1,36 @@
-"""Skema Pydantic untuk endpoint ekstraksi, matching, OCR recap, dan chatbot."""
+"""Skema Pydantic untuk endpoint ekstraksi, matching, sinkronisasi katalog, OCR recap, dan chatbot."""
 
 from typing import List, Optional
 from pydantic import BaseModel, Field
+
+
+class CatalogSyncItem(BaseModel):
+    """Satu item menu dari Web/Prisma untuk disinkronkan ke engine matching ML."""
+
+    id: Optional[int] = None
+    code: Optional[str] = None
+    name: str = Field(..., min_length=1)
+    category: str = "Makanan"
+    price: int = Field(default=0, ge=0)
+    aliases: List[str] = Field(default_factory=list)
+    isAvailable: bool = True
+
+
+class CatalogSyncRequest(BaseModel):
+    """Request sinkronisasi katalog menu dari Web/Prisma atau pembacaan SQLite Prisma lokal."""
+
+    items: Optional[List[CatalogSyncItem]] = None
+    from_prisma: bool = False
+    prisma_db_path: Optional[str] = None
+
+
+class CatalogSyncResponse(BaseModel):
+    """Response sinkronisasi katalog menu."""
+
+    status: str = "success"
+    source: str
+    catalog_count: int
+    items: List[CatalogSyncItem] = Field(default_factory=list)
 
 
 class ExtractedLineItem(BaseModel):
@@ -39,11 +68,13 @@ class MatchRequest(BaseModel):
     """Request body untuk endpoint POST /match."""
 
     items: List[MatchItemInput | str] = Field(default_factory=list)
+    catalog: Optional[List[CatalogSyncItem]] = None
 
 
 class MatchedItem(BaseModel):
-    """Hasil pencocokan satu item terhadap 8 menu resmi."""
+    """Hasil pencocokan satu item terhadap katalog menu resmi."""
 
+    menu_item_id: Optional[int] = None
     menu_code: Optional[str] = None
     nama_menu: str
     qty: int = Field(default=1, ge=1)
@@ -70,6 +101,7 @@ class OcrRecapItem(BaseModel):
 
     teks_mentah_ocr: str
     ocr_confidence: float = Field(default=0.0, ge=0.0, le=1.0)
+    menu_item_id: Optional[int] = None
     menu_code: Optional[str] = None
     nama_menu: str
     qty: int = Field(default=1, ge=1)

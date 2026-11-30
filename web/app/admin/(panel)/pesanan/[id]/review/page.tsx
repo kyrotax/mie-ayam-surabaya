@@ -13,6 +13,7 @@ import {
   getExtractionJobByIdService,
   confirmOrderFromJobService,
   createOrderService,
+  processPhotoExtractionService,
 } from "@/lib/admin/services/order-service";
 import { getMenuListService } from "@/lib/admin/services/menu-service";
 import { getSignedFileUrl } from "@/lib/storage";
@@ -38,6 +39,8 @@ import {
   ArrowLeft,
 } from "lucide-react";
 
+const CONFIDENCE_REVIEW_THRESHOLD = 0.80;
+
 type ReviewRow = {
   rawText: string;
   menuItemId: number | null;
@@ -46,7 +49,32 @@ type ReviewRow = {
   price: number;
   note: string;
   confidence: number;
+  matched: boolean;
 };
+
+function findMatchingMenu(
+  menus: MenuItem[],
+  menuItemId: number | null,
+  rawName: string,
+  menuCode?: string | null
+): MenuItem | undefined {
+  if (menuItemId !== null) {
+    const byId = menus.find((m) => m.id === menuItemId);
+    if (byId) return byId;
+  }
+  const targets = [rawName, menuCode || ""]
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  for (const t of targets) {
+    const found = menus.find(
+      (m) =>
+        m.name.toLowerCase() === t ||
+        m.aliases.some((a) => a.toLowerCase() === t)
+    );
+    if (found) return found;
+  }
+  return undefined;
+}
 
 export default function PesananReviewPage() {
   const params = useParams();
@@ -61,11 +89,14 @@ export default function PesananReviewPage() {
   const [isPhotoCollapsed, setIsPhotoCollapsed] = useState(false);
   const [photoZoom, setPhotoZoom] = useState(1);
   const [isSaving, setIsSaving] = useState(false);
-  const [displayPhotoUrl, setDisplayPhotoUrl] = useState<string>("/images/dummy-catatan-01.jpg");
+  const [isRetranscribing, setIsRetranscribing] = useState(false);
+  const [displayPhotoUrl, setDisplayPhotoUrl] = useState<string>("");
 
   useEffect(() => {
     if (job?.photoUrl) {
       getSignedFileUrl(job.photoUrl).then(setDisplayPhotoUrl);
+    } else {
+      setDisplayPhotoUrl("");
     }
   }, [job?.photoUrl]);
 
@@ -76,7 +107,6 @@ export default function PesananReviewPage() {
         setMenuList(menus);
 
         if (jobId === "manual") {
-          // Manual input: mulai dengan 1 baris kosong
           setRows([
             {
               rawText: "Input Manual",
@@ -86,6 +116,7 @@ export default function PesananReviewPage() {
               price: menus[0]?.price || 20000,
               note: "",
               confidence: 1.0,
+              matched: true,
             },
           ]);
           setIsLoading(false);
@@ -97,15 +128,23 @@ export default function PesananReviewPage() {
 
         if (jobData && jobData.result) {
           const mappedRows: ReviewRow[] = jobData.result.items.map((item) => {
-            const matchedMenu = menus.find((m) => m.id === item.menuItemId);
+            const matchedMenu = findMatchingMenu(
+              menus,
+              item.menuItemId,
+              item.name,
+              item.menuCode
+            );
+            const isMatched =
+              item.matched !== false && (matchedMenu !== undefined || item.menuItemId !== null);
             return {
-              rawText: item.name,
-              menuItemId: item.menuItemId,
+              rawText: item.rawText || item.name,
+              menuItemId: isMatched ? (matchedMenu ? matchedMenu.id : item.menuItemId) : null,
               name: matchedMenu ? matchedMenu.name : item.name,
               qty: item.qty || 1,
-              price: matchedMenu ? matchedMenu.price : 0,
+              price: matchedMenu ? matchedMenu.price : Number(item.price || 0),
               note: item.note || "",
               confidence: item.confidence,
+              matched: isMatched,
             };
           });
           setRows(mappedRows);
@@ -130,6 +169,7 @@ export default function PesananReviewPage() {
       name: matched ? matched.name : next[index].rawText,
       price: matched ? matched.price : 0,
       confidence: matched ? Math.max(next[index].confidence, 0.95) : 0.3,
+      matched: Boolean(matched),
     };
     setRows(next);
   };
@@ -156,6 +196,7 @@ export default function PesananReviewPage() {
       price: defaultMenu ? defaultMenu.price : 0,
       note: "",
       confidence: 1.0,
+      matched: Boolean(defaultMenu),
     };
     setRows([...rows, newRow]);
   };
@@ -164,18 +205,42 @@ export default function PesananReviewPage() {
     setRows(rows.filter((_, i) => i !== index));
   };
 
-  const handleRetranscribe = () => {
-    sukses("Simulasi baca ulang catatan berhasil dijalankan.");
+  const handleRetranscribe = async () => {
+    if (!displayPhotoUrl) {
+      bahaya("Foto tidak tersedia untuk dibaca ulang.");
+      return;
+    }
+    setIsRetranscribing(true);
+    try {
+      const res = await fetch(displayPhotoUrl);
+      if (!res.ok) throw new Error("Foto gagal diunduh untuk pembacaan ulang.");
+      const blob = await res.blob();
+      const updatedJob = await processPhotoExtractionService({
+        file: blob,
+        filename: `reocr_${jobId}.jpg`,
+        photoUrl: job?.photoUrl || displayPhotoUrl,
+        catalog: menuList,
+      });
+      sukses("Catatan berhasil dibaca ulang oleh layanan OCR.");
+      router.push(`/admin/pesanan/${updatedJob.id}/review`);
+    } catch (err: unknown) {
+      bahaya(err instanceof Error ? err.message : "Gagal membaca ulang foto catatan.");
+    } finally {
+      setIsRetranscribing(false);
+    }
   };
 
-  // Validasi: Tidak boleh ada baris dengan menuItemId === null atau qty < 1
-  const invalidRowsCount = rows.filter((r) => r.menuItemId === null || r.qty < 1).length;
-  const needsCheckCount = rows.filter((r) => r.confidence < 0.85 || r.menuItemId === null).length;
+  const invalidRowsCount = rows.filter((r) => r.menuItemId === null || !r.matched || r.qty < 1).length;
+  const lowConfidenceCount = rows.filter(
+    (r) => r.confidence < CONFIDENCE_REVIEW_THRESHOLD && r.menuItemId !== null && r.matched
+  ).length;
+  const needsCheckCount = invalidRowsCount + lowConfidenceCount;
+  const hasManualReviewFlag = Boolean(job?.result?.needsReview) || needsCheckCount > 0 || rows.length === 0;
   const totalAmount = rows.reduce((sum, r) => sum + r.price * r.qty, 0);
 
   const handleSaveOrder = async () => {
     if (invalidRowsCount > 0 || rows.length === 0) {
-      bahaya("Ada item yang belum dipetakan ke menu resmi toko. Silakan pilih menu.");
+      bahaya("Ada item yang belum dipetakan ke menu resmi toko. Silakan pilih menu atau hapus baris tertolak.");
       return;
     }
 
@@ -229,7 +294,6 @@ export default function PesananReviewPage() {
     );
   }
 
-  // Kasus Job Gagal
   if (job && job.status === "gagal") {
     return (
       <div className="max-w-xl mx-auto py-12 space-y-4">
@@ -258,7 +322,6 @@ export default function PesananReviewPage() {
   }
 
   const isManual = jobId === "manual";
-  const photoUrl = job?.photoUrl || "/images/dummy-catatan-01.jpg";
 
   return (
     <div className="space-y-6 pb-28">
@@ -280,9 +343,42 @@ export default function PesananReviewPage() {
         }
       />
 
+      {/* Banner Peringatan Tinjauan Manual / Baris Tertolak */}
+      {!isManual && hasManualReviewFlag && (
+        <div
+          role="status"
+          className="rounded-[14px] border border-[#E8D19F] bg-[#FFF8EB] p-4 text-xs text-[#6B4400] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="w-5 h-5 text-[#B45309] shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <div className="font-bold text-[#8A5A00] flex items-center gap-2 flex-wrap">
+                <span>Perlu Tinjauan Manual</span>
+                <span className="rounded-md bg-[#FBEBC8] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#8A5A00]">
+                  perlu_tinjauan_manual
+                </span>
+              </div>
+              <p className="text-[11px] leading-relaxed">
+                {rows.length === 0
+                  ? "Tidak ada baris menu yang terbaca jelas (foto kosong/buram/bukan daftar menu). Silakan foto ulang atau tambah item secara manual."
+                  : invalidRowsCount > 0
+                  ? `${invalidRowsCount} baris tertolak atau tidak cocok dengan menu resmi dan ${lowConfidenceCount} baris kurang yakin. Mohon periksa terhadap foto nota asli sebelum menyimpan.`
+                  : `${lowConfidenceCount} baris memiliki keyakinan di bawah 80%. Mohon cocokkan ulang dengan foto nota asli sebelum disimpan.`}
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/admin/pesanan/baru"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#D8B979] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#8D0D00] hover:bg-[#FAF8F5] shrink-0"
+          >
+            <Camera className="w-3.5 h-3.5" />
+            <span>Foto Ulang</span>
+          </Link>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Kolom Kiri: Foto Catatan Asli (Sticky di Desktop, Collapsible di Mobile) */}
-        {!isManual && (
+        {!isManual && displayPhotoUrl && (
           <div className="lg:col-span-5 lg:sticky lg:top-24 space-y-3">
             <div className="p-4 rounded-2xl bg-white border border-[#3B2416]/10 shadow-xs">
               <div className="flex items-center justify-between pb-3 border-b border-[#3B2416]/10">
@@ -324,7 +420,6 @@ export default function PesananReviewPage() {
                 </div>
               </div>
 
-              {/* Viewport Foto */}
               {!isPhotoCollapsed && (
                 <div className="mt-3 relative w-full h-[280px] sm:h-[380px] bg-stone-900 rounded-xl overflow-hidden flex items-center justify-center">
                   <div
@@ -344,19 +439,28 @@ export default function PesananReviewPage() {
           </div>
         )}
 
-        {/* Kolom Kanan / Bawah: Tabel Hasil Ekstraksi */}
-        <div className={isManual ? "lg:col-span-12" : "lg:col-span-7 space-y-4"}>
-          {/* Bar Ringkasan Validasi */}
+        <div className={isManual || !displayPhotoUrl ? "lg:col-span-12 space-y-4" : "lg:col-span-7 space-y-4"}>
           <div className="flex flex-col justify-between gap-3 rounded-[14px] border border-[#DED8D1] bg-white p-4 sm:flex-row sm:items-center">
             <div>
-              <div className="text-xs font-semibold text-[#251C17]">
-                {rows.length} {isManual ? "item pesanan" : "baris terbaca"}
+              <div className="text-xs font-semibold text-[#251C17] flex items-center gap-2">
+                <span>
+                  {rows.length} {isManual ? "item pesanan" : "baris terbaca"}
+                </span>
+                {!isManual && job?.result?.engineUsed && (
+                  <span className="rounded bg-[#F5F2EE] px-2 py-0.5 text-[10px] font-medium text-[#71645B]">
+                    {job.result.engineUsed}
+                  </span>
+                )}
               </div>
               <div className="text-[11px] text-[#6B5240]">
-                {needsCheckCount > 0 ? (
+                {hasManualReviewFlag && !isManual ? (
                   <span className="text-[#8A5A00] font-semibold flex items-center gap-1 mt-0.5">
                     <AlertTriangle className="w-3.5 h-3.5" />
-                    <span>{needsCheckCount} item perlu diperiksa ulang</span>
+                    <span>
+                      {rows.length === 0
+                        ? "Belum ada item valid — silakan tambah item manual"
+                        : `${needsCheckCount || "Tinjauan"} perlu diperiksa ulang`}
+                    </span>
                   </span>
                 ) : (
                   <span className="text-[#276B2B] font-semibold flex items-center gap-1 mt-0.5">
@@ -368,14 +472,18 @@ export default function PesananReviewPage() {
             </div>
 
             <div className="flex items-center gap-2">
-              {!isManual && (
+              {!isManual && displayPhotoUrl && (
                 <button
                   type="button"
+                  disabled={isRetranscribing}
                   onClick={handleRetranscribe}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-[9px] border border-[#D8D1C9] px-3 text-[11px] font-semibold text-[#3F352E] hover:bg-[#F5F2EE]"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-[9px] border border-[#D8D1C9] px-3 text-[11px] font-semibold text-[#3F352E] hover:bg-[#F5F2EE] disabled:opacity-50"
                 >
-                  <RefreshCw className="h-3.5 w-3.5 text-[#8D0D00]" aria-hidden="true" />
-                  <span>Baca ulang</span>
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 text-[#8D0D00] ${isRetranscribing ? "animate-spin" : ""}`}
+                    aria-hidden="true"
+                  />
+                  <span>{isRetranscribing ? "Membaca..." : "Baca ulang"}</span>
                 </button>
               )}
               <button
@@ -389,11 +497,40 @@ export default function PesananReviewPage() {
             </div>
           </div>
 
-          {/* Tabel / Kartu Item */}
+          {rows.length === 0 && (
+            <div className="rounded-[14px] border border-dashed border-[#D8D1C9] bg-white p-8 text-center space-y-3">
+              <AlertCircle className="w-8 h-8 text-[#B42318] mx-auto" />
+              <div className="text-sm font-semibold text-[#251C17]">
+                Tidak ada baris item yang terbaca jelas
+              </div>
+              <p className="text-xs text-[#6B5240] max-w-md mx-auto">
+                {job?.result?.summary ||
+                  "Foto mungkin kosong, terlalu buram, atau tidak memuat singkatan menu resmi. Gunakan tombol Tambah Item atau Foto Ulang."}
+              </p>
+              <div className="flex justify-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={handleAddRow}
+                  className="inline-flex items-center gap-1.5 rounded-[10px] bg-[#8D0D00] px-4 py-2 text-xs font-semibold text-white hover:bg-[#6B0A00]"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Tambah Item Manual</span>
+                </button>
+                <Link
+                  href="/admin/pesanan/baru"
+                  className="inline-flex items-center gap-1.5 rounded-[10px] border border-[#CFC7BF] bg-white px-4 py-2 text-xs font-semibold text-[#3F352E] hover:bg-[#F5F2EE]"
+                >
+                  <Camera className="w-3.5 h-3.5" />
+                  <span>Foto Ulang</span>
+                </Link>
+              </div>
+            </div>
+          )}
+
           <div className="space-y-3">
             {rows.map((row, idx) => {
-              const isInvalid = row.menuItemId === null;
-              const isWarning = row.confidence < 0.85 && !isInvalid;
+              const isInvalid = row.menuItemId === null || !row.matched;
+              const isWarning = row.confidence < CONFIDENCE_REVIEW_THRESHOLD && !isInvalid;
 
               return (
                 <div
@@ -407,37 +544,36 @@ export default function PesananReviewPage() {
                   }`}
                 >
                   <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                    {/* Teks Catatan Asli */}
-                    {!isManual && <div className="sm:w-1/3">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#6B5240] block mb-1">
-                        Teks Asli Catatan
-                      </span>
-                      <div className="font-mono text-xs font-semibold text-[#3B2416] bg-[#FAF8F5] px-2.5 py-1.5 rounded-lg border border-[#3B2416]/10 inline-block">
-                        {row.rawText}
-                      </div>
+                    {!isManual && (
+                      <div className="sm:w-1/3">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#6B5240] block mb-1">
+                          Teks Asli Catatan
+                        </span>
+                        <div className="font-mono text-xs font-semibold text-[#3B2416] bg-[#FAF8F5] px-2.5 py-1.5 rounded-lg border border-[#3B2416]/10 inline-block">
+                          {row.rawText}
+                        </div>
 
-                      {/* Badge Keyakinan */}
-                      <div className="mt-2">
-                        {row.confidence >= 0.85 ? (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#276B2B] bg-[#E4F2E5] px-2 py-0.5 rounded-md">
-                            <CheckCircle2 className="w-3 h-3" />
-                            <span>Yakin ({(row.confidence * 100).toFixed(0)}%)</span>
-                          </span>
-                        ) : row.confidence >= 0.6 ? (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#8A5A00] bg-[#FBEBC8] px-2 py-0.5 rounded-md">
-                            <AlertTriangle className="w-3 h-3" />
-                            <span>Cek lagi ({(row.confidence * 100).toFixed(0)}%)</span>
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#B42318] bg-[#FBE4E1] px-2 py-0.5 rounded-md">
-                            <AlertCircle className="w-3 h-3" />
-                            <span>Tidak cocok</span>
-                          </span>
-                        )}
+                        <div className="mt-2">
+                          {isInvalid ? (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#B42318] bg-[#FBE4E1] px-2 py-0.5 rounded-md">
+                              <AlertCircle className="w-3 h-3" />
+                              <span>Tertolak / Tidak cocok</span>
+                            </span>
+                          ) : row.confidence >= CONFIDENCE_REVIEW_THRESHOLD ? (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#276B2B] bg-[#E4F2E5] px-2 py-0.5 rounded-md">
+                              <CheckCircle2 className="w-3 h-3" />
+                              <span>Yakin ({(row.confidence * 100).toFixed(0)}%)</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#8A5A00] bg-[#FBEBC8] px-2 py-0.5 rounded-md">
+                              <AlertTriangle className="w-3 h-3" />
+                              <span>Kurang yakin ({(row.confidence * 100).toFixed(0)}%)</span>
+                            </span>
+                          )}
+                        </div>
                       </div>
-                    </div>}
+                    )}
 
-                    {/* Pemilihan Menu & Jumlah */}
                     <div className="flex-1 space-y-2.5">
                       <div>
                         <label className="mb-1 block text-xs font-semibold text-[#3F352E]">
@@ -488,7 +624,6 @@ export default function PesananReviewPage() {
                       </div>
                     </div>
 
-                    {/* Tombol Hapus Baris */}
                     <button
                       type="button"
                       onClick={() => handleDeleteRow(idx)}
@@ -505,7 +640,6 @@ export default function PesananReviewPage() {
         </div>
       </div>
 
-      {/* Floating Bottom Bar Simpan Pesanan */}
       <div className="sticky bottom-4 z-30 rounded-[16px] border border-[#D8D1C9] bg-white p-4 shadow-[0_16px_50px_rgba(37,28,23,0.16)]">
         <div className="mx-auto flex max-w-[1280px] items-center justify-between gap-4">
           <div>
@@ -531,4 +665,3 @@ export default function PesananReviewPage() {
     </div>
   );
 }
-

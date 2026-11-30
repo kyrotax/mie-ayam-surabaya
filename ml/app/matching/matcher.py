@@ -1,9 +1,10 @@
-"""Fuzzy dan alias matcher terhadap 8 menu resmi Mie Ayam Surabaya."""
+"""Fuzzy dan alias matcher terhadap katalog menu resmi Mie Ayam Surabaya."""
 
 from difflib import SequenceMatcher
 from typing import Any, Dict, List, Optional, Tuple
 from app.core.catalog import (
     MenuSpec,
+    build_catalog_specs_from_items,
     get_alias_index,
     get_official_menu_specs,
     lookup_menu_by_code_or_name,
@@ -22,9 +23,11 @@ def _fuzzy_match_menu(
     normalized_item: str,
     specs: Tuple[MenuSpec, ...],
     min_ratio: float = 0.78,
+    rejected_tokens: Optional[set[str]] = None,
 ) -> Optional[Tuple[MenuSpec, float]]:
     """Mencari kecocokan alias terdekat jika exact lookup gagal."""
-    if not normalized_item or normalized_item in _DISCONTINUED_TOKENS:
+    blocked = rejected_tokens if rejected_tokens is not None else _DISCONTINUED_TOKENS
+    if not normalized_item or normalized_item in blocked:
         return None
 
     best_spec: Optional[MenuSpec] = None
@@ -97,25 +100,39 @@ def _coerce_input_item(item: Any, default_payment: str = "Tunai") -> Dict[str, A
     }
 
 
+def _resolve_specs(menu_catalog: Optional[Any]) -> Tuple[MenuSpec, ...]:
+    if menu_catalog is None:
+        return get_official_menu_specs()
+    if isinstance(menu_catalog, (list, tuple)):
+        if not menu_catalog:
+            return get_official_menu_specs()
+        if isinstance(menu_catalog[0], MenuSpec):
+            return tuple(menu_catalog)
+        converted = build_catalog_specs_from_items(
+            item.model_dump() if hasattr(item, "model_dump") else item for item in menu_catalog
+        )
+        return converted or get_official_menu_specs()
+    return get_official_menu_specs()
+
+
 def match_items(
     extracted_items: list,
     menu_catalog: Optional[Any] = None,
     default_payment: str = "Tunai",
 ) -> List[Dict[str, Any]]:
     """
-    Memetakan daftar item hasil ekstraksi terhadap 8 menu resmi & aliasnya.
+    Memetakan daftar item hasil ekstraksi terhadap katalog menu resmi & aliasnya.
 
     Args:
         extracted_items: List string, dict, atau MatchItemInput.
-        menu_catalog: Opsional override daftar MenuSpec (default memakai katalog resmi terpusat).
+        menu_catalog: Opsional override daftar MenuSpec atau list dict menu dari Web/Prisma.
         default_payment: Metode bayar default bila nota tidak menuliskan Tunai/QRIS.
     """
-    specs = tuple(menu_catalog) if isinstance(menu_catalog, (list, tuple)) else get_official_menu_specs()
-    alias_map = get_alias_index() if menu_catalog is None else {
-        alias.lower(): spec
-        for spec in specs
-        for alias in (spec.code, spec.name, *spec.aliases)
-    }
+    specs = _resolve_specs(menu_catalog)
+    alias_map = get_alias_index(specs=specs)
+
+    # Jika katalog kustom dari Web/Prisma disediakan, hanya tolak 'unknown' & item yang memang tidak ada di katalog tersebut
+    rejected_tokens = {"unknown"} if menu_catalog is not None else _DISCONTINUED_TOKENS
 
     matched_results: List[Dict[str, Any]] = []
     for raw in extracted_items:
@@ -124,14 +141,18 @@ def match_items(
         qty = item["qty"]
         base_conf = item["confidence"]
 
-        if norm_item in _DISCONTINUED_TOKENS:
+        if norm_item in rejected_tokens:
             spec = None
             match_score = 0.0
         else:
-            spec = alias_map.get(norm_item) if menu_catalog is not None else lookup_menu_by_code_or_name(norm_item)
+            spec = (
+                alias_map.get(norm_item)
+                if menu_catalog is not None
+                else lookup_menu_by_code_or_name(norm_item, specs=specs)
+            )
             match_score = 1.0 if spec is not None else 0.0
             if spec is None:
-                fuzzy = _fuzzy_match_menu(norm_item, specs)
+                fuzzy = _fuzzy_match_menu(norm_item, specs, rejected_tokens=rejected_tokens)
                 if fuzzy is not None:
                     spec, match_score = fuzzy
 
@@ -139,6 +160,7 @@ def match_items(
             combined_conf = round(min(base_conf, match_score), 2)
             matched_results.append(
                 {
+                    "menu_item_id": spec.id,
                     "menu_code": spec.code,
                     "nama_menu": spec.name,
                     "qty": qty,
@@ -155,6 +177,7 @@ def match_items(
             label = item["raw_item"] or item["raw_text"] or "kosong"
             matched_results.append(
                 {
+                    "menu_item_id": None,
                     "menu_code": None,
                     "nama_menu": f"Menu Tak Dikenal ({label})",
                     "qty": qty,

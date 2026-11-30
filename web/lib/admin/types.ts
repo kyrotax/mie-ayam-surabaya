@@ -79,15 +79,28 @@ export type Order = {
 
 export type ExtractionItem = {
   name: string;              // nama menu hasil pencocokan (atau teks mentah bila tak cocok)
+  rawText?: string;          // teks mentah baris OCR (mis. "1 MA")
+  menuCode?: string | null;  // kode menu resmi (MA/MP/MB/MK/es teh/...)
   qty: number;
+  price?: number;
+  subtotal?: number;
+  paymentMethod?: string;
   note?: string;
   confidence: number;        // 0..1
+  matched?: boolean;
   menuItemId: number | null; // null = tidak ada di menu
 };
 
 export type ExtractionResult = {
   items: ExtractionItem[];
   needsReview: boolean;
+  engineUsed?: string;
+  rawText?: string;
+  totalTunai?: number;
+  totalQris?: number;
+  grandTotal?: number;
+  summary?: string;
+  receiptDate?: string;
 };
 
 export type JobStatus = "diproses" | "perlu_review" | "terkonfirmasi" | "gagal";

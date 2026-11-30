@@ -103,13 +103,11 @@ def test_predict_crop_rejects_noise_and_spiral_without_inflated_confidence():
         ocr.model = orig_model
 
 
-def test_neutral_shadowed_spiral_sheet_isolation_and_postprocess(monkeypatch):
+def test_neutral_shadowed_spiral_sheet_isolation_and_postprocess():
     """
     Foto nota spiral berlatar netral gelap/bayangan dengan garis nat keramik, kawat spiral atas,
     kurung kurawal '}', dan harga kanan tetap mengekstrak 1 MA, 1 MP, 1 MB (total Rp70.000).
     """
-    monkeypatch.setattr(settings, "GEMINI_API_KEY", None)
-    monkeypatch.setattr(settings, "VISION_API_KEY", None)
 
     w, h = 720, 1200
     img = np.full((h, w, 3), 68, dtype=np.uint8)
@@ -149,7 +147,7 @@ def test_neutral_shadowed_spiral_sheet_isolation_and_postprocess(monkeypatch):
     extracted = ocr.extract_raw_rows(img_bytes)
     recap = postprocess_extraction(extracted["items"], extracted["raw_text"], tanggal="2026-11-30")
 
-    assert recap["engine_used"] == "custom_ocr_local_fallback"
+    assert recap["engine_used"] == "custom_ocr_local"
     assert [(it["menu_code"], it["qty"], it["matched"]) for it in recap["items"]] == [
         ("MA", 1, True),
         ("MP", 1, True),
@@ -159,10 +157,8 @@ def test_neutral_shadowed_spiral_sheet_isolation_and_postprocess(monkeypatch):
     assert recap["perlu_tinjauan_manual"] is False
 
 
-def test_warm_shadow_on_full_page_does_not_erase_valid_rows(monkeypatch):
+def test_warm_shadow_on_full_page_does_not_erase_valid_rows():
     """Bayangan hangat mulus di sisi kiri kertas tidak boleh terhapus oleh filter background bertekstur."""
-    monkeypatch.setattr(settings, "GEMINI_API_KEY", None)
-    monkeypatch.setattr(settings, "VISION_API_KEY", None)
 
     w, h = 720, 1280
     img = np.full((h, w, 3), 215, dtype=np.uint8)
@@ -425,10 +421,8 @@ def test_prepare_dataset_validate_labels_detection_and_unknown_raw(tmp_path):
     assert "page_018" in joined_errors and "*_label.txt" in joined_errors
 
 
-def test_deskew_preserves_upright_and_rectifies_tilted_and_perspective_notes(monkeypatch):
+def test_deskew_preserves_upright_and_rectifies_tilted_and_perspective_notes():
     """Foto tegak wajib identik 100%, sedangkan nota miring (8°) & perspektif diluruskan aman."""
-    monkeypatch.setattr(settings, "GEMINI_API_KEY", None)
-    monkeypatch.setattr(settings, "VISION_API_KEY", None)
 
     w, h = 720, 1080
     upright = np.full((h, w, 3), 238, dtype=np.uint8)
@@ -464,13 +458,10 @@ def test_deskew_preserves_upright_and_rectifies_tilted_and_perspective_notes(mon
     assert recap["grand_total"] == 70000
 
 
-def test_unknown_class_pre_masking_and_non_menu_rejection(monkeypatch):
+def test_unknown_class_pre_masking_and_non_menu_rejection():
     """Kelas ke-14 'unknown' dicek sebelum filtering indeks & menolak catatan non-menu tanpa tagihan palsu."""
     import json
     import torch
-
-    monkeypatch.setattr(settings, "GEMINI_API_KEY", None)
-    monkeypatch.setattr(settings, "VISION_API_KEY", None)
 
     classes_json = json.loads((ML_DIR / "app" / "ocr" / "ocr_classes.json").read_text(encoding="utf-8"))
     expected_classes = [

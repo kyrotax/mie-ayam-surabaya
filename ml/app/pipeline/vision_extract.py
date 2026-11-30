@@ -1,4 +1,4 @@
-"""Stage 1 ekstraksi teks mentah menggunakan Custom OCR lokal (tanpa Gemini Vision)."""
+"""Stage 1 ekstraksi teks mentah 100% lokal menggunakan Custom OCR PyTorch + OpenCV."""
 
 from typing import Any, Dict
 

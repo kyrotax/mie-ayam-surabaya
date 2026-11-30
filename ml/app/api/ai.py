@@ -1,15 +1,28 @@
-"""Router AI Capstone (/api/v1/ai/*): OCR Recap Orchestrator & Chatbot Intent/RAG Stub."""
+"""Router AI Capstone (/api/v1/ai/*): OCR Recap 100% Lokal, Sync Katalog, & Chatbot Intent."""
 
 from datetime import date
+import json
+from pathlib import Path
 from typing import Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 
 from app.classifier.intent_service import get_intent_classifier
 from app.core.auth import verify_api_key
-from app.core.catalog import get_official_menu_specs
+from app.core.catalog import (
+    get_official_menu_specs,
+    load_catalog_from_prisma_sqlite,
+    set_synced_catalog,
+)
 from app.pipeline.postprocess import postprocess_extraction
 from app.pipeline.vision_extract import run_vision_extraction
-from app.schemas.order import ChatRequest, ChatResponse, OcrRecapResponse
+from app.schemas.order import (
+    CatalogSyncItem,
+    CatalogSyncRequest,
+    CatalogSyncResponse,
+    ChatRequest,
+    ChatResponse,
+    OcrRecapResponse,
+)
 
 router = APIRouter()
 
@@ -96,15 +109,88 @@ def _build_chat_reply(intent: str, message: str) -> tuple[str, bool, list[str]]:
     )
 
 
+def _parse_catalog_form_param(catalog_raw: Optional[str]) -> Optional[list]:
+    if not catalog_raw or not catalog_raw.strip():
+        return None
+    try:
+        parsed = json.loads(catalog_raw)
+    except json.JSONDecodeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Parameter catalog bukan JSON valid: {exc}",
+        ) from exc
+
+    if isinstance(parsed, dict) and isinstance(parsed.get("items"), list):
+        return parsed["items"]
+    if isinstance(parsed, list):
+        return parsed
+    raise HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail="Parameter catalog harus berupa array item menu atau objek {items: [...]}.",
+    )
+
+
+@router.post("/catalog/sync", response_model=CatalogSyncResponse, dependencies=[Depends(verify_api_key)])
+async def sync_catalog(payload: CatalogSyncRequest):
+    """Menyinkronkan katalog menu & harga aktual dari Web Next.js/Prisma ke engine matching ML."""
+    source = "payload"
+    if payload.from_prisma:
+        db_path = Path(payload.prisma_db_path) if payload.prisma_db_path else None
+        prisma_specs = load_catalog_from_prisma_sqlite(db_path=db_path)
+        if not prisma_specs:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Database SQLite Prisma tidak ditemukan atau belum memiliki item menu.",
+            )
+        specs = set_synced_catalog(
+            {
+                "id": s.id,
+                "code": s.code,
+                "name": s.name,
+                "category": s.category,
+                "price": s.price,
+                "aliases": list(s.aliases),
+                "isAvailable": True,
+            }
+            for s in prisma_specs
+        )
+        source = "prisma_sqlite"
+    elif payload.items is not None:
+        specs = set_synced_catalog(item.model_dump() for item in payload.items)
+        source = "web_payload"
+    else:
+        specs = set_synced_catalog(None)
+        source = "default_reset"
+
+    return CatalogSyncResponse(
+        status="success",
+        source=source,
+        catalog_count=len(specs),
+        items=[
+            CatalogSyncItem(
+                id=s.id,
+                code=s.code,
+                name=s.name,
+                category=s.category,
+                price=s.price,
+                aliases=list(s.aliases),
+                isAvailable=True,
+            )
+            for s in specs
+        ],
+    )
+
+
 @router.post("/ocr-recap", response_model=OcrRecapResponse, dependencies=[Depends(verify_api_key)])
 async def ocr_recap(
     file: UploadFile = File(...),
     tanggal: Optional[str] = Form(default=None),
     metode_bayar: str = Form(default="Tunai"),
+    catalog: Optional[str] = Form(default=None),
 ):
     """
-    Endpoint orchestrator 1x HTTP call untuk Express.js:
-    Stage 1 (Custom OCR lokal kolom kiri) -> Stage 2 (Gemini text-only) -> Stage 3 (Rule fallback lokal).
+    Endpoint orchestrator OCR 100% lokal untuk Web Next.js:
+    Stage 1 (Custom OCR lokal kolom kiri) -> Stage 2 (Normalisasi & Menu Matcher lokal).
     """
     image_bytes = await file.read()
     if not image_bytes:
@@ -112,6 +198,8 @@ async def ocr_recap(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="File gambar catatan kosong.",
         )
+
+    catalog_items = _parse_catalog_form_param(catalog)
 
     extraction = run_vision_extraction(image_bytes)
     if not extraction.get("valid_image", True):
@@ -126,6 +214,7 @@ async def ocr_recap(
         raw_text=extraction["raw_text"],
         tanggal=recap_date,
         default_payment=metode_bayar,
+        menu_catalog=catalog_items,
     )
     return OcrRecapResponse(**result)
 

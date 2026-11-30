@@ -37,6 +37,9 @@ _LEGACY_TOKEN_MAP = {
 }
 
 _QTY_TOKENS = {"1", "2", "3", "4", "5", "6", "7", "8", "9"}
+# Hasil kalibrasi pada split val/ (254 crop valid + 77 unknown + halaman penuh val + unknown_05):
+# 0.35 mempertahankan 254/254 crop valid, 0 FP pada unknown_05, dan lebih aman dari noise dibanding 0.32.
+_CROP_CONF_THRESHOLD = 0.35
 
 
 def _build_ocr_backbone(arch: str, num_classes: int) -> nn.Module:
@@ -149,7 +152,7 @@ class CustomOCRService:
                 if (
                     is_unknown_pred
                     or allowed_mass < 0.50
-                    or raw_sub_val < 0.35
+                    or raw_sub_val < _CROP_CONF_THRESHOLD
                     or (entropy > 1.75 and raw_margin < 0.15)
                 ):
                     return "", 0.0
@@ -157,12 +160,12 @@ class CustomOCRService:
                 conf_val = min(1.0, raw_sub_val / max(allowed_mass, 0.85))
                 return self.classes[pred_idx], conf_val
 
-            if self._unknown_idx is not None and (top_idx == self._unknown_idx or unk_prob >= 0.35):
-                if unk_prob >= 0.35 and not (entropy > 1.85 and raw_margin < 0.10):
+            if self._unknown_idx is not None and (top_idx == self._unknown_idx or unk_prob >= _CROP_CONF_THRESHOLD):
+                if unk_prob >= _CROP_CONF_THRESHOLD and not (entropy > 1.85 and raw_margin < 0.10):
                     return "unknown", unk_prob
                 return "", 0.0
 
-            if raw_max_prob < 0.35 or (entropy > 1.75 and raw_margin < 0.15):
+            if raw_max_prob < _CROP_CONF_THRESHOLD or (entropy > 1.75 and raw_margin < 0.15):
                 return "", 0.0
             return self.classes[top_idx], raw_max_prob
 

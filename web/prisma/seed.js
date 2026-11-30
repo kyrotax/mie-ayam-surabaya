@@ -164,13 +164,24 @@ async function main() {
     {
       categoryId: catMinuman.id,
       name: "Es Teler",
-      price: 15000,
+      price: 20000,
       description: "Minuman penutup legendaris dengan kombinasi alpukat, nangka, kelapa muda, dan guyuran susu manis kental yang segar maksimal.",
       badge: "Rekomendasi",
       imageUrl: "/images/menu/es-teler.jpg",
       isFeatured: true,
       isAvailable: true,
       order: 7,
+    },
+    {
+      categoryId: catMinuman.id,
+      name: "Air Mineral",
+      price: 5000,
+      description: "Air mineral kemasan botol yang segar dan higienis.",
+      badge: null,
+      imageUrl: "/images/menu/kuah-kaldu.png",
+      isFeatured: false,
+      isAvailable: true,
+      order: 8,
     },
   ];
 

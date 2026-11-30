@@ -1,7 +1,6 @@
 """
-Local Fallback Rule-Based Dictionary & Alias Parser untuk Rekapitulasi Buku Catatan.
-Digunakan saat Gemini API key tidak diset, timeout, error, atau terkena rate limit (429).
-Menjamin sistem tetap berfungsi 100% secara lokal menggunakan hasil Custom OCR.
+Local Rule-Based Dictionary & Alias Parser untuk Rekapitulasi Buku Catatan (100% Lokal).
+Menjamin sistem tetap berfungsi penuh tanpa ketergantungan API eksternal menggunakan hasil Custom OCR.
 """
 
 from typing import Any, Dict, List, Optional
@@ -10,7 +9,7 @@ from app.matching.matcher import match_items
 from app.matching.normalize import normalize_payment_method
 from app.pipeline.confidence import needs_manual_review
 
-# Katalog legacy dictionary diekspor dari Single Source of Truth (8 menu resmi)
+# Katalog dictionary diekspor dari Single Source of Truth
 MENU_CATALOG = get_menu_catalog()
 
 
@@ -32,13 +31,18 @@ def parse_recap_locally(
     tanggal: str = "2026-11-19",
     default_payment: str = "Tunai",
     raw_text: Optional[str] = None,
+    menu_catalog: Optional[Any] = None,
 ) -> Dict[str, Any]:
     """
-    Mengubah list baris hasil Custom OCR menjadi format Structured JSON sesuai Capstone API Contract.
+    Mengubah list baris hasil Custom OCR menjadi format Structured JSON sesuai API Contract.
     Tidak pernah mengarang baris fiktif bila recognized_rows kosong.
     """
     clean_default_pay = normalize_payment_method(default_payment, default="Tunai")
-    matched_rows = match_items(recognized_rows, default_payment=clean_default_pay)
+    matched_rows = match_items(
+        recognized_rows,
+        menu_catalog=menu_catalog,
+        default_payment=clean_default_pay,
+    )
 
     items: List[Dict[str, Any]] = []
     total_tunai = 0
@@ -57,6 +61,7 @@ def parse_recap_locally(
             {
                 "teks_mentah_ocr": row["raw_text"],
                 "ocr_confidence": round(float(row["confidence"]), 2),
+                "menu_item_id": row.get("menu_item_id"),
                 "menu_code": row["menu_code"],
                 "nama_menu": row["nama_menu"],
                 "qty": int(row["qty"]),
@@ -77,7 +82,7 @@ def parse_recap_locally(
 
     return {
         "status": "success",
-        "engine_used": "custom_ocr_local_fallback",
+        "engine_used": "custom_ocr_local",
         "tanggal_catatan": tanggal,
         "raw_text": combined_raw_text,
         "items": items,
