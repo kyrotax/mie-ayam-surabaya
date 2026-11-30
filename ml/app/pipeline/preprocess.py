@@ -424,6 +424,9 @@ def _cluster_rows_and_tokens(
             curr_end = row_sorted[idx][0] + row_sorted[idx][2]
             next_start = row_sorted[idx + 1][0]
             gap = next_start - curr_end
+            # Jangan memotong celah antara digit qty tunggal di idx==0 dan awal nama menu di kolom kiri
+            if idx == 0 and row_sorted[0][2] <= est_h * 1.45 and next_start <= origin_x + max(est_h * 7.0, w_ref * 0.28):
+                continue
             if gap > max(est_h * 1.85, w_ref * 0.055) and next_start > origin_x + max(est_h * 4.5, w_ref * 0.12):
                 cutoff_idx = idx + 1
                 break

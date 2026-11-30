@@ -1,6 +1,7 @@
 import prisma from "@/lib/db";
 import { INITIAL_MENU } from "@/lib/admin/mock/seed";
-import type { MlCatalogItemInput } from "@/lib/ml-client";
+import type { MenuCategoryType, MenuItem } from "@/lib/admin/types";
+import { syncCatalogToMl, type MlCatalogItemInput } from "@/lib/ml-client";
 
 const STANDARD_ALIAS_MAP: Record<string, { code: string; aliases: string[] }> = {
   "mie ayam": {
@@ -125,8 +126,127 @@ export async function getActiveMenuCatalogForMl(
       name: item.name,
       category: item.category,
       price: item.price,
-      isAvailable: item.isAvailable,
       aliases: item.aliases,
+      isAvailable: item.isAvailable,
     })
   );
+}
+
+/**
+ * Mengambil daftar menu resmi dari Prisma SQLite untuk UI Admin & API /api/menu,
+ * diperkaya alias standar OCR, dengan fallback aman ke INITIAL_MENU bila DB kosong.
+ */
+export async function getOfficialMenuListFromDb(): Promise<{
+  items: MenuItem[];
+  source: "prisma_sqlite" | "seed_fallback";
+}> {
+  try {
+    const dbItems = await prisma.menuItem.findMany({
+      include: { category: true },
+      orderBy: [{ order: "asc" }, { id: "asc" }],
+    });
+
+    if (dbItems.length > 0) {
+      const items: MenuItem[] = dbItems.map((row) => {
+        const enriched = enrichCatalogAliases({
+          id: row.id,
+          name: row.name,
+          category: row.category?.name || "Makanan",
+          price: row.price,
+          isAvailable: row.isAvailable,
+          aliases: [],
+        });
+
+        return {
+          id: row.id,
+          name: row.name,
+          category: (row.category?.name || "Makanan") as MenuCategoryType,
+          description: row.description || "",
+          price: row.price,
+          isAvailable: row.isAvailable,
+          aliases: enriched.aliases ?? [row.name.toLowerCase()],
+          imageUrl: row.imageUrl || undefined,
+          order: row.order,
+        };
+      });
+
+      return { items, source: "prisma_sqlite" };
+    }
+  } catch (err) {
+    console.warn("Prisma getOfficialMenuListFromDb failed, falling back to INITIAL_MENU:", err);
+  }
+
+  return {
+    items: [...INITIAL_MENU].sort((a, b) => a.order - b.order),
+    source: "seed_fallback",
+  };
+}
+
+export async function resolveMenuCategoryId(categoryName: string): Promise<number> {
+  const cleanName = categoryName.trim() || "Makanan";
+  const slug =
+    cleanName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "") || "makanan";
+
+  const existing = await prisma.menuCategory.findFirst({
+    where: { OR: [{ slug }, { name: cleanName }] },
+  });
+  if (existing) return existing.id;
+
+  const maxOrder = await prisma.menuCategory.aggregate({ _max: { order: true } });
+  const created = await prisma.menuCategory.create({
+    data: {
+      name: cleanName,
+      slug,
+      order: (maxOrder._max.order ?? 0) + 1,
+    },
+  });
+  return created.id;
+}
+
+export async function bestEffortSyncCatalogToMl(): Promise<void> {
+  try {
+    const catalog = await getActiveMenuCatalogForMl();
+    await syncCatalogToMl(catalog);
+  } catch {
+    // Layanan ML mungkin tidak aktif saat pengujian unit/build; abaikan sinkronisasi best-effort
+  }
+}
+
+export function formatDbMenuItem(
+  row: {
+    id: number;
+    name: string;
+    description: string | null;
+    price: number;
+    isAvailable: boolean;
+    imageUrl: string | null;
+    order: number;
+    category?: { name: string } | null;
+  },
+  customAliases: string[] = []
+): MenuItem {
+  const categoryName = row.category?.name || "Makanan";
+  const enriched = enrichCatalogAliases({
+    id: row.id,
+    name: row.name,
+    category: categoryName,
+    price: row.price,
+    isAvailable: row.isAvailable,
+    aliases: customAliases,
+  });
+
+  return {
+    id: row.id,
+    name: row.name,
+    category: categoryName as MenuCategoryType,
+    description: row.description || "",
+    price: row.price,
+    isAvailable: row.isAvailable,
+    aliases: enriched.aliases ?? [],
+    imageUrl: row.imageUrl || undefined,
+    order: row.order,
+  };
 }

@@ -41,7 +41,7 @@ export default function AdminMenuPage() {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
   const [formName, setFormName] = useState("");
-  const [formCategory, setFormCategory] = useState<MenuCategoryType>("Mie Ayam");
+  const [formCategory, setFormCategory] = useState<MenuCategoryType>("Makanan");
   const [formDescription, setFormDescription] = useState("");
   const [formPrice, setFormPrice] = useState<number>(20000);
   const [formAvailable, setFormAvailable] = useState(true);
@@ -91,7 +91,7 @@ export default function AdminMenuPage() {
   const openCreateDrawer = () => {
     setEditingItem(null);
     setFormName("");
-    setFormCategory("Mie Ayam");
+    setFormCategory("Makanan");
     setFormDescription("");
     setFormPrice(20000);
     setFormAvailable(true);
@@ -257,7 +257,7 @@ export default function AdminMenuPage() {
         </div>
 
         <div className="grid w-full grid-cols-2 gap-1.5 sm:flex sm:w-auto sm:items-center">
-          {["Semua", "Mie Ayam", "Topping/Tambahan", "Minuman"].map((cat) => (
+          {["Semua", "Makanan", "Minuman", "Topping/Tambahan"].map((cat) => (
             <button
               key={cat}
               type="button"
@@ -485,6 +485,7 @@ export default function AdminMenuPage() {
             value={formCategory}
             onChange={(e) => setFormCategory(e.target.value as MenuCategoryType)}
           >
+            <option value="Makanan">Makanan</option>
             <option value="Mie Ayam">Mie Ayam</option>
             <option value="Topping/Tambahan">Topping/Tambahan</option>
             <option value="Minuman">Minuman</option>

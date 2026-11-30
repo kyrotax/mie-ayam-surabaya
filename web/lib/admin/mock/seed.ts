@@ -27,8 +27,8 @@ function mulberry32(a: number) {
 export const INITIAL_MENU: MenuItem[] = [
   {
     id: 1,
-    name: "Mie Ayam Original",
-    category: "Mie Ayam",
+    name: "Mie Ayam",
+    category: "Makanan",
     description: "Mie kenyal dengan topping potongan ayam berbumbu manis gurih khas oriental, sawi hijau, dan kuah kaldu harum.",
     price: 20000,
     isAvailable: true,
@@ -39,7 +39,7 @@ export const INITIAL_MENU: MenuItem[] = [
   {
     id: 2,
     name: "Mie Ayam Pangsit",
-    category: "Mie Ayam",
+    category: "Makanan",
     description: "Mie ayam gurih dengan pangsit rebus lembut dan pangsit goreng renyah.",
     price: 25000,
     isAvailable: true,
@@ -50,7 +50,7 @@ export const INITIAL_MENU: MenuItem[] = [
   {
     id: 3,
     name: "Mie Ayam Bakso",
-    category: "Mie Ayam",
+    category: "Makanan",
     description: "Mie ayam oriental dengan 2 butir bakso sapi kenyal berdaging gurih.",
     price: 25000,
     isAvailable: true,
@@ -61,7 +61,7 @@ export const INITIAL_MENU: MenuItem[] = [
   {
     id: 4,
     name: "Mie Ayam Komplit",
-    category: "Mie Ayam",
+    category: "Makanan",
     description: "Pilihan paling favorit: mie ayam dengan topping ayam melimpah, bakso sapi, dan pangsit renyah.",
     price: 30000,
     isAvailable: true,
@@ -71,7 +71,7 @@ export const INITIAL_MENU: MenuItem[] = [
   },
   {
     id: 5,
-    name: "Es Teh Manis",
+    name: "Es Teh",
     category: "Minuman",
     description: "Teh melati seduh segar dengan es batu dingin menyegarkan.",
     price: 5000,
@@ -93,7 +93,7 @@ export const INITIAL_MENU: MenuItem[] = [
   },
   {
     id: 7,
-    name: "Es Teler Istimewa",
+    name: "Es Teler",
     category: "Minuman",
     description: "Es teler segar dengan alpukat mentega, kelapa muda, nangka, dan susu kental manis.",
     price: 20000,
@@ -275,14 +275,14 @@ export const INITIAL_EXTRACTION_JOBS: ExtractionJob[] = [
       needsReview: true,
       items: [
         {
-          name: "Mie Ayam Original",
+          name: "Mie Ayam",
           qty: 2,
           confidence: 0.96,
           menuItemId: 1,
           note: "1 tanpa sawi",
         },
         {
-          name: "Es Teh Manis",
+          name: "Es Teh",
           qty: 2,
           confidence: 0.92,
           menuItemId: 5,
@@ -321,7 +321,7 @@ export const INITIAL_EXTRACTION_JOBS: ExtractionJob[] = [
           note: "pedas sedang",
         },
         {
-          name: "Es Teler Istimewa",
+          name: "Es Teler",
           qty: 2,
           confidence: 0.72,
           menuItemId: 7,

@@ -1,82 +1,68 @@
 import { MenuItem } from "../types";
 import { getDummyState, saveDummyState } from "../mock/store";
-import { supabase } from "@/src/supabaseClient";
-import { getSignedFileUrl, deleteFileFromStorage } from "@/lib/storage";
+import { getSignedFileUrl } from "@/lib/storage";
+
+async function resolveMenuImages(items: MenuItem[]): Promise<MenuItem[]> {
+  return Promise.all(
+    items.map(async (item) => ({
+      ...item,
+      imageUrl: item.imageUrl ? await getSignedFileUrl(item.imageUrl) : undefined,
+    }))
+  );
+}
+
+function syncLocalMenuCache(items: MenuItem[]) {
+  if (typeof window === "undefined") return;
+  try {
+    const state = getDummyState();
+    saveDummyState({ ...state, menu: items });
+  } catch {
+    // Abaikan kegagalan cache lokal
+  }
+}
 
 export async function getMenuListService(): Promise<MenuItem[]> {
   try {
-    const { data, error } = await supabase
-      .from("menu_items")
-      .select("*")
-      .order("order_index", { ascending: true });
-
-    if (error) {
-      console.error("Supabase getMenuListService error:", error.message);
-      return [...getDummyState().menu].sort((a, b) => a.order - b.order);
+    const res = await fetch("/api/admin/menu", { cache: "no-store" });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
     }
-
-    if (!data) return [];
-
-    // Resolve signed URLs for private files
-    const menuWithSignedUrls: MenuItem[] = await Promise.all(
-      data.map(async (row) => ({
-        id: Number(row.id),
-        name: row.name,
-        category: row.category,
-        description: row.description || "",
-        price: Number(row.price),
-        isAvailable: Boolean(row.is_available),
-        aliases: row.aliases || [],
-        imageUrl: row.image_url ? await getSignedFileUrl(row.image_url) : undefined,
-        order: Number(row.order_index ?? row.id),
-      }))
-    );
-
-    return menuWithSignedUrls;
+    const payload = (await res.json()) as { items?: MenuItem[] };
+    const items = Array.isArray(payload.items) ? payload.items : [];
+    const sorted = [...items].sort((a, b) => a.order - b.order);
+    const resolved = await resolveMenuImages(sorted);
+    syncLocalMenuCache(resolved);
+    return resolved;
   } catch (err) {
-    console.error("Failed to fetch menu list from Supabase:", err);
+    console.error("Failed to fetch menu list from Prisma API, using local fallback:", err);
     return [...getDummyState().menu].sort((a, b) => a.order - b.order);
   }
 }
 
-export async function createMenuItemService(item: Omit<MenuItem, "id" | "order">): Promise<MenuItem> {
+export async function createMenuItemService(
+  item: Omit<MenuItem, "id" | "order">
+): Promise<MenuItem> {
   try {
-    const { data: { user } } = await supabase.auth.getUser();
+    const res = await fetch("/api/admin/menu", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(item),
+    });
+    const payload = (await res.json().catch(() => null)) as {
+      item?: MenuItem;
+      error?: string;
+    } | null;
 
-    const { data, error } = await supabase
-      .from("menu_items")
-      .insert([
-        {
-          user_id: user?.id,
-          name: item.name,
-          category: item.category,
-          description: item.description,
-          price: item.price,
-          is_available: item.isAvailable,
-          aliases: item.aliases,
-          image_url: item.imageUrl,
-        },
-      ])
-      .select()
-      .single();
+    if (!res.ok || !payload?.item) {
+      throw new Error(payload?.error || "Gagal menambahkan menu.");
+    }
 
-    if (error || !data) throw error || new Error("Failed to create menu item");
-
-    const resolvedImageUrl = data.image_url ? await getSignedFileUrl(data.image_url) : undefined;
-
-    return {
-      id: Number(data.id),
-      name: data.name,
-      category: data.category,
-      description: data.description,
-      price: Number(data.price),
-      isAvailable: Boolean(data.is_available),
-      aliases: data.aliases || [],
-      imageUrl: resolvedImageUrl,
-      order: Number(data.order_index ?? data.id),
-    };
-  } catch {
-    // Fallback to local store
+    const [resolved] = await resolveMenuImages([payload.item]);
+    const state = getDummyState();
+    syncLocalMenuCache([...state.menu, resolved].sort((a, b) => a.order - b.order));
+    return resolved;
+  } catch (err) {
+    console.error("createMenuItemService API fallback:", err);
     const state = getDummyState();
     const maxId = state.menu.reduce((max, m) => Math.max(max, m.id), 0);
     const maxOrder = state.menu.reduce((max, m) => Math.max(max, m.order), 0);
@@ -86,43 +72,31 @@ export async function createMenuItemService(item: Omit<MenuItem, "id" | "order">
   }
 }
 
-export async function updateMenuItemService(id: number, updates: Partial<MenuItem>): Promise<MenuItem> {
+export async function updateMenuItemService(
+  id: number,
+  updates: Partial<MenuItem>
+): Promise<MenuItem> {
   try {
-    const updatePayload: Record<string, any> = {
-      updated_at: new Date().toISOString(),
-    };
-    if (updates.name !== undefined) updatePayload.name = updates.name;
-    if (updates.category !== undefined) updatePayload.category = updates.category;
-    if (updates.description !== undefined) updatePayload.description = updates.description;
-    if (updates.price !== undefined) updatePayload.price = updates.price;
-    if (updates.isAvailable !== undefined) updatePayload.is_available = updates.isAvailable;
-    if (updates.imageUrl !== undefined) updatePayload.image_url = updates.imageUrl;
-    if (updates.order !== undefined) updatePayload.order_index = updates.order;
+    const res = await fetch(`/api/admin/menu/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(updates),
+    });
+    const payload = (await res.json().catch(() => null)) as {
+      item?: MenuItem;
+      error?: string;
+    } | null;
 
-    const { data, error } = await supabase
-      .from("menu_items")
-      .update(updatePayload)
-      .eq("id", id)
-      .select()
-      .single();
+    if (!res.ok || !payload?.item) {
+      throw new Error(payload?.error || "Gagal memperbarui menu.");
+    }
 
-    if (error || !data) throw error || new Error("Failed to update menu item");
-
-    const resolvedImageUrl = data.image_url ? await getSignedFileUrl(data.image_url) : undefined;
-
-    return {
-      id: Number(data.id),
-      name: data.name,
-      category: data.category,
-      description: data.description,
-      price: Number(data.price),
-      isAvailable: Boolean(data.is_available),
-      aliases: data.aliases || [],
-      imageUrl: resolvedImageUrl,
-      order: Number(data.order_index ?? data.id),
-    };
-  } catch {
-    // Fallback to local store
+    const [resolved] = await resolveMenuImages([payload.item]);
+    const state = getDummyState();
+    syncLocalMenuCache(state.menu.map((m) => (m.id === id ? resolved : m)));
+    return resolved;
+  } catch (err) {
+    console.error("updateMenuItemService API fallback:", err);
     const state = getDummyState();
     const existing = state.menu.find((m) => m.id === id);
     if (!existing) throw new Error("Menu tidak ditemukan.");
@@ -132,38 +106,35 @@ export async function updateMenuItemService(id: number, updates: Partial<MenuIte
   }
 }
 
-/**
- * Delete logic: removes the file from Storage and removes its reference from the database
- */
 export async function deleteMenuItemService(id: number): Promise<boolean> {
   try {
-    // 1. Fetch file path before deletion
-    const { data: itemData } = await supabase
-      .from("menu_items")
-      .select("image_url")
-      .eq("id", id)
-      .single();
-
-    // 2. Remove file from Storage
-    if (itemData?.image_url) {
-      await deleteFileFromStorage(itemData.image_url);
+    const res = await fetch(`/api/admin/menu/${id}`, {
+      method: "DELETE",
+    });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
     }
-
-    // 3. Remove record from database
-    const { error } = await supabase.from("menu_items").delete().eq("id", id);
-    if (error) throw error;
-  } catch {
+    const state = getDummyState();
+    syncLocalMenuCache(state.menu.filter((m) => m.id !== id));
+  } catch (err) {
+    console.error("deleteMenuItemService API fallback:", err);
     const state = getDummyState();
     saveDummyState({ ...state, menu: state.menu.filter((m) => m.id !== id) });
   }
   return true;
 }
 
-export async function toggleMenuAvailabilityService(id: number, isAvailable: boolean): Promise<MenuItem> {
+export async function toggleMenuAvailabilityService(
+  id: number,
+  isAvailable: boolean
+): Promise<MenuItem> {
   return updateMenuItemService(id, { isAvailable });
 }
 
-export async function reorderMenuService(id: number, direction: "up" | "down"): Promise<MenuItem[]> {
+export async function reorderMenuService(
+  id: number,
+  direction: "up" | "down"
+): Promise<MenuItem[]> {
   const currentList = await getMenuListService();
   const index = currentList.findIndex((m) => m.id === id);
   if (index === -1) return currentList;

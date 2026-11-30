@@ -41,7 +41,7 @@ export type StoreClosure = {
   reason: string;
 };
 
-export type MenuCategoryType = "Mie Ayam" | "Topping/Tambahan" | "Minuman";
+export type MenuCategoryType = "Makanan" | "Mie Ayam" | "Topping/Tambahan" | "Minuman";
 
 export type MenuItem = {
   id: number;

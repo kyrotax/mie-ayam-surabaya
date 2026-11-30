@@ -545,3 +545,41 @@ def test_prepare_dataset_unknown_raw_orientation_and_sheet_split():
     decoded = mod.decode_image_bytes(oriented_bytes)
     assert decoded is not None
     assert decoded.shape[0] > decoded.shape[1]
+
+
+def test_wide_qty_to_item_gap_is_not_cut_off_as_right_price():
+    """
+    Celah lebar antara angka qty di kolom kiri dan nama menu (mis. saat margin miring
+    ke kanan di baris bawah page_018) tidak boleh terpotong sebagai kolom harga kanan.
+    """
+    from app.pipeline.preprocess import _cluster_rows_and_tokens
+
+    # Simulasi 4 baris dengan qty di x=200 dan nama menu di x=330 (gap=100px, origin_x=105)
+    boxes = []
+    for i in range(4):
+        y = 200 + i * 70
+        boxes.extend([
+            (198, y, 28, 42),   # digit qty tunggal
+            (330, y, 52, 36),   # kata pertama menu
+            (395, y, 90, 36),   # kata kedua menu
+            (730, y, 54, 38),   # harga kolom kanan yang wajib terpotong
+        ])
+
+    rows = _cluster_rows_and_tokens(boxes, img_width=960, col_start_x=105.0, char_h=45.0)
+    assert len(rows) == 4
+    for r in rows:
+        assert len(r["token_bboxes"]) >= 2
+        rx, _, rw, _ = r["row_bbox"]
+        assert rx <= 200
+        assert 480 <= rx + rw < 600  # harga kanan x=730 tetap terpotong
+
+    page_018 = REPO_ROOT / "data-science" / "dataset" / "raw" / "DATASET_TULIS" / "page_018" / "page_018_normal.jpeg"
+    if page_018.exists():
+        ocr = get_ocr_service()
+        extracted = ocr.extract_raw_rows(page_018.read_bytes())
+        recap = postprocess_extraction(extracted["items"], extracted["raw_text"], tanggal="2026-11-30")
+        assert len(recap["items"]) == 13
+        air_rows = [it for it in recap["items"] if it["menu_code"] == "air mineral"]
+        assert len(air_rows) == 4
+        assert any(it["qty"] == 4 and it["matched"] is True for it in air_rows)
+

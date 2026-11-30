@@ -56,13 +56,15 @@ function findMatchingMenu(
   menus: MenuItem[],
   menuItemId: number | null,
   rawName: string,
-  menuCode?: string | null
+  menuCode?: string | null,
+  rawText?: string
 ): MenuItem | undefined {
   if (menuItemId !== null) {
     const byId = menus.find((m) => m.id === menuItemId);
     if (byId) return byId;
   }
-  const targets = [rawName, menuCode || ""]
+  const strippedRaw = (rawText || "").replace(/^\s*\d+\s+/, "").trim();
+  const targets = [rawName, menuCode || "", strippedRaw]
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean);
   for (const t of targets) {
@@ -111,7 +113,7 @@ export default function PesananReviewPage() {
             {
               rawText: "Input Manual",
               menuItemId: menus[0]?.id || 1,
-              name: menus[0]?.name || "Mie Ayam Original",
+              name: menus[0]?.name || "Mie Ayam",
               qty: 1,
               price: menus[0]?.price || 20000,
               note: "",
@@ -132,7 +134,8 @@ export default function PesananReviewPage() {
               menus,
               item.menuItemId,
               item.name,
-              item.menuCode
+              item.menuCode,
+              item.rawText
             );
             const isMatched =
               item.matched !== false && (matchedMenu !== undefined || item.menuItemId !== null);
