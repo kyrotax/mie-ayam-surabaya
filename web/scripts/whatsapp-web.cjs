@@ -10,6 +10,11 @@ if (!/^62\d{8,13}$/.test(demoNumber ?? "")) {
 }
 
 const port = Number(process.env.WHATSAPP_DEMO_WEB_PORT || 18981);
+const webhookToken = process.env.WHATSAPP_API_TOKEN?.trim();
+if (!webhookToken) {
+  console.error("Isi WHATSAPP_API_TOKEN di environment web sebelum menjalankan bot.");
+  process.exit(1);
+}
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
   console.error("WHATSAPP_DEMO_WEB_PORT harus berupa nomor port yang valid.");
   process.exit(1);
@@ -66,7 +71,10 @@ client.on("message", async message => {
     if (text.length <= 1000) {
       const response = await fetch(`http://127.0.0.1:${port}/api/whatsapp/webhook`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${webhookToken}`,
+        },
         body: JSON.stringify({
           message: text,
           senderId: message.from.replace(/@c\.us$/, "").replace(/^(\d+)$/, "+$1"),
