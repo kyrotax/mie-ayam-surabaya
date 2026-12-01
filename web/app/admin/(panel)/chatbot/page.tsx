@@ -23,8 +23,8 @@ import {
   CheckCircle2,
   Clock,
   Edit,
+  ExternalLink,
   HelpCircle,
-  Info,
   MessageSquare,
   Plus,
   RefreshCw,
@@ -56,6 +56,18 @@ const INTENT_LABELS: Record<string, { label: string; style: string }> = {
   keluhan: { label: "Keluhan", style: "bg-[#FBE4E1] text-[#B42318]" },
   oot: { label: "Di Luar Topik", style: "bg-stone-100 text-stone-700" },
 };
+
+function getSafeWhatsAppUrl(platform: string, senderId: string): string | null {
+  if (platform !== "whatsapp") return null;
+  const cleaned = senderId.trim().replace(/@c\.us$/i, "");
+  if (!cleaned || /[a-zA-Z@]/.test(cleaned)) return null;
+  let digits = cleaned.replace(/\D/g, "");
+  if (digits.startsWith("0") && digits.length >= 9 && digits.length <= 14) {
+    digits = `62${digits.slice(1)}`;
+  }
+  if (!/^[1-9]\d{7,14}$/.test(digits)) return null;
+  return `https://wa.me/${digits}`;
+}
 
 export default function AdminChatbotPage() {
   const { sukses, bahaya } = useToast();
@@ -787,6 +799,142 @@ export default function AdminChatbotPage() {
         confirmText="Hapus FAQ"
         isDanger={true}
       />
+
+      {/* Drawer Detail Log Percakapan */}
+      <Drawer
+        isOpen={Boolean(selectedLog)}
+        onClose={() => setSelectedLog(null)}
+        title="Detail Percakapan"
+        maxWidth="max-w-lg"
+      >
+        {selectedLog && (() => {
+          const intentInfo = INTENT_LABELS[selectedLog.detectedIntent] || {
+            label: selectedLog.detectedIntent,
+            style: "bg-stone-100 text-stone-700",
+          };
+          const needsAction = selectedLog.escalateToOwner && !selectedLog.isResolved;
+          const waReplyUrl = getSafeWhatsAppUrl(selectedLog.platform, selectedLog.senderId);
+          const hasDifferentNormalized =
+            Boolean(selectedLog.normalizedMessage) &&
+            selectedLog.normalizedMessage !== selectedLog.userMessage;
+
+          return (
+            <div className="space-y-5">
+              <div className="rounded-2xl border border-[#3B2416]/10 bg-[#FAF8F5] p-4 space-y-3 text-xs">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <span className="block text-[11px] font-semibold uppercase tracking-wide text-[#6B5240]">
+                      Pengirim
+                    </span>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-sm font-bold text-[#3B2416] break-all">
+                        {selectedLog.senderId}
+                      </span>
+                      <span className="rounded-full bg-white border border-[#3B2416]/15 px-2 py-0.5 text-[10px] font-bold uppercase text-[#6B5240]">
+                        {selectedLog.platform}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="text-left sm:text-right">
+                    <span className="block text-[11px] font-semibold uppercase tracking-wide text-[#6B5240]">
+                      Waktu
+                    </span>
+                    <span className="mt-0.5 block font-medium text-[#3B2416]">
+                      {new Date(selectedLog.createdAt).toLocaleString("id-ID", {
+                        day: "numeric",
+                        month: "long",
+                        year: "numeric",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#3B2416]/10">
+                  <span
+                    className={`inline-block text-[11px] px-2.5 py-0.5 rounded-full font-bold ${intentInfo.style}`}
+                  >
+                    {intentInfo.label} ({Math.round(selectedLog.confidence * 100)}%)
+                  </span>
+                  {needsAction ? (
+                    <span className="inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-full font-bold bg-[#FBE4E1] text-[#B42318]">
+                      <AlertTriangle className="w-3 h-3" aria-hidden="true" />
+                      Perlu Tindakan
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-full font-bold bg-[#E4F2E5] text-[#276B2B]">
+                      <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+                      Selesai
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <h4 className="text-xs font-bold uppercase tracking-wide text-[#6B5240]">
+                  Pesan Pelanggan
+                </h4>
+                <div className="rounded-2xl border border-[#3B2416]/10 bg-white p-4 text-sm leading-relaxed text-[#251C17] whitespace-pre-wrap break-words">
+                  {selectedLog.userMessage}
+                </div>
+              </div>
+
+              {hasDifferentNormalized && (
+                <div className="space-y-1.5">
+                  <h4 className="text-xs font-bold uppercase tracking-wide text-[#6B5240]">
+                    Pesan Hasil Normalisasi
+                  </h4>
+                  <div className="rounded-2xl border border-[#3B2416]/10 bg-[#FAF8F5] p-3.5 text-xs leading-relaxed text-[#6B5240] whitespace-pre-wrap break-words">
+                    {selectedLog.normalizedMessage}
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <h4 className="text-xs font-bold uppercase tracking-wide text-[#6B5240]">
+                  Balasan Chatbot
+                </h4>
+                <div className="rounded-2xl border border-[#3B2416]/10 bg-[#FAF8F5] p-4 text-sm leading-relaxed text-[#251C17] whitespace-pre-wrap break-words">
+                  {selectedLog.botReply}
+                </div>
+              </div>
+
+              <div className="pt-4 border-t border-[#3B2416]/10 flex flex-wrap items-center justify-end gap-2">
+                {waReplyUrl && (
+                  <a
+                    href={waReplyUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-[#276B2B]/30 bg-[#E4F2E5] px-4 py-2 text-xs font-semibold text-[#276B2B] hover:bg-[#d5ebd7] transition"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Balas via WhatsApp</span>
+                  </a>
+                )}
+                {needsAction && (
+                  <button
+                    type="button"
+                    onClick={() => void handleMarkResolved(selectedLog.id)}
+                    disabled={resolvingId === selectedLog.id}
+                    className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-[#8D0D00] hover:bg-[#6B0A00] px-4 py-2 text-xs font-semibold text-white transition disabled:opacity-50"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{resolvingId === selectedLog.id ? "Menyimpan..." : "Tandai Selesai"}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setSelectedLog(null)}
+                  className="min-h-[44px] rounded-xl border border-[#3B2416]/20 px-4 py-2 text-xs font-semibold text-[#3B2416] hover:bg-[#FAF8F5] transition"
+                >
+                  Tutup
+                </button>
+              </div>
+            </div>
+          );
+        })()}
+      </Drawer>
     </div>
   );
 }
