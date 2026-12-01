@@ -12,6 +12,10 @@ const webhookSchema = z.object({
 
 export async function POST(req: Request) {
   try {
+    if (req.headers.get("authorization") !== `Bearer ${process.env.WHATSAPP_API_TOKEN}` || !process.env.WHATSAPP_API_TOKEN) {
+      return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+    }
+
     const body = await req.json().catch(() => null);
     const parsed = webhookSchema.safeParse(body);
 

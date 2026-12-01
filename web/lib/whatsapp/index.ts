@@ -6,6 +6,7 @@ import {
   type ChatIntentPrediction,
 } from "@/lib/ml-client";
 import { formatRupiah } from "@/lib/utils";
+import { siteConfig } from "@/data/site.config";
 
 export interface IncomingChatInput {
   message: string;
@@ -21,7 +22,7 @@ export interface IncomingChatResult {
   normalizedText: string;
   escalated: boolean;
   intentSource: "ml" | "fallback";
-  replySource: "template" | "gemini" | "db_fallback";
+  replySource: "template" | "gemini" | "groq" | "db_fallback";
 }
 
 interface StoreGroundingContext {
@@ -106,6 +107,9 @@ function fallbackClassifyIntent(message: string): ChatIntentPrediction {
   if (KELUHAN_KEYWORDS.some((kw) => lower.includes(kw))) {
     return { intent: "keluhan", confidence: 0.72, normalized_text: lower };
   }
+  if (/\b(?:cara|mau|ingin|bisa|boleh)\s+(?:pesan|order|memesan)(?:\b|$)/.test(lower)) {
+    return { intent: "pemesanan", confidence: 0.72, normalized_text: lower };
+  }
   if (OPERASIONAL_KEYWORDS.some((kw) => lower.includes(kw))) {
     return { intent: "operasional", confidence: 0.72, normalized_text: lower };
   }
@@ -125,6 +129,13 @@ async function classifyWithFallback(
     console.warn("ML Chatbot service unavailable, using keyword fallback:", error);
     return { prediction: fallbackClassifyIntent(message), source: "fallback" };
   }
+}
+
+function asksForStoreLocation(message: string): boolean {
+  const text = message.toLowerCase().replace(/[?!.,]+/g, " ").replace(/\s+/g, " ").trim();
+  const place = "(?:lokasi(?:nya)?|alamat(?:nya)?|(?:link )?(?:google )?maps|(?:lokasi |alamat )?(?:toko|warung)(?:nya)?|(?:lokasi |alamat )?mie ayam surabaya)";
+  const where = "(?:di ?mana|ke mana|mana)";
+  return new RegExp(`^(?:${place}(?: ${where})?|${where} ${place})(?: (?:ya|kak|rek|min)){0,2}$`).test(text);
 }
 
 function computeIsOpenNow(
@@ -270,14 +281,31 @@ function buildFallbackReply(
   );
 }
 
-async function generateGroundedGeminiReply(
+function getCatalogLink(): string | undefined {
+  const configured = process.env.CHATBOT_CATALOG_URL?.trim();
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  if (configured || appUrl) {
+    try {
+      const url = configured ? new URL(configured) : new URL("/menu", appUrl);
+      if (url.protocol === "https:" && !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) {
+        return url.href;
+      }
+    } catch {
+      // The GoFood storefront is reachable from WhatsApp during local demos.
+    }
+  }
+  return siteConfig.kontak.gofoodUrl;
+}
+
+async function generateGroundedReply(
   userMessage: string,
   normalizedText: string,
   intent: ChatIntent,
   ctx: StoreGroundingContext
-): Promise<{ reply: string; source: "gemini" | "db_fallback" }> {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) {
+): Promise<{ reply: string; source: "gemini" | "groq" | "db_fallback" }> {
+  const groqKey = process.env.GROQ_API_KEY?.trim();
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!groqKey && !geminiKey) {
     return {
       reply: buildFallbackReply(intent, ctx),
       source: "db_fallback",
@@ -321,7 +349,34 @@ async function generateGroundedGeminiReply(
     .join("\n");
 
   try {
-    const ai = new GoogleGenAI({ apiKey });
+    if (groqKey) {
+      const model = process.env.GROQ_MODEL?.trim() || "openai/gpt-oss-20b";
+      const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${groqKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: "system", content: systemInstruction },
+            { role: "user", content: prompt },
+          ],
+          max_completion_tokens: 600,
+          ...(model.startsWith("openai/gpt-oss-") ? { reasoning_effort: "low" } : {}),
+        }),
+        signal: AbortSignal.timeout(12000),
+        cache: "no-store",
+      });
+      if (!response.ok) throw new Error(`Groq HTTP ${response.status}`);
+      const data = await response.json() as { choices?: { message?: { content?: unknown } }[] };
+      const content = data.choices?.[0]?.message?.content;
+      if (typeof content !== "string" || !content.trim()) throw new Error("Empty Groq completion");
+      return { reply: content.trim(), source: "groq" };
+    }
+
+    const ai = new GoogleGenAI({ apiKey: geminiKey });
     const model = process.env.GEMINI_MODEL?.trim() || "gemini-4-hydrogen";
     const interaction = await ai.interactions.create({
       model,
@@ -337,7 +392,7 @@ async function generateGroundedGeminiReply(
 
     return { reply: text, source: "gemini" };
   } catch (error) {
-    console.warn("Gemini API call failed, falling back to DB template:", error);
+    console.warn(`${groqKey ? "Groq" : "Gemini"} reply failed, using DB fallback:`, error);
     return {
       reply: buildFallbackReply(intent, ctx),
       source: "db_fallback",
@@ -356,7 +411,10 @@ export async function handleIncomingChat(
   const senderId = input.senderId?.trim() || "web-guest";
   const platform = input.platform || "web";
 
-  const { prediction, source: intentSource } = await classifyWithFallback(message);
+  const locationQuestion = asksForStoreLocation(message);
+  const { prediction, source: intentSource } = locationQuestion
+    ? { prediction: { intent: "operasional", confidence: 1, normalized_text: message }, source: "fallback" } as const
+    : await classifyWithFallback(message);
   const { intent, confidence, normalized_text: normalizedText } = prediction;
 
   let botReply = "";
@@ -364,7 +422,11 @@ export async function handleIncomingChat(
   let isResolved = true;
   let replySource: IncomingChatResult["replySource"] = "template";
 
-  if (intent === "keluhan") {
+  if (locationQuestion) {
+    const { storeName, address, mapsUrl } = await loadLiveStoreGrounding();
+    botReply = `${storeName} berlokasi di ${address}.\nGoogle Maps: ${mapsUrl}`;
+    replySource = "db_fallback";
+  } else if (intent === "keluhan") {
     escalateToOwner = true;
     isResolved = false;
     const profile = await prisma.storeProfile.findFirst();
@@ -372,15 +434,20 @@ export async function handleIncomingChat(
     const wa = profile?.whatsappNumber || "6282319195854";
     botReply =
       `Mohon maaf atas ketidaknyamanan yang Anda alami di ${storeName}. ` +
-      `Keluhan Anda sudah kami catat dan diteruskan ke pemilik warung agar segera ditindaklanjuti. ` +
+      `Keluhan Anda sudah kami catat untuk ditinjau pengelola warung. ` +
       `Anda juga dapat menghubungi langsung pemilik melalui WhatsApp di wa.me/${wa}.`;
+  } else if (intent === "pemesanan") {
+    const ctx = await loadLiveStoreGrounding();
+    const status = ctx.isOpenNow ? "" : `Warung sedang tutup. ${ctx.nextOpenText || "Silakan cek jam operasional."}\n`;
+    botReply =
+      `${status}Untuk memesan, kirim nama menu dan jumlah porsi ke WhatsApp pemesanan: https://wa.me/${ctx.whatsappNumber}`;
   } else if (intent === "oot") {
     botReply =
       "Maaf, saya hanya dapat membantu informasi seputar menu, harga, jam buka, dan lokasi Mie Ayam Surabaya. " +
       "Silakan tanyakan seputar menu atau jadwal buka warung kami.";
   } else {
     const grounding = await loadLiveStoreGrounding();
-    const generated = await generateGroundedGeminiReply(
+    const generated = await generateGroundedReply(
       message,
       normalizedText,
       intent,
@@ -388,6 +455,11 @@ export async function handleIncomingChat(
     );
     botReply = generated.reply;
     replySource = generated.source;
+  }
+
+  const catalog = getCatalogLink();
+  if (catalog && !botReply.includes(catalog)) {
+    botReply = `${botReply}\n\nKatalog menu: ${catalog}`;
   }
 
   const savedLog = await prisma.chatLog.create({
