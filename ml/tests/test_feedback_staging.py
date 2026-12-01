@@ -52,9 +52,12 @@ def isolated_staging_env(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "FEEDBACK_SNAPSHOT_MAX_COUNT", 200)
     monkeypatch.delenv("ML_API_KEY", raising=False)
     monkeypatch.delenv("API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.setattr(settings, "ML_API_KEY", None)
     monkeypatch.setattr(settings, "REQUIRE_API_KEY", False)
     monkeypatch.setattr(settings, "API_KEY", "changeme")
+    monkeypatch.setattr(settings, "ENABLE_GEMINI_FALLBACK", False)
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", None)
     yield staging_dir
     # Pastikan singleton OCR kembali memakai model produksi default setelah test
     reload_ocr_service()

@@ -39,6 +39,7 @@ import {
   FileEdit,
   Save,
   ArrowLeft,
+  Sparkles,
 } from "lucide-react";
 
 const CONFIDENCE_REVIEW_THRESHOLD = 0.80;
@@ -64,6 +65,7 @@ type ReviewRow = {
   bbox?: number[];
   qtyBbox?: number[] | null;
   itemBbox?: number[];
+  assistedByGemini?: boolean;
 };
 
 const OFFICIAL_CODE_BY_ALIAS: Record<string, string> = {
@@ -132,6 +134,7 @@ export default function PesananReviewPage() {
   const [photoZoom, setPhotoZoom] = useState(1);
   const [isSaving, setIsSaving] = useState(false);
   const [isRetranscribing, setIsRetranscribing] = useState(false);
+  const [isRetranscribingGemini, setIsRetranscribingGemini] = useState(false);
   const [displayPhotoUrl, setDisplayPhotoUrl] = useState<string>("");
 
   useEffect(() => {
@@ -169,7 +172,7 @@ export default function PesananReviewPage() {
         setJob(jobData);
 
         if (jobData && jobData.result) {
-          const mappedRows: ReviewRow[] = jobData.result.items.map((item, idx) => {
+          const mappedRows: ReviewRow[] = jobData.result.items.map((item) => {
             const matchedMenu = findMatchingMenu(
               menus,
               item.menuItemId,
@@ -194,7 +197,7 @@ export default function PesananReviewPage() {
               note: item.note || "",
               confidence: item.confidence,
               matched: isMatched,
-              ocrRowIndex: item.rowIndex ?? idx,
+              ocrRowIndex: item.rowIndex ?? undefined,
               isManualAdded: false,
               initialMenuItemId: resolvedMenuId,
               initialQty: item.predictedQty ?? resolvedQty,
@@ -207,6 +210,7 @@ export default function PesananReviewPage() {
               bbox: item.bbox,
               qtyBbox: item.qtyBbox ?? null,
               itemBbox: item.itemBbox,
+              assistedByGemini: Boolean(item.assistedByGemini),
             };
           });
           setRows(mappedRows);
@@ -293,6 +297,46 @@ export default function PesananReviewPage() {
     }
   };
 
+  const handleRetranscribeWithGemini = async () => {
+    if (!displayPhotoUrl) {
+      bahaya("Foto tidak tersedia untuk dibaca ulang dengan Gemini.");
+      return;
+    }
+    setIsRetranscribingGemini(true);
+    try {
+      const res = await fetch(displayPhotoUrl);
+      if (!res.ok) throw new Error("Foto gagal diunduh untuk pembacaan ulang.");
+      const blob = await res.blob();
+      const updatedJob = await processPhotoExtractionService({
+        file: blob,
+        filename: `reocr_gemini_${jobId}.jpg`,
+        photoUrl: job?.photoUrl || displayPhotoUrl,
+        catalog: menuList,
+        forceGemini: true,
+      });
+      if (updatedJob.result?.geminiFallbackUsed) {
+        sukses(
+          updatedJob.result.geminiCached
+            ? "Catatan diperbarui dari cache Gemini harian tanpa mengurangi kuota."
+            : "Catatan berhasil dibaca ulang dengan bantuan Gemini."
+        );
+      } else if (updatedJob.result?.geminiFallbackReason === "daily_quota_reached") {
+        bahaya("Kuota Gemini harian sudah habis (0 tersisa). Menampilkan hasil OCR lokal.");
+      } else if (updatedJob.result?.geminiFallbackReason) {
+        bahaya(
+          `Fallback Gemini tidak diterapkan (${updatedJob.result.geminiFallbackReason}). Menampilkan hasil OCR lokal.`
+        );
+      } else {
+        sukses("Catatan berhasil dibaca ulang.");
+      }
+      router.push(`/admin/pesanan/${updatedJob.id}/review`);
+    } catch (err: unknown) {
+      bahaya(err instanceof Error ? err.message : "Gagal membaca ulang foto catatan dengan Gemini.");
+    } finally {
+      setIsRetranscribingGemini(false);
+    }
+  };
+
   const invalidRowsCount = rows.filter((r) => r.menuItemId === null || !r.matched || r.qty < 1).length;
   const lowConfidenceCount = rows.filter(
     (r) => r.confidence < CONFIDENCE_REVIEW_THRESHOLD && r.menuItemId !== null && r.matched
@@ -376,8 +420,11 @@ export default function PesananReviewPage() {
             }
           }
 
-          job.result.items.forEach((orig, idx) => {
-            const origRowIdx = orig.rowIndex ?? idx;
+          job.result.items.forEach((orig) => {
+            const origRowIdx = orig.rowIndex;
+            if (origRowIdx === undefined || origRowIdx === null) {
+              return;
+            }
             if (!survivingRowIndices.has(origRowIdx)) {
               corrections.push({
                 action_type: "deleted_noise",
@@ -493,7 +540,9 @@ export default function PesananReviewPage() {
                   ? "Tidak ada baris menu yang terbaca jelas (foto kosong/buram/bukan daftar menu). Silakan foto ulang atau tambah item secara manual."
                   : invalidRowsCount > 0
                   ? `${invalidRowsCount} baris tertolak atau tidak cocok dengan menu resmi dan ${lowConfidenceCount} baris kurang yakin. Mohon periksa terhadap foto nota asli sebelum menyimpan.`
-                  : `${lowConfidenceCount} baris memiliki keyakinan di bawah 80%. Mohon cocokkan ulang dengan foto nota asli sebelum disimpan.`}
+                  : lowConfidenceCount > 0
+                  ? `${lowConfidenceCount} baris memiliki keyakinan di bawah 80%. Mohon cocokkan ulang dengan foto nota asli sebelum disimpan.`
+                  : "Sebagian item dibantu oleh Gemini fallback. Mohon cocokkan ulang dengan foto nota asli sebelum disimpan."}
               </p>
             </div>
           </div>
@@ -572,7 +621,7 @@ export default function PesananReviewPage() {
         <div className={isManual || !displayPhotoUrl ? "lg:col-span-12 space-y-4" : "lg:col-span-7 space-y-4"}>
           <div className="flex flex-col justify-between gap-3 rounded-[14px] border border-[#DED8D1] bg-white p-4 sm:flex-row sm:items-center">
             <div>
-              <div className="text-xs font-semibold text-[#251C17] flex items-center gap-2">
+              <div className="text-xs font-semibold text-[#251C17] flex items-center gap-2 flex-wrap">
                 <span>
                   {rows.length} {isManual ? "item pesanan" : "baris terbaca"}
                 </span>
@@ -581,7 +630,42 @@ export default function PesananReviewPage() {
                     {job.result.engineUsed}
                   </span>
                 )}
+                {!isManual && job?.result?.geminiFallbackUsed && (
+                  <span className="inline-flex items-center gap-1 rounded bg-[#F3ECFF] px-2 py-0.5 text-[10px] font-semibold text-[#6D28D9]">
+                    <Sparkles className="h-3 w-3" aria-hidden="true" />
+                    <span>{job.result.geminiCached ? "Cache Gemini" : "Dibantu Gemini"}</span>
+                  </span>
+                )}
+                {!isManual &&
+                  job?.result?.geminiQuotaRemaining !== null &&
+                  job?.result?.geminiQuotaRemaining !== undefined && (
+                    <span
+                      className={`rounded px-2 py-0.5 text-[10px] font-medium ${
+                        job.result.geminiFallbackReason === "daily_quota_reached" ||
+                        job.result.geminiQuotaRemaining === 0
+                          ? "bg-[#FBEBC8] text-[#8A5A00]"
+                          : "bg-[#F5F2EE] text-[#71645B]"
+                      }`}
+                    >
+                      Kuota Gemini: {job.result.geminiQuotaRemaining}
+                      {job.result.geminiDailyLimit != null ? `/${job.result.geminiDailyLimit}` : ""}
+                    </span>
+                  )}
               </div>
+              {!isManual && job?.result?.geminiFallbackReason === "daily_quota_reached" && (
+                <div className="text-[11px] font-medium text-[#8A5A00] mt-1">
+                  Batas panggilan Gemini harian tercapai — menampilkan hasil OCR lokal.
+                </div>
+              )}
+              {!isManual &&
+                job?.result?.geminiFallbackReason &&
+                !["daily_quota_reached", "cache_hit", "low_confidence", "unmatched_item", "unknown_or_missing_code", "empty_local_items", "manual_force_gemini", "blank_or_solid_image"].includes(
+                  job.result.geminiFallbackReason
+                ) && (
+                  <div className="text-[11px] text-[#71645B] mt-1">
+                    Gemini fallback tidak aktif ({job.result.geminiFallbackReason}) — menggunakan hasil lokal.
+                  </div>
+                )}
               <div className="text-[11px] text-[#6B5240]">
                 {hasManualReviewFlag && !isManual ? (
                   <span className="text-[#8A5A00] font-semibold flex items-center gap-1 mt-0.5">
@@ -589,7 +673,9 @@ export default function PesananReviewPage() {
                     <span>
                       {rows.length === 0
                         ? "Belum ada item valid — silakan tambah item manual"
-                        : `${needsCheckCount || "Tinjauan"} perlu diperiksa ulang`}
+                        : needsCheckCount > 0
+                        ? `${needsCheckCount} perlu diperiksa ulang`
+                        : "Perlu pemeriksaan ulang dengan foto asli"}
                     </span>
                   </span>
                 ) : (
@@ -601,20 +687,36 @@ export default function PesananReviewPage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {!isManual && displayPhotoUrl && (
-                <button
-                  type="button"
-                  disabled={isRetranscribing}
-                  onClick={handleRetranscribe}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-[9px] border border-[#D8D1C9] px-3 text-[11px] font-semibold text-[#3F352E] hover:bg-[#F5F2EE] disabled:opacity-50"
-                >
-                  <RefreshCw
-                    className={`h-3.5 w-3.5 text-[#8D0D00] ${isRetranscribing ? "animate-spin" : ""}`}
-                    aria-hidden="true"
-                  />
-                  <span>{isRetranscribing ? "Membaca..." : "Baca ulang"}</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    disabled={isRetranscribing || isRetranscribingGemini}
+                    onClick={handleRetranscribe}
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-[9px] border border-[#D8D1C9] px-3 text-[11px] font-semibold text-[#3F352E] hover:bg-[#F5F2EE] disabled:opacity-50"
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 text-[#8D0D00] ${isRetranscribing ? "animate-spin" : ""}`}
+                      aria-hidden="true"
+                    />
+                    <span>{isRetranscribing ? "Membaca..." : "Baca ulang"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isRetranscribing || isRetranscribingGemini}
+                    onClick={handleRetranscribeWithGemini}
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-[9px] border border-[#D4C5F9] bg-[#F6F2FF] px-3 text-[11px] font-semibold text-[#5B21B6] hover:bg-[#EDE5FF] disabled:opacity-50"
+                  >
+                    <Sparkles
+                      className={`h-3.5 w-3.5 ${isRetranscribingGemini ? "animate-pulse" : ""}`}
+                      aria-hidden="true"
+                    />
+                    <span>
+                      {isRetranscribingGemini ? "Membaca Gemini..." : "Baca Ulang dengan Gemini"}
+                    </span>
+                  </button>
+                </>
               )}
               <button
                 type="button"
@@ -683,7 +785,7 @@ export default function PesananReviewPage() {
                           {row.rawText}
                         </div>
 
-                        <div className="mt-2">
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
                           {isInvalid ? (
                             <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#B42318] bg-[#FBE4E1] px-2 py-0.5 rounded-md">
                               <AlertCircle className="w-3 h-3" />
@@ -698,6 +800,12 @@ export default function PesananReviewPage() {
                             <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#8A5A00] bg-[#FBEBC8] px-2 py-0.5 rounded-md">
                               <AlertTriangle className="w-3 h-3" />
                               <span>Kurang yakin ({(row.confidence * 100).toFixed(0)}%)</span>
+                            </span>
+                          )}
+                          {row.assistedByGemini && (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#5B21B6] bg-[#F3ECFF] px-2 py-0.5 rounded-md">
+                              <Sparkles className="w-3 h-3" />
+                              <span>Dibantu Gemini · Cek ulang</span>
                             </span>
                           )}
                         </div>

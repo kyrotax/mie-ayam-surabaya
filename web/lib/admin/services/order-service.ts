@@ -193,6 +193,7 @@ export interface ProcessPhotoExtractionInput {
   tanggal?: string;
   metodeBayar?: string;
   catalog?: MenuItem[];
+  forceGemini?: boolean;
 }
 
 /**
@@ -241,6 +242,7 @@ export async function processPhotoExtractionService(
 
   if (input.tanggal) form.append("tanggal", input.tanggal);
   if (input.metodeBayar) form.append("metode_bayar", input.metodeBayar);
+  if (input.forceGemini) form.append("force_gemini", "true");
   if (catalogPayload.length > 0) {
     form.append("catalog", JSON.stringify(catalogPayload));
   }
@@ -298,7 +300,7 @@ export async function processPhotoExtractionService(
         confidence: Number(item.ocr_confidence ?? 0),
         matched: Boolean(item.matched),
         menuItemId: item.menu_item_id != null ? Number(item.menu_item_id) : null,
-        rowIndex: item.row_index != null ? Number(item.row_index) : idx,
+        rowIndex: item.row_index != null ? Number(item.row_index) : undefined,
         bbox: Array.isArray(item.bbox) ? (item.bbox as number[]) : undefined,
         qtyBbox: Array.isArray(item.qty_bbox) ? (item.qty_bbox as number[]) : null,
         itemBbox: Array.isArray(item.item_bbox) ? (item.item_bbox as number[]) : undefined,
@@ -307,6 +309,7 @@ export async function processPhotoExtractionService(
         predictedMenuCode: item.predicted_menu_code ? String(item.predicted_menu_code) : null,
         qtyConfidence: item.qty_confidence != null ? Number(item.qty_confidence) : null,
         itemConfidence: item.item_confidence != null ? Number(item.item_confidence) : Number(item.ocr_confidence ?? 0),
+        assistedByGemini: Boolean(item.assisted_by_gemini ?? item.assistedByGemini),
         note: item.matched ? String(item.metode_bayar || "") : "Perlu dicek manual",
       }))
     : [];
@@ -349,6 +352,28 @@ export async function processPhotoExtractionService(
         : payload.source_photo_hash
         ? String(payload.source_photo_hash)
         : undefined,
+      geminiFallbackUsed: Boolean(
+        payload.geminiFallbackUsed ?? payload.gemini_fallback_used
+      ),
+      geminiFallbackReason:
+        payload.geminiFallbackReason !== undefined
+          ? (payload.geminiFallbackReason as string | null)
+          : payload.gemini_fallback_reason !== undefined
+          ? (payload.gemini_fallback_reason as string | null)
+          : null,
+      geminiQuotaRemaining:
+        payload.geminiQuotaRemaining != null
+          ? Number(payload.geminiQuotaRemaining)
+          : payload.gemini_quota_remaining != null
+          ? Number(payload.gemini_quota_remaining)
+          : null,
+      geminiDailyLimit:
+        payload.geminiDailyLimit != null
+          ? Number(payload.geminiDailyLimit)
+          : payload.gemini_daily_limit != null
+          ? Number(payload.gemini_daily_limit)
+          : null,
+      geminiCached: Boolean(payload.geminiCached ?? payload.gemini_cached),
     },
   };
 

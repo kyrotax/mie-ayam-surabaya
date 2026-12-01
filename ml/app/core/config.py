@@ -24,6 +24,12 @@ class Settings(BaseSettings):
     FEEDBACK_RETRAIN_THRESHOLD: int = 50
     FEEDBACK_SNAPSHOT_TTL_HOURS: int = 72
     FEEDBACK_SNAPSHOT_MAX_COUNT: int = 200
+    GEMINI_API_KEY: Optional[str] = None
+    ENABLE_GEMINI_FALLBACK: bool = True
+    GEMINI_MODEL: str = "gemini-2.5-flash"
+    GEMINI_CONFIDENCE_THRESHOLD: float = 0.80
+    GEMINI_DAILY_MAX_CALLS: int = 20
+    GEMINI_TIMEOUT_SECONDS: float = 10.0
 
     model_config = SettingsConfigDict(
         env_file=(str(_REPO_ROOT / ".env"), str(_ML_ROOT / ".env"), ".env"),
@@ -65,6 +71,13 @@ class Settings(BaseSettings):
         if raw_dir:
             return Path(raw_dir)
         return _ML_ROOT / "data" / "feedback_staging"
+
+    def get_gemini_api_key(self) -> Optional[str]:
+        """Mengembalikan GEMINI_API_KEY aktif yang valid (non-placeholder), tanpa pernah me-log nilainya."""
+        for candidate in (os.getenv("GEMINI_API_KEY"), self.GEMINI_API_KEY):
+            if candidate and candidate.strip().lower() not in _API_KEY_PLACEHOLDERS:
+                return candidate.strip()
+        return None
 
 
 settings = Settings()

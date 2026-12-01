@@ -118,6 +118,7 @@ class OcrRecapItem(BaseModel):
     predicted_menu_code: Optional[str] = None
     qty_confidence: Optional[float] = None
     item_confidence: Optional[float] = None
+    assisted_by_gemini: bool = False
 
 
 class OcrRecapResponse(BaseModel):
@@ -135,6 +136,11 @@ class OcrRecapResponse(BaseModel):
     perlu_tinjauan_manual: bool = False
     extraction_id: Optional[str] = None
     source_photo_hash: Optional[str] = None
+    gemini_fallback_used: bool = False
+    gemini_fallback_reason: Optional[str] = None
+    gemini_quota_remaining: Optional[int] = None
+    gemini_daily_limit: Optional[int] = None
+    gemini_cached: bool = False
 
 
 class FeedbackCorrectionItem(BaseModel):

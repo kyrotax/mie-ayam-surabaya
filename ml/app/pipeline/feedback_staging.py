@@ -443,7 +443,9 @@ def ingest_feedback_corrections(
 
     manifest_rows: Dict[int, Dict[str, Any]] = {}
     for idx, row_meta in enumerate(manifest.get("rows") or []):
-        r_idx = row_meta.get("row_index", idx)
+        r_idx = row_meta.get("row_index") if "row_index" in row_meta else idx
+        if r_idx is None:
+            continue
         manifest_rows[int(r_idx)] = row_meta
 
     saved_samples: List[Dict[str, Any]] = []
