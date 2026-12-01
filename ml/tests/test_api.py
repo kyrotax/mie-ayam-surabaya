@@ -467,6 +467,6 @@ def test_chat_endpoint_intents_and_escalation():
         )
         assert res_oot.status_code == 200
         body_oot = res_oot.json()
-        assert body_oot["predicted_intent"] == "lainnya"
+        assert body_oot["predicted_intent"] == "oot"
         assert body_oot["escalate_to_owner"] is False
         assert "Mie Ayam Surabaya" in body_oot["reply"]

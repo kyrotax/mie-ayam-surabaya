@@ -5,7 +5,7 @@ Monorepo arsitektur sistem Mie Ayam Surabaya.
 ## Struktur Direktori
 - `docs/`: Dokumentasi API contract, ERD, dan Flow sistem.
 - `web/`: Next.js frontend (Company Profile & Dashboard Admin Fase 2).
-- `ml/`: FastAPI ML service untuk OCR & entity extraction.
+- `ml/`: FastAPI ML service terpadu untuk Custom OCR, Menu Matcher, Active Learning (`app/ocr/`, `app/pipeline/`), dan Chatbot Intent Classification 5 kelas dengan normalisasi dialek Suroboyoan (`app/classifier/`, `app/api/`, `scripts/`, `tests/`).
 - `data-science/`: Dataset, notebooks, evaluasi model, dan analitik.
 
 ---

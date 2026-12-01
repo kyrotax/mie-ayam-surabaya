@@ -48,12 +48,14 @@ from app.schemas.order import (
 
 router = APIRouter()
 
-_GREETING_KEYWORDS = ("halo", "hai", "pagi", "siang", "sore", "malam", "assalamualaikum", "terima kasih", "makasih")
+_GREETING_KEYWORDS = ("halo", "hai", "pagi", "siang", "sore", "malam", "assalamualaikum", "terima kasih", "makasih", "suwun", "nuwun")
 _DOMAIN_KEYWORDS = (
-    "mie", "ayam", "pangsit", "bakso", "komplit", "teh", "teler", "mineral", "aqua",
-    "ma", "mp", "mb", "mk", "map", "mab", "mak", "menu", "porsi", "pesen", "pesan",
-    "order", "buka", "tutup", "libur", "jam", "lokasi", "alamat", "warung", "toko",
-    "gofood", "gojek", "grab", "wa", "whatsapp", "halal", "kuah", "sambal", "keluhan",
+    "mie", "ayam", "pangsit", "bakso", "komplit", "ceker", "teh", "teler", "jeruk", "mineral", "aqua",
+    "ma", "mp", "mb", "mk", "map", "mab", "mak", "menu", "porsi", "pesen", "pesan", "order",
+    "buka", "bukak", "tutup", "libur", "prei", "jam", "lokasi", "alamat", "warung", "toko",
+    "gofood", "grabfood", "shopeefood", "gojek", "grab", "wa", "whatsapp", "halal", "kuah",
+    "sambal", "keluhan", "komplain", "rego", "regane", "piro", "qris", "delivery", "ongkir",
+    "takeaway", "booking", "reservasi", "dine in", "parkir",
 )
 _OOT_KEYWORDS = (
     "saham", "crypto", "bitcoin", "politik", "presiden", "pemilu", "cuaca",
@@ -78,7 +80,7 @@ def _format_menu_list_reply() -> str:
 
 def _build_chat_reply(intent: str, message: str) -> tuple[str, bool, list[str]]:
     """
-    Menghasilkan balasan chatbot terstruktur sementara (RAG stub) berdasarkan intent terprediksi.
+    Menghasilkan balasan chatbot terstruktur sementara (RAG stub) berdasarkan 5 kelas intent kanonik.
     """
     lower_msg = message.lower()
 
@@ -93,13 +95,21 @@ def _build_chat_reply(intent: str, message: str) -> tuple[str, bool, list[str]]:
     if intent == "pemesanan":
         return (
             "Halo Kak! Untuk pemesanan Mie Ayam Surabaya, Kakak bisa kirim format order lewat WhatsApp "
-            "(nama, daftar menu & jumlah, serta metode ambil/antar) atau pesan langsung melalui GoFood/Gojek.",
+            "(nama, daftar menu & jumlah, serta metode ambil/antar) atau pesan langsung melalui GoFood/GrabFood/ShopeeFood.",
             False,
             ["order_guide.md", "menu_catalog.md"],
         )
 
+    if intent == "operasional":
+        return (
+            "Halo Kak! Mie Ayam Surabaya buka setiap hari pukul 09.00 - 21.00 WIB di "
+            "Jl. Raya Taman Pinang Indah, Sidoarjo. Silakan hubungi WhatsApp resmi kami bila ingin memastikan ketersediaan tempat atau jadwal hari ini.",
+            False,
+            ["operational_hours.md"],
+        )
+
     if intent == "tanya_produk":
-        if any(kw in lower_msg for kw in ("jam", "buka", "tutup", "libur", "lokasi", "alamat")):
+        if any(kw in lower_msg for kw in ("jam", "buka", "bukak", "tutup", "libur", "prei", "lokasi", "alamat")):
             return (
                 "Halo Kak! Mie Ayam Surabaya buka setiap hari pukul 09.00 - 21.00 WIB di "
                 "Jl. Raya Taman Pinang Indah, Sidoarjo. Berikut daftar menu resmi kami:\n"
@@ -114,7 +124,7 @@ def _build_chat_reply(intent: str, message: str) -> tuple[str, bool, list[str]]:
             ["menu_catalog.md"],
         )
 
-    # Intent 'lainnya': bedakan sapaan ramah vs pertanyaan di luar topik (anti-OOT guardrail)
+    # Intent 'oot' (termasuk alias historis 'lainnya'): bedakan sapaan ramah vs anti-OOT guardrail
     if any(kw in lower_msg for kw in _GREETING_KEYWORDS) and len(lower_msg.split()) <= 8:
         return (
             "Halo Kak! Selamat datang di Mie Ayam Surabaya. Ada yang bisa dibantu terkait daftar menu, "
@@ -418,7 +428,9 @@ async def ai_chat(payload: ChatRequest):
     confidence = float(pred["confidence"])
 
     if intent != "keluhan" and _is_out_of_topic(message):
-        intent = "lainnya"
+        intent = "oot"
+    elif intent == "lainnya":
+        intent = "oot"
 
     reply, escalate, sources = _build_chat_reply(intent, message)
 
@@ -426,6 +438,7 @@ async def ai_chat(payload: ChatRequest):
         status="success",
         predicted_intent=intent,
         confidence=confidence,
+        normalized_text=str(pred.get("normalized_text", "")),
         reply=reply,
         escalate_to_owner=escalate,
         sources=sources,

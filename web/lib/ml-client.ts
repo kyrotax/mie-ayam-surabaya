@@ -231,6 +231,7 @@ export interface ChatIntentPrediction {
 interface MlChatApiResponse {
   predicted_intent?: string;
   confidence?: number;
+  normalized_text?: string;
   reply?: string;
   escalate_to_owner?: boolean;
   sources?: string[];
@@ -273,7 +274,10 @@ export async function predictChatIntent(message: string): Promise<ChatIntentPred
   return {
     intent: mapMlIntent(data.predicted_intent, data.escalate_to_owner),
     confidence: Math.max(0, Math.min(1, data.confidence)),
-    normalized_text: trimmed,
+    normalized_text:
+      typeof data.normalized_text === "string" && data.normalized_text.trim()
+        ? data.normalized_text
+        : trimmed,
     ...(typeof data.reply === "string" ? { reply: data.reply } : {}),
     ...(typeof data.escalate_to_owner === "boolean"
       ? { escalate_to_owner: data.escalate_to_owner }

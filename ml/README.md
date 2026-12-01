@@ -1,6 +1,19 @@
-# Mie Ayam Surabaya ML Service (FastAPI + Custom OCR)
+# Mie Ayam Surabaya ML Service (FastAPI + Custom OCR & Intent Chatbot)
 
-Layanan ML/AI berbasis FastAPI untuk ekstraksi nota tulisan tangan (Custom OCR CNN + OpenCV, dengan opsi fallback Gemini), pencocokan menu katalog resmi, active learning `feedback_staging`, dan klasifikasi intent chatbot.
+Layanan ML/AI terpadu berbasis FastAPI untuk ekstraksi nota tulisan tangan (Custom OCR CNN + OpenCV, dengan opsi fallback Gemini), pencocokan menu katalog resmi, active learning `feedback_staging`, serta klasifikasi 5 kelas intent chatbot dengan normalisasi dialek Suroboyoan.
+
+## Struktur Direktori `ml/`
+
+- `app/api/`: Router FastAPI (`/health`, `/extract`, `/match`, `/api/v1/ai/ocr-recap`, `/api/v1/ai/chat`, dll.).
+- `app/ocr/` & `app/pipeline/`: Custom OCR CNN, preprocessing kolom kiri, menu matcher, feedback staging, dan Gemini fallback.
+- `app/classifier/`: Normalizer dialek Suroboyoan (`normalize.py`), service classifier 5 kelas (`intent_service.py`), dan artefak model (`intent_model_best.joblib`).
+- `scripts/`: Skrip utilitas & training (`train_intent.py`, `curate_feedback_staging.py`, `retrain_from_feedback.py`).
+- `tests/`: Pengujian unit dan integrasi (`test_api.py`, `test_intent_chat.py`, `test_modal_app.py`, `test_feedback_staging.py`, dll.).
+
+Untuk melatih ulang model intent 5 kelas dari dataset gabungan `data-science/dataset/chat/intent_dataset.csv`:
+```bash
+python ml/scripts/train_intent.py
+```
 
 > [!NOTE]
 > **Rekomendasi Deploy Gratis:** Karena Hugging Face Spaces kini mewajibkan paket PRO untuk Docker/Gradio dan pendaftaran Leapcell sedang bermasalah, jalur deploy gratis yang direkomendasikan adalah **Modal (`https://modal.com`)** dengan free tier **$0 / $1 kredit starter per bulan tanpa kartu kredit**. Konfigurasi serverless tersedia di [`modal_app.py`](modal_app.py), sementara [`Dockerfile`](Dockerfile) tetap dipertahankan sebagai opsi container/PaaS berbayar (Railway, Koyeb, atau VPS).
