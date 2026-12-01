@@ -183,12 +183,17 @@ npm run build
 
 Panduan lengkap konfigurasi Docker CPU-only dan integrasi produksi tersedia di [`ml/README.md`](ml/README.md).
 
+> [!IMPORTANT]
+> **Catatan Penting untuk Tim Deploy (`Root Directory` vs HF Spaces):**
+> - **Hugging Face Spaces tidak memiliki opsi `Root Directory = ml`** seperti Vercel atau Railway — HF Spaces selalu membaca file dari **root repo Space**. Karena itu, dari monorepo ini deploy ke HF Spaces dilakukan dengan 1 perintah `git subtree push --prefix ml <url-space> main` (atau mengunggah isi folder `ml/` langsung ke root Space).
+> - **PaaS dengan Docker + `Root Directory`** (seperti **Railway** atau **Koyeb** dengan RAM `>= 1–2 GB`) dapat langsung disambungkan ke repo GitHub monorepo ini dengan mengatur **`Root Directory = ml`**.
+
 - **Backend ML (`ml/`) di Hugging Face Spaces (Docker SDK)**:
   - Gunakan Space dengan `sdk: docker` dan `app_port: 7860` (konfigurasi frontmatter & panduan ada di `ml/README.md`).
-  - Push subfolder `ml/` via `git subtree` atau unggah `Dockerfile`, `.dockerignore`, `requirements.txt`, `README.md`, dan `app/` (tanpa `.env`, `data/`, atau `tests/`).
+  - Push subfolder `ml/` dengan `git subtree push --prefix ml <url-space> main` atau unggah isi folder `ml/` (`Dockerfile`, `.dockerignore`, `requirements.txt`, `README.md`, dan `app/`) ke root Space — tanpa `.env`, `data/`, atau `tests/`.
   - Untuk pengujian Docker lokal, jalankan di port `8000` dengan `-e PORT=8000 -p 8000:8000` (sedangkan HF Spaces memakai port default `7860`).
 - **Frontend Web (`web/`) di Vercel**:
-  - Set Root Directory ke `web`.
+  - Sambungkan repo GitHub monorepo ini di Vercel dan set **`Root Directory = web`**.
   - Tambahkan Environment Variables di Vercel: `ML_SERVICE_URL=https://<username>-<space-name>.hf.space` dan `ML_API_KEY` (sama persis dengan Secret `ML_API_KEY` di HF Spaces).
   - Tanpa file SQLite lokal, endpoint `/api/menu` dan `/api/orders/extract` di Vercel otomatis fallback ke katalog bawaan (`INITIAL_MENU`) dan `clientCatalog`.
 

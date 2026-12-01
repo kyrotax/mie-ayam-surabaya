@@ -17,17 +17,22 @@ Image Docker menggunakan **PyTorch & TorchVision CPU-only** (`python:3.12-slim`)
 
 ## 1. Deploy Gratis ke Hugging Face Spaces (Docker SDK)
 
+> [!IMPORTANT]
+> **Perbedaan Penting (`Root Directory` vs HF Spaces):**
+> Hugging Face Spaces **tidak** memiliki pengaturan `Root Directory = ml` seperti Vercel atau Railway — HF Spaces selalu membaca `Dockerfile` dan `README.md` langsung dari **root repository Space**.
+> - Untuk **Hugging Face Spaces**, cukup jalankan **1 perintah `git subtree push`** dari monorepo (Opsi A) atau unggah langsung **isi folder `ml/`** ke root Space (Opsi B).
+> - Jika menggunakan **PaaS lain** yang mendukung Docker + `Root Directory` (misalnya **Railway** atau **Koyeb** dengan RAM `>= 1–2 GB`), barulah Anda dapat langsung menyambungkan repo GitHub monorepo ini dan mengatur **`Root Directory = ml`**.
+
 Buat Space baru di Hugging Face dengan **SDK: Docker** (template *Blank*, Hardware *CPU basic - free*), lalu unggah isi folder `ml/` menggunakan salah satu cara berikut:
 
 ### Opsi A — Push Folder `ml/` via `git subtree` (Disarankan)
 Dari root monorepo (`mie-ayam-surabaya/`):
 
 ```bash
-git remote add hf-space https://huggingface.co/spaces/<username>/<space-name>
-git push hf-space "$(git subtree split --prefix ml main)":main --force
+git subtree push --prefix ml https://huggingface.co/spaces/<username>/<space-name> main
 ```
 
-*(Jika Space baru masih kosong, `git push hf-space "$(git subtree split --prefix ml main)":main` cukup tanpa `--force`.)*
+*(Atau simpan remote terlebih dahulu dengan `git remote add hf-space https://huggingface.co/spaces/<username>/<space-name>`, lalu jika Space sudah berisi commit awal gunakan `git push hf-space "$(git subtree split --prefix ml main)":main --force`.)*
 
 ### Opsi B — Upload Manual via Web UI / `huggingface-cli`
 Jika mengunggah manual ke root Space, sertakan **hanya** file/folder berikut:
