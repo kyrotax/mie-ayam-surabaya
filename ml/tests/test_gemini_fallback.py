@@ -35,10 +35,10 @@ def isolated_gemini_env(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "API_KEY", "changeme")
     monkeypatch.setattr(settings, "ENABLE_GEMINI_FALLBACK", True)
     monkeypatch.setattr(settings, "GEMINI_API_KEY", "dummy-test-key-never-real")
-    monkeypatch.setattr(settings, "GEMINI_MODEL", "gemini-2.5-flash")
+    monkeypatch.setattr(settings, "GEMINI_MODEL", "gemini-3.5-flash")
     monkeypatch.setattr(settings, "GEMINI_CONFIDENCE_THRESHOLD", 0.80)
     monkeypatch.setattr(settings, "GEMINI_DAILY_MAX_CALLS", 20)
-    monkeypatch.setattr(settings, "GEMINI_TIMEOUT_SECONDS", 5.0)
+    monkeypatch.setattr(settings, "GEMINI_TIMEOUT_SECONDS", 15.0)
     set_synced_catalog(None)
     yield staging_dir
     set_synced_catalog(None)

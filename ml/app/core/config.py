@@ -26,10 +26,10 @@ class Settings(BaseSettings):
     FEEDBACK_SNAPSHOT_MAX_COUNT: int = 200
     GEMINI_API_KEY: Optional[str] = None
     ENABLE_GEMINI_FALLBACK: bool = True
-    GEMINI_MODEL: str = "gemini-2.5-flash"
+    GEMINI_MODEL: str = "gemini-3.5-flash"
     GEMINI_CONFIDENCE_THRESHOLD: float = 0.80
     GEMINI_DAILY_MAX_CALLS: int = 20
-    GEMINI_TIMEOUT_SECONDS: float = 10.0
+    GEMINI_TIMEOUT_SECONDS: float = 15.0
 
     model_config = SettingsConfigDict(
         env_file=(str(_REPO_ROOT / ".env"), str(_ML_ROOT / ".env"), ".env"),
