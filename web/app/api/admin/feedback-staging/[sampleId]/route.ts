@@ -5,9 +5,9 @@ export const dynamic = "force-dynamic";
 
 export async function PATCH(
   request: Request,
-  context: { params: { sampleId: string } }
+  context: { params: Promise<{ sampleId: string }> }
 ) {
-  const sampleId = context.params.sampleId;
+  const { sampleId } = await context.params;
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== "object") {
     return NextResponse.json({ error: "Payload tidak valid." }, { status: 400 });

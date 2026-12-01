@@ -12,6 +12,7 @@ import GalleryCarousel from "@/components/public/GalleryCarousel";
 import ScrollReveal from "@/components/public/ScrollReveal";
 import Parallax from "@/components/public/Parallax";
 import StampBadge from "@/components/public/StampBadge";
+import ChatWidget from "@/components/public/ChatWidget";
 import {
   MapPin,
   Clock,
@@ -775,6 +776,7 @@ export default function HomePage() {
           </ScrollReveal>
         </div>
       </section>
+      <ChatWidget />
     </div>
   );
 }

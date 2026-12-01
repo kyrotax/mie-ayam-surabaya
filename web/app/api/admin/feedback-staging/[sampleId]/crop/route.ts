@@ -5,9 +5,9 @@ export const dynamic = "force-dynamic";
 
 export async function GET(
   _request: Request,
-  context: { params: { sampleId: string } }
+  context: { params: Promise<{ sampleId: string }> }
 ) {
-  const sampleId = context.params.sampleId;
+  const { sampleId } = await context.params;
   try {
     const mlRes = await fetchFeedbackSampleCropFromMl(sampleId);
     if (!mlRes.ok) {

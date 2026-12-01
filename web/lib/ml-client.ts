@@ -217,6 +217,71 @@ export async function callMlService<T = unknown>(
   return parsedBody as T;
 }
 
+export type ChatIntent = "tanya_produk" | "pemesanan" | "operasional" | "keluhan" | "oot";
+
+export interface ChatIntentPrediction {
+  intent: ChatIntent;
+  confidence: number;
+  normalized_text: string;
+  reply?: string;
+  escalate_to_owner?: boolean;
+  sources?: string[];
+}
+
+interface MlChatApiResponse {
+  predicted_intent?: string;
+  confidence?: number;
+  reply?: string;
+  escalate_to_owner?: boolean;
+  sources?: string[];
+}
+
+function mapMlIntent(predictedIntent: string, escalateToOwner?: boolean): ChatIntent {
+  if (escalateToOwner || predictedIntent === "keluhan") {
+    return "keluhan";
+  }
+  if (predictedIntent === "operasional") {
+    return "operasional";
+  }
+  if (predictedIntent === "tanya_produk" || predictedIntent === "pemesanan") {
+    return predictedIntent;
+  }
+  return "oot";
+}
+
+export async function predictChatIntent(message: string): Promise<ChatIntentPrediction> {
+  const trimmed = message.trim();
+  if (!trimmed) {
+    throw new Error("Pesan tidak boleh kosong.");
+  }
+
+  const data = await callMlService<MlChatApiResponse>("/api/v1/ai/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ message: trimmed }),
+    timeoutMs: 5000,
+  });
+
+  if (
+    typeof data?.predicted_intent !== "string" ||
+    typeof data.confidence !== "number" ||
+    !Number.isFinite(data.confidence)
+  ) {
+    throw new Error("Format respons dari ML service tidak valid.");
+  }
+
+  return {
+    intent: mapMlIntent(data.predicted_intent, data.escalate_to_owner),
+    confidence: Math.max(0, Math.min(1, data.confidence)),
+    normalized_text: trimmed,
+    ...(typeof data.reply === "string" ? { reply: data.reply } : {}),
+    ...(typeof data.escalate_to_owner === "boolean"
+      ? { escalate_to_owner: data.escalate_to_owner }
+      : {}),
+    ...(Array.isArray(data.sources) ? { sources: data.sources } : {}),
+  };
+}
+
 export async function extractOrderRecapFromMl(params: {
   file: Blob;
   filename: string;

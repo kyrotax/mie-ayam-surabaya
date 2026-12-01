@@ -1,0 +1,346 @@
+text,intent
+mak brp harganya,tanya_produk
+ma biasa berapa ya,tanya_produk
+harga mie ayam bakso berapa,tanya_produk
+mie ayam pangsit ready gak,tanya_produk
+es teh manis onok ta,tanya_produk
+mak ada gak hari ini,tanya_produk
+daftar menu apa aja min,tanya_produk
+ada menu apa saja selain mie ayam,tanya_produk
+piro regane mie ayam ceker,tanya_produk
+mie ayam porsi jumbo berapa duit,tanya_produk
+bisa nambah topping pangsit goreng gak,tanya_produk
+topping ceker masih tersedia?,tanya_produk
+es jeruk regane piro cak,tanya_produk
+paket mie ayam komplit isinya apa aja,tanya_produk
+ma pangsit rebus ready kah,tanya_produk
+kalau pesan mie ayam tanpa sayur bisa?,tanya_produk
+level pedasnya ada apa aja ya,tanya_produk
+baksonya isi berapa dalam satu porsi,tanya_produk
+ada menu minuman dingin apa aja,tanya_produk
+mie ayam yamin ada gak di sini,tanya_produk
+hrg mak sama es teh total piro,tanya_produk
+porsi mie ayamnya banyak gak,tanya_produk
+bisa minta kuah dipisah gak,tanya_produk
+kerupuk pangsitnya dijual terpisah?,tanya_produk
+cek harga menu terbaru dong min,tanya_produk
+mie ayam bakso urat ready ta rek,tanya_produk
+ada pilihan mie yang kecil atau gepeng?,tanya_produk
+mak redy gak sore ini,tanya_produk
+sambelnya pedes banget apa enggak,tanya_produk
+bisa pesan buat acara ulang tahun gak?,tanya_produk
+kalau beli 10 porsi ada potongan harga?,tanya_produk
+minuman hangat kayak teh tawar ada?,tanya_produk
+mie ayam jamurnya masih ada stoknya?,tanya_produk
+harga seporsi mie ayam polos berapa,tanya_produk
+ceker lunaknya masih tersedia kak,tanya_produk
+ono menu bakso kosongan gak,tanya_produk
+pangsit basah sama pangsit goreng enakan mana,tanya_produk
+mie ayamnya halal kan ya,tanya_produk
+bisa req gak pake daun bawang?,tanya_produk
+es campur atau es degan ada gak,tanya_produk
+sausnya pake kecap manis biasa apa spesial,tanya_produk
+ma komplit brp duit ya,tanya_produk
+stok ceker hari ini aman gak,tanya_produk
+kalau tambah ekstra mie nambah biaya berapa,tanya_produk
+gorengan pendampingnya ada apa aja,tanya_produk
+ada promo paket berdua gak hari ini,tanya_produk
+mie ayam originalnya berapaan sih,tanya_produk
+teh pucuk atau air mineral ada?,tanya_produk
+bisa bayar pakai qris gak pas beli menu,tanya_produk
+porsi anak anak ada gak ya,tanya_produk
+hari ini bukak gak min,operasional
+jam berapa buka sama tutupnya,operasional
+lokasi warung nang ndi ya,operasional
+alamat lengkapnya di mana kak,operasional
+sekarang masih buka apa udah tutup,operasional
+minggu depan libur gak cak,operasional
+jam operasional tiap hari jam berapa,operasional
+kalau hari jumat bukanya jam berapa,operasional
+warungnya tutup jam berapa malam ini,operasional
+bisa pesan lewat gofood atau grabfood gak,operasional
+terima pesan antar ke daerah ketintang?,operasional
+lokasi pasnya sebelah mana ya,operasional
+saiki warung bukak opo prei,operasional
+besok tanggal merah tetap buka?,operasional
+jam istirahat tutup dulu apa lanjut terus,operasional
+bisa dine in di tempat kan ya,operasional
+parkiran motornya luas gak di depan,operasional
+kalau mau takeaway antri lama gak,operasional
+nomor whatsapp buat pesan langsung berapa,operasional
+buka mulai jam berapa pagi,operasional
+sore ini toko masih buka gak,operasional
+alamat mie ayam surabaya di jalan apa,operasional
+bisa shareloc lokasi warungnya?,operasional
+hari senin bukak gak ya,operasional
+tutupnya jam 9 malam atau jam 10,operasional
+ada cabang lain selain di sini?,operasional
+kalau hujan deras masih buka kan,operasional
+order via shopeefood tersedia gak,operasional
+malam minggu tutup lebih malam gak,operasional
+di google maps namanya apa ya,operasional
+bisa booking tempat buat rombongan gak,operasional
+ongkir ke rungkut kira kira berapa,operasional
+pesanan terakhir dilayani jam berapa,operasional
+kapan buka lagi habis lebaran,operasional
+hari ini tutup lebih awal ya,operasional
+warungnya di dekat kampus mana,operasional
+bisa bayar cash sama transfer?,operasional
+buka dari jam berapa sampai jam berapa,operasional
+minggu pagi udah bukak blm,operasional
+kalau pesan buat diambil jam 12 bisa?,operasional
+lokasi patokannya apa ya biar gak nyasar,operasional
+apakah sekarang masih melayani pesanan,operasional
+hari selasa prei apa bukak,operasional
+ada mushola atau toilet di warung?,operasional
+bisa kirim ke daerah wonokromo gak,operasional
+jam makan siang biasanya penuh gak,operasional
+warung pindah alamat atau masih sama,operasional
+terima pesanan nasi kotak atau prasmanan gak,operasional
+buka tiap hari senin sampai minggu?,operasional
+skrg msh bukak gak rek,operasional
+mie ayamnya keasinan banget min,keluhan
+pesanan saya salah kirim nih bukan komplit,keluhan
+kuahnya tumpah semua di plastik pas nyampe,keluhan
+kenapa mie nya dingin banget kayak udah lama,keluhan
+udah nunggu 45 menit belum datang juga pesanannya,keluhan
+baksonya agak bau basi rasanya aneh,keluhan
+ada rambut di dalam mangkok mie ayam saya,keluhan
+pesan 3 porsi yang datang cuma 2 porsi,keluhan
+ceker yang dikasih masih keras belum empuk,keluhan
+pangsit gorengnya melempem gak renyah sama sekali,keluhan
+sambalnya lupa gak dimasukin ke bungkus,keluhan
+min pelayanannya lama banget hari ini,keluhan
+mie ayam saya gak dikasih sendok sama sumpit,keluhan
+kemasan bocor kuahnya berceceran di tas,keluhan
+pesan es teh manis tapi yang datang tawar,keluhan
+kecewa banget rasa mie nya berubah gak seenak dulu,keluhan
+mie nya masih mentah agak keras pas dimakan,keluhan
+ayamnya dikit banget gak sesuai harga,keluhan
+suwe banget antriannya gak dipanggil panggil,keluhan
+salah kasih topping saya minta bakso malah dikasih ceker,keluhan
+kembalian uang saya tadi kurang 5 ribu,keluhan
+meja di warung kotor belum dibersihin,keluhan
+es batunya udah mencair semua jadi hambar,keluhan
+sayurnya udah layu dan agak kuning,keluhan
+kurirnya nyasar terus makanan jadi adem,keluhan
+kok porsinya dikit banget dibanding kemarin,keluhan
+kuahnya terlalu berminyak bikin eneg,keluhan
+tadi pesan tanpa daun bawang tapi tetep dikasih,keluhan
+mangkoknya retak terus agak kotor pinggirannya,keluhan
+pelayannya jutek banget pas saya tanya,keluhan
+saya komplain ya pesenan gak sesuai catatan,keluhan
+min ini gimana sih pesenan saya keliru semua,keluhan
+rasa bumbunya hambar gak kerasa gurihnya,keluhan
+tadi bayar dobel di qris gimana balikinnya,keluhan
+bungkusannya sobek pas saya ambil,keluhan
+gak dikasih tisu sama tusuk gigi di pesanan,keluhan
+mie nya menggumpal lengket satu sama lain,keluhan
+saya kapok beli kalau pelayanannya lemot begini,keluhan
+ayam suwirnya ada tulang kerasnya bahaya,keluhan
+es jeruknya kecut banget gak ada gulanya,keluhan
+kenapa harga di nota beda sama di menu,keluhan
+pesanan saya ketuker sama orang lain,keluhan
+min tolong dicek ini kuah baksonya tumpah,keluhan
+tadi udah transfer tapi statusnya belum masuk,keluhan
+makanannya dingin pol padahal rumah deket,keluhan
+sayangnya pangsitnya agak gosong tadi,keluhan
+botol kecap di meja habis gak diisi ulang,keluhan
+suwi temen nunggu mie ayam sak porsi tok,keluhan
+ini kok gak ada baksonya padahal saya pesan komplit,keluhan
+tolong perbaiki kualitasnya hari ini kurang oke,keluhan
+siapa presiden indonesia sekarang,oot
+tolong buatkan kode python untuk sorting,oot
+rekomendasi film horor terbaru dong,oot
+cuaca surabaya hari ini hujan gak,oot
+cara instalasi docker di windows gimana,oot
+siapa pemenang piala dunia kemarin,oot
+ajarin rumus excel vlookup dong min,oot
+berapa hasil dari 25 dikali 14,oot
+lagu galau yang lagi viral apa ya,oot
+kamu bisa bikin puisi tentang senja gak,oot
+kurs dolar ke rupiah hari ini berapa,oot
+rekomendasi laptop murah buat mahasiswa,oot
+kenapa langit warnanya biru,oot
+tolong terjemahkan kalimat ini ke bahasa inggris,oot
+cara daftar cpns tahun ini gimana,oot
+siapa pencipta lagu indonesia raya,oot
+review hp samsung terbaru bagus gak,oot
+jadwal pertandingan persebaya kapan main,oot
+tips biar cepat tidur malam apa ya,oot
+ceritain dongeng sebelum tidur dong,oot
+cara bikin akun instagram baru gimana,oot
+resep rendang daging sapi padang,oot
+arti mimpi ketemu ular apa ya,oot
+siapa nama gubernur jawa timur sekarang,oot
+tolong buatkan caption aesthetic buat ig,oot
+berapa jarak bumi ke matahari,oot
+cara mengatasi laptop lemot di windows 11,oot
+rekomendasi tempat wisata di malang,oot
+jelaskan teori relativitas einstein secara singkat,oot
+kapan jadwal gerhana bulan berikutnya,oot
+cara menghitung luas lingkaran pakai phi,oot
+daftar universitas negeri terbaik di surabaya,oot
+gimana cara main catur untuk pemula,oot
+apa bedanya html dan css,oot
+tolong tulis email lamaran kerja yang sopan,oot
+siapa penemu bola lampu pijar,oot
+prediksi skor bola malam ini berapa,oot
+cara merawat tanaman hias indoor,oot
+rekomendasi game pc gratis di steam,oot
+ibukota negara jepang itu apa,oot
+cara bikin cv yang menarik buat hrd,oot
+kenapa kucing suka tidur seharian,oot
+tolong buatkan pantun jenaka dua bait,oot
+harga emas antam hari ini naik atau turun,oot
+cara reset password gmail yang lupa,oot
+apa manfaat minum air putih pagi hari,oot
+rekomendasi buku self improvement terbaik,oot
+siapa penulis novel laskar pelangi,oot
+cara menanam cabai di pot rumah,oot
+jadwal kereta api surabaya jakarta jam berapa,oot
+ma bakso komplit berapa ya,tanya_produk
+mie ayam pangsit basah brp harganya,tanya_produk
+es teh tawar ada gak min,tanya_produk
+harga seporsi mie ayam ceker piro,tanya_produk
+mak porsi besar ready gak hari ini,tanya_produk
+ada topping bakso goreng gak,tanya_produk
+mie ayam tanpa mie ganti sawi bisa?,tanya_produk
+ceker pedasnya masih ready gak kak,tanya_produk
+menu minuman selain es teh apa aja,tanya_produk
+rego mie ayam biasa saiki piro,tanya_produk
+pangsit goreng isi berapa per porsi,tanya_produk
+ada paket hemat mahasiswa gak min,tanya_produk
+mie ayamnya pake ayam kecap atau putih,tanya_produk
+bisa tambah bakso urat satu biji?,tanya_produk
+es jeruk nipis hangat ada gak,tanya_produk
+mie ayam pedas level 3 brp duit,tanya_produk
+topping jamur tiram masih tersedia?,tanya_produk
+kalau pesan ma gak pake kecap bisa?,tanya_produk
+teh hangat manis brp harganya,tanya_produk
+ada menu bakso kuah aja tanpa mie?,tanya_produk
+stok mie ayam hari ini masih banyak?,tanya_produk
+mak sama es jeruk jadi berapa totalnya,tanya_produk
+mie ayam pangsit goreng ready ta rek,tanya_produk
+jual kerupuk rambak atau kerupuk putih gak,tanya_produk
+harga topping ceker tambahan berapa,tanya_produk
+mie nya bikin sendiri apa beli jadi,tanya_produk
+bisa pesan setengah porsi buat anak?,tanya_produk
+ada menu mie ayam rica rica gak,tanya_produk
+saus sambal sama saos tomatnya aman kan,tanya_produk
+es batu di minumannya pake air matang kan,tanya_produk
+kalau pesan takeaway bungkusnya dipisah kuah?,tanya_produk
+mie ayam spesial bedanya sama komplit apa,tanya_produk
+brp harga mie ayam jumbo plus bakso,tanya_produk
+masih ready gak mak buat nanti sore,tanya_produk
+daftar harga menu lengkapnya dong kak,tanya_produk
+hari ini warung buka jam berapa ya,operasional
+tutupnya jam berapa kalau hari sabtu,operasional
+lokasi mie ayam surabaya di mana sih,operasional
+sekarang masih bukak gak min,operasional
+besok hari minggu buka atau libur,operasional
+alamat lengkap warungnya sebelah mana,operasional
+bisa order lewat gofood gak sekarang,operasional
+terima pesan antar daerah gubeng gak,operasional
+jam berapa terakhir bisa pesan dine in,operasional
+hari rabu warungnya prei apa buka,operasional
+kalau malam minggu bukanya sampai jam berapa,operasional
+warungnya buka dari jam berapa sampai jam berapa,operasional
+bisa bayar pakai transfer bank atau qris,operasional
+di grabfood nama tokonya apa ya,operasional
+kalau pesan banyak buat besok pagi bisa?,operasional
+nang ndi alamat persise warung iki,operasional
+saiki toko lagi rame gak antriannya,operasional
+parkir mobil muat gak di depan warung,operasional
+tanggal merah besok tetap buka seperti biasa?,operasional
+bisa ambil sendiri ke warung jam 11 siang?,operasional
+ada nomor wa admin yang bisa dihubungi?,operasional
+warungnya dekat stasiun atau terminal mana,operasional
+jam operasional bulan puasa berubah gak,operasional
+kalau hujan masih melayani delivery gak,operasional
+minggu depan ada jadwal libur gak min,operasional
+buka cabang di surabaya barat gak?,operasional
+bisa makan di tempat atau cuma bungkus?,operasional
+jam 8 malam masih kebagian mie ayam gak,operasional
+ongkos kirim ke sidoarjo kota berapa ya,operasional
+patokan warungnya deket alfamart atau indomaret?,operasional
+hari kamis bukak normal kan cak,operasional
+bisa reservasi meja buat 8 orang nanti malam?,operasional
+tokonya tutup hari apa aja tiap minggu,operasional
+kalau mau komplain atau pesan antar hubungi mana,operasional
+skrg warung udah bukak blm min,operasional
+mie ayamnya asin banget gak bisa dimakan,keluhan
+pesanan saya kurang satu porsi nih min,keluhan
+kuah mie ayamnya tumpah semua di kantong,keluhan
+makanannya datang udah dingin banget,keluhan
+lama banget nunggu pesanan hampir sejam,keluhan
+rasa baksonya aneh kayak udah basi,keluhan
+ada kotoran di dalam kuah mie ayamnya,keluhan
+salah kirim pesanan saya pesan komplit dikasih biasa,keluhan
+ceker ayamnya masih keras susah dimakan,keluhan
+pangsitnya melempem gak garing sama sekali,keluhan
+pesanan saya gak dikasih sambal sama sekali,keluhan
+pelayanannya lambat banget hari ini min,keluhan
+lupa gak dikasih sumpit sama sendok plastik,keluhan
+bungkus kuahnya bocor kena baju saya,keluhan
+pesan es jeruk manis malah hambar gak ada rasa,keluhan
+kecewa banget porsinya makin sedikit sekarang,keluhan
+mie nya kurang matang masih keras di dalam,keluhan
+suwe pol nunggu gak jadi jadi pesanannya,keluhan
+salah kasih topping gak sesuai pesanan saya,keluhan
+kembalian saya tadi kurang sepuluh ribu,keluhan
+tempat makannya kotor banyak sampah di meja,keluhan
+kurirnya telat banget makanan jadi dingin semua,keluhan
+kuahnya terlalu asin dan berminyak banget,keluhan
+tadi minta tanpa sawi tapi tetep dikasih sawi,keluhan
+mangkoknya kotor masih ada bekas minyak,keluhan
+komplain min pesanan saya keliru dua porsi,keluhan
+bumbunya gak kerasa hambar banget hari ini,keluhan
+qris saya kepotong dua kali gimana ini,keluhan
+plastik bungkusnya robek kuahnya berantakan,keluhan
+mie nya lengket menggumpal susah diaduk,keluhan
+pelayanannya jutek gak ramah sama pembeli,keluhan
+harga di struk gak sesuai sama daftar menu,keluhan
+pesanan saya ketukar sama meja sebelah,keluhan
+ayamnya dikit banget cuma beberapa suwir,keluhan
+tolong dicek pesanan saya belum datang juga,keluhan
+siapa nama presiden pertama indonesia,oot
+tolong buatkan script python untuk web scraping,oot
+film komedi terbaik tahun ini apa ya,oot
+ramalan cuaca surabaya besok cerah atau hujan,oot
+cara install nodejs di windows 11 gimana,oot
+siapa juara liga inggris musim lalu,oot
+rumus excel untuk menjumlahkan data otomatis,oot
+hasil dari 144 dibagi 12 berapa,oot
+lagu pop indonesia yang lagi hits sekarang,oot
+buatkan puisi singkat tentang persahabatan,oot
+berapa harga emas hari ini per gram,oot
+rekomendasi hp 3 jutaan kamera bagus,oot
+kenapa air laut rasanya asin,oot
+terjemahkan selamat pagi ke bahasa jepang,oot
+syarat pendaftaran beasiswa lpdp apa saja,oot
+siapa penemu telepon pertama kali,oot
+spesifikasi laptop untuk editing video,oot
+kapan jadwal timnas indonesia main lagi,oot
+cara menghilangkan rasa ngantuk saat kerja,oot
+ceritakan kisah legenda danau toba,oot
+cara menghapus akun tiktok permanen gimana,oot
+resep nasi goreng kampung sederhana,oot
+apa arti mimpi melihat air jernih,oot
+siapa walikota surabaya saat ini,oot
+buatkan bio instagram yang keren dan singkat,oot
+berapa jumlah planet di tata surya,oot
+cara mempercepat koneksi wifi yang lemot,oot
+tempat wisata keluarga di batu malang,oot
+jelaskan perbedaan python dan javascript,oot
+kapan tahun baru imlek tahun depan,oot
+cara menghitung keliling persegi panjang,oot
+daftar jurusan kuliah paling diminati,oot
+aturan dasar permainan bola basket apa saja,oot
+cara membuat database mysql di xampp,oot
+contoh surat izin tidak masuk kerja,oot
+siapa pelukis lukisan mona lisa,oot
+prediksi cuaca akhir pekan di jawa timur,oot
+cara menanam hidroponik untuk pemula,oot
+game mobile offline yang seru apa ya,oot
+ibukota negara australia itu kota apa,oot

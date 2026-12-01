@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { AutoReplyTemplate, Faq } from "@/lib/admin/types";
 import {
   getAutoReplyService,
@@ -14,29 +14,70 @@ import { PageHeader } from "@/components/admin/ui/PageHeader";
 import { WhatsAppPreview } from "@/components/admin/features/WhatsAppPreview";
 import { InputField, TextareaField } from "@/components/admin/ui/Field";
 import { Modal } from "@/components/admin/ui/Modal";
+import { Drawer } from "@/components/admin/ui/Drawer";
 import { ConfirmDialog } from "@/components/admin/ui/ConfirmDialog";
 import { useToast } from "@/components/admin/ui/Toast";
 import { Skeleton } from "@/components/admin/ui/Skeleton";
 import {
-  MessageSquare,
-  HelpCircle,
-  Plus,
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
   Edit,
-  Trash2,
-  Save,
+  HelpCircle,
   Info,
+  MessageSquare,
+  Plus,
+  RefreshCw,
+  Save,
+  Trash2,
 } from "lucide-react";
+
+interface RealChatLog {
+  id: number;
+  senderId: string;
+  platform: string;
+  userMessage: string;
+  normalizedMessage: string | null;
+  detectedIntent: string;
+  confidence: number;
+  botReply: string;
+  escalateToOwner: boolean;
+  isResolved: boolean;
+  createdAt: string;
+}
+
+type LogStatusFilter = "all" | "escalated" | "unresolved" | "resolved";
+type IntentFilter = "all" | "tanya_produk" | "pemesanan" | "operasional" | "keluhan" | "oot";
+
+const INTENT_LABELS: Record<string, { label: string; style: string }> = {
+  tanya_produk: { label: "Tanya Produk", style: "bg-[#E4F2E5] text-[#276B2B]" },
+  pemesanan: { label: "Pemesanan", style: "bg-[#EEF2FF] text-[#3730A3]" },
+  operasional: { label: "Operasional", style: "bg-[#FFF4E0] text-[#8A5A00]" },
+  keluhan: { label: "Keluhan", style: "bg-[#FBE4E1] text-[#B42318]" },
+  oot: { label: "Di Luar Topik", style: "bg-stone-100 text-stone-700" },
+};
 
 export default function AdminChatbotPage() {
   const { sukses, bahaya } = useToast();
   const [isLoading, setIsLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<"autoreply" | "faq">("autoreply");
+  const [activeTab, setActiveTab] = useState<"logs" | "autoreply" | "faq">("logs");
 
-  // State Auto-Reply
+  // State Real ChatLog
+  const [logs, setLogs] = useState<RealChatLog[]>([]);
+  const [logsLoading, setLogsLoading] = useState(true);
+  const [logsError, setLogsError] = useState<string | null>(null);
+  const [totalLogCount, setTotalLogCount] = useState(0);
+  const [escalatedOpenCount, setEscalatedOpenCount] = useState(0);
+  const [statusFilter, setStatusFilter] = useState<LogStatusFilter>("all");
+  const [intentFilter, setIntentFilter] = useState<IntentFilter>("all");
+  const [selectedLog, setSelectedLog] = useState<RealChatLog | null>(null);
+  const [resolvingId, setResolvingId] = useState<number | null>(null);
+
+  // State Auto-Reply (Template)
   const [autoReply, setAutoReply] = useState<AutoReplyTemplate | null>(null);
   const [isSavingAutoReply, setIsSavingAutoReply] = useState(false);
 
-  // State FAQ
+  // State FAQ (Template)
   const [faqs, setFaqs] = useState<Faq[]>([]);
   const [isFaqModalOpen, setIsFaqModalOpen] = useState(false);
   const [editingFaq, setEditingFaq] = useState<Faq | null>(null);
@@ -44,8 +85,38 @@ export default function AdminChatbotPage() {
   const [faqAnswer, setFaqAnswer] = useState("");
   const [deleteFaqTarget, setDeleteFaqTarget] = useState<Faq | null>(null);
 
+  const fetchRealLogs = useCallback(
+    async (nextStatus: LogStatusFilter, nextIntent: IntentFilter) => {
+      setLogsLoading(true);
+      setLogsError(null);
+      try {
+        const params = new URLSearchParams({
+          filter: nextStatus,
+          intent: nextIntent,
+        });
+        const res = await fetch(`/api/chatbot/logs?${params.toString()}`, {
+          cache: "no-store",
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || "Gagal memuat log percakapan.");
+        }
+        setLogs(Array.isArray(data.logs) ? data.logs : []);
+        setTotalLogCount(data.summary?.total ?? 0);
+        setEscalatedOpenCount(data.summary?.escalatedOpen ?? 0);
+      } catch (err) {
+        setLogsError(
+          err instanceof Error ? err.message : "Gagal memuat data log percakapan."
+        );
+      } finally {
+        setLogsLoading(false);
+      }
+    },
+    []
+  );
+
   useEffect(() => {
-    async function load() {
+    async function loadInitial() {
       try {
         const [ar, fList] = await Promise.all([
           getAutoReplyService(),
@@ -59,8 +130,42 @@ export default function AdminChatbotPage() {
         setIsLoading(false);
       }
     }
-    load();
+    void loadInitial();
   }, []);
+
+  useEffect(() => {
+    void fetchRealLogs(statusFilter, intentFilter);
+  }, [fetchRealLogs, statusFilter, intentFilter]);
+
+  const handleMarkResolved = async (logId: number) => {
+    setResolvingId(logId);
+    try {
+      const res = await fetch(`/api/chatbot/logs/${logId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isResolved: true }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Gagal menandai selesai.");
+      }
+
+      setLogs((prev) =>
+        prev.map((item) =>
+          item.id === logId ? { ...item, isResolved: true } : item
+        )
+      );
+      setSelectedLog((prev) =>
+        prev && prev.id === logId ? { ...prev, isResolved: true } : prev
+      );
+      setEscalatedOpenCount((prev) => Math.max(0, prev - 1));
+      sukses("Keluhan berhasil ditandai selesai.");
+    } catch (err) {
+      bahaya(err instanceof Error ? err.message : "Gagal memperbarui status log.");
+    } finally {
+      setResolvingId(null);
+    }
+  };
 
   const handleInsertVariable = (variable: string) => {
     if (!autoReply) return;
@@ -128,8 +233,16 @@ export default function AdminChatbotPage() {
     try {
       const nextActive = !f.isActive;
       await updateFaqService(f.id, { isActive: nextActive });
-      setFaqs((prev) => prev.map((item) => (item.id === f.id ? { ...item, isActive: nextActive } : item)));
-      sukses(`FAQ "${f.question.slice(0, 20)}..." diubah ke ${nextActive ? "Aktif" : "Nonaktif"}`);
+      setFaqs((prev) =>
+        prev.map((item) =>
+          item.id === f.id ? { ...item, isActive: nextActive } : item
+        )
+      );
+      sukses(
+        `FAQ "${f.question.slice(0, 20)}..." diubah ke ${
+          nextActive ? "Aktif" : "Nonaktif"
+        }`
+      );
     } catch {
       bahaya("Gagal mengubah status FAQ.");
     }
@@ -163,13 +276,39 @@ export default function AdminChatbotPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Pesan otomatis"
-        description="Siapkan balasan WhatsApp untuk pelanggan warung."
+        title="Chatbot & Asisten Pelanggan"
+        description="Pantau riwayat percakapan nyata, tindak lanjuti keluhan yang dieskalasi ke pemilik, serta atur template auto-reply."
       />
 
-      <p className="flex items-center gap-2 text-sm text-[#64584F]"><Info size={16} aria-hidden="true" /> Mode demo. Pesan tidak dikirim ke pelanggan.</p>
+      {/* Escalation Alert */}
+      {escalatedOpenCount > 0 && (
+        <div className="p-4 rounded-2xl bg-[#FBE4E1] border border-[#B42318]/30 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="flex items-start gap-2.5 text-xs text-[#8D0D00]">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+            <div>
+              <span className="font-bold">
+                {escalatedOpenCount} keluhan pelanggan memerlukan tindak lanjut pemilik.
+              </span>{" "}
+              Tinjau pesan dan tandai selesai setelah ditangani.
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab("logs");
+              setStatusFilter("escalated");
+              setIntentFilter("all");
+            }}
+            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#8D0D00] hover:bg-[#6B0A00] text-white text-xs font-semibold shrink-0 transition"
+          >
+            Lihat Eskalasi Aktif
+          </button>
+        </div>
+      )}
+
       <div className="flex w-full gap-1 overflow-x-auto rounded-[12px] border border-[#DED8D1] bg-white p-1 sm:w-fit">
         {([
+          { id: "logs", label: `Log percakapan (${totalLogCount})`, icon: Clock },
           { id: "autoreply", label: "Saat warung tutup", icon: MessageSquare },
           { id: "faq", label: "Jawaban umum", icon: HelpCircle },
         ] as const).map((tab) => {
@@ -192,6 +331,279 @@ export default function AdminChatbotPage() {
           );
         })}
       </div>
+
+      {/* Tab 1: Real ChatLog */}
+      {activeTab === "logs" && (
+        <div className="space-y-4">
+          {/* Filter Controls */}
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              {(
+                [
+                  { id: "all", label: "Semua" },
+                  { id: "escalated", label: `Perlu Tindakan (${escalatedOpenCount})` },
+                  { id: "unresolved", label: "Belum Selesai" },
+                  { id: "resolved", label: "Selesai" },
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setStatusFilter(item.id)}
+                  className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold border transition ${
+                    statusFilter === item.id
+                      ? "bg-[#8D0D00] text-white border-[#8D0D00]"
+                      : "bg-white text-[#3B2416] border-[#3B2416]/15 hover:bg-[#FAF8F5]"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <label htmlFor="intent-filter" className="text-xs font-semibold text-[#6B5240]">
+                Intent:
+              </label>
+              <select
+                id="intent-filter"
+                value={intentFilter}
+                onChange={(e) => setIntentFilter(e.target.value as IntentFilter)}
+                className="min-h-[44px] rounded-xl border border-[#3B2416]/15 bg-white px-3 text-xs font-semibold text-[#3B2416]"
+              >
+                <option value="all">Semua Intent</option>
+                <option value="keluhan">Keluhan</option>
+                <option value="operasional">Operasional</option>
+                <option value="tanya_produk">Tanya Produk</option>
+                <option value="pemesanan">Pemesanan</option>
+                <option value="oot">Di Luar Topik</option>
+              </select>
+
+              <button
+                type="button"
+                onClick={() => void fetchRealLogs(statusFilter, intentFilter)}
+                disabled={logsLoading}
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#3B2416]/15 bg-white hover:bg-[#FAF8F5] text-xs font-semibold text-[#3B2416] disabled:opacity-50"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${logsLoading ? "animate-spin" : ""}`}
+                  aria-hidden="true"
+                />
+                <span>Muat Ulang</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Loading / Error / Empty / Data */}
+          {logsLoading ? (
+            <div className="p-6 rounded-2xl border border-[#3B2416]/10 bg-white space-y-3">
+              <p className="text-xs font-semibold text-[#6B5240]">
+                Memuat riwayat percakapan dari database...
+              </p>
+              <Skeleton className="h-12 rounded-xl" />
+              <Skeleton className="h-12 rounded-xl" />
+              <Skeleton className="h-12 rounded-xl" />
+            </div>
+          ) : logsError ? (
+            <div className="p-6 rounded-2xl border border-[#B42318]/30 bg-[#FBE4E1] text-xs text-[#8D0D00] space-y-3">
+              <p className="font-bold">{logsError}</p>
+              <button
+                type="button"
+                onClick={() => void fetchRealLogs(statusFilter, intentFilter)}
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#8D0D00] text-white font-semibold"
+              >
+                Coba Muat Ulang
+              </button>
+            </div>
+          ) : logs.length === 0 ? (
+            <div className="p-8 rounded-2xl border border-[#3B2416]/10 bg-white text-center space-y-3">
+              <p className="text-sm font-bold text-[#3B2416]">
+                Belum ada log percakapan yang cocok dengan filter ini.
+              </p>
+              <p className="text-xs text-[#6B5240] max-w-md mx-auto">
+                Percakapan baru akan tercatat otomatis saat pelanggan mengirim pesan melalui widget chat di beranda atau webhook WhatsApp.
+              </p>
+              {(statusFilter !== "all" || intentFilter !== "all") && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter("all");
+                    setIntentFilter("all");
+                  }}
+                  className="min-h-[44px] px-4 py-2 rounded-xl border border-[#3B2416]/20 text-xs font-semibold text-[#3B2416] hover:bg-[#FAF8F5]"
+                >
+                  Tampilkan Semua Log
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="overflow-hidden rounded-2xl border border-[#3B2416]/10 bg-white shadow-xs">
+              <table className="w-full text-left text-sm hidden md:table">
+                <thead>
+                  <tr className="bg-[#FAF8F5] border-b border-[#3B2416]/10 text-xs font-bold uppercase text-[#3B2416]">
+                    <th className="py-3 px-4">Waktu</th>
+                    <th className="py-3 px-4">Pengirim</th>
+                    <th className="py-3 px-4">Pesan Pelanggan</th>
+                    <th className="py-3 px-4">Intent</th>
+                    <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4 text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#3B2416]/10">
+                  {logs.map((log) => {
+                    const intentInfo = INTENT_LABELS[log.detectedIntent] || {
+                      label: log.detectedIntent,
+                      style: "bg-stone-100 text-stone-700",
+                    };
+                    const needsAction = log.escalateToOwner && !log.isResolved;
+
+                    return (
+                      <tr
+                        key={log.id}
+                        className="hover:bg-[#FAF8F5] transition text-xs"
+                      >
+                        <td className="py-3 px-4 whitespace-nowrap text-[#6B5240]">
+                          {new Date(log.createdAt).toLocaleDateString("id-ID", {
+                            day: "numeric",
+                            month: "short",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </td>
+                        <td className="py-3 px-4">
+                          <div className="font-mono font-bold text-[#3B2416]">
+                            {log.senderId}
+                          </div>
+                          <div className="text-[11px] uppercase text-[#6B5240]">
+                            {log.platform}
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 max-w-xs">
+                          <div className="font-medium text-[#3B2416] truncate">
+                            {log.userMessage}
+                          </div>
+                          {log.normalizedMessage &&
+                            log.normalizedMessage !== log.userMessage && (
+                              <div className="text-[11px] text-[#6B5240] truncate">
+                                Normalisasi: {log.normalizedMessage}
+                              </div>
+                            )}
+                        </td>
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          <span
+                            className={`inline-block text-[11px] px-2.5 py-0.5 rounded-full font-bold ${intentInfo.style}`}
+                          >
+                            {intentInfo.label} ({Math.round(log.confidence * 100)}%)
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          {needsAction ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-full font-bold bg-[#FBE4E1] text-[#B42318]">
+                              <AlertTriangle className="w-3 h-3" aria-hidden="true" />
+                              Perlu Tindakan
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-full font-bold bg-[#E4F2E5] text-[#276B2B]">
+                              <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+                              Selesai
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-right whitespace-nowrap space-x-2">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedLog(log)}
+                            className="min-h-[44px] px-3 py-1.5 rounded-xl border border-[#3B2416]/15 text-xs font-semibold text-[#3B2416] hover:bg-white"
+                          >
+                            Detail
+                          </button>
+                          {needsAction && (
+                            <button
+                              type="button"
+                              onClick={() => void handleMarkResolved(log.id)}
+                              disabled={resolvingId === log.id}
+                              className="min-h-[44px] px-3 py-1.5 rounded-xl bg-[#8D0D00] hover:bg-[#6B0A00] text-white text-xs font-semibold disabled:opacity-50"
+                            >
+                              {resolvingId === log.id ? "Menyimpan..." : "Tandai Selesai"}
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+
+              {/* Mobile Cards */}
+              <div className="md:hidden divide-y divide-[#3B2416]/10">
+                {logs.map((log) => {
+                  const intentInfo = INTENT_LABELS[log.detectedIntent] || {
+                    label: log.detectedIntent,
+                    style: "bg-stone-100 text-stone-700",
+                  };
+                  const needsAction = log.escalateToOwner && !log.isResolved;
+
+                  return (
+                    <div key={log.id} className="p-4 space-y-2.5 text-xs">
+                      <div className="flex justify-between items-center gap-2">
+                        <span className="font-mono font-bold text-[#3B2416]">
+                          {log.senderId} ({log.platform})
+                        </span>
+                        <span className="text-[11px] text-[#6B5240]">
+                          {new Date(log.createdAt).toLocaleDateString("id-ID", {
+                            day: "numeric",
+                            month: "short",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </span>
+                      </div>
+                      <div className="font-medium text-[#3B2416]">
+                        {log.userMessage}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`text-[11px] px-2.5 py-0.5 rounded-full font-bold ${intentInfo.style}`}
+                        >
+                          {intentInfo.label} ({Math.round(log.confidence * 100)}%)
+                        </span>
+                        {needsAction ? (
+                          <span className="text-[11px] px-2.5 py-0.5 rounded-full font-bold bg-[#FBE4E1] text-[#B42318]">
+                            Perlu Tindakan
+                          </span>
+                        ) : (
+                          <span className="text-[11px] px-2.5 py-0.5 rounded-full font-bold bg-[#E4F2E5] text-[#276B2B]">
+                            Selesai
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedLog(log)}
+                          className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#3B2416]/15 font-semibold text-[#3B2416]"
+                        >
+                          Lihat Detail
+                        </button>
+                        {needsAction && (
+                          <button
+                            type="button"
+                            onClick={() => void handleMarkResolved(log.id)}
+                            disabled={resolvingId === log.id}
+                            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#8D0D00] text-white font-semibold disabled:opacity-50"
+                          >
+                            {resolvingId === log.id ? "Menyimpan..." : "Tandai Selesai"}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Tab 1: Auto Reply */}
       {activeTab === "autoreply" && (
@@ -351,13 +763,13 @@ export default function AdminChatbotPage() {
             <button
               type="button"
               onClick={() => setIsFaqModalOpen(false)}
-              className="px-4 py-2 rounded-xl border border-[#3B2416]/20 text-xs font-semibold text-[#3B2416]"
+              className="min-h-[44px] px-4 py-2 rounded-xl border border-[#3B2416]/20 text-xs font-semibold text-[#3B2416]"
             >
               Batal
             </button>
             <button
               type="submit"
-              className="px-5 py-2 rounded-xl bg-[#8D0D00] hover:bg-[#6B0A00] text-white text-xs font-semibold transition"
+              className="min-h-[44px] px-5 py-2 rounded-xl bg-[#8D0D00] hover:bg-[#6B0A00] text-white text-xs font-semibold transition"
             >
               Simpan FAQ
             </button>
@@ -378,4 +790,3 @@ export default function AdminChatbotPage() {
     </div>
   );
 }
-

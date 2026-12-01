@@ -53,3 +53,8 @@ data-science/dataset/ocr/_stage0_synth/
 ml/data/feedback_staging/
 ml/app/ocr/backups/
 data-science/models/staging/
+
+# Generated Next.js types and local WhatsApp Web data
+/web/next-env.d.ts
+.wwebjs_auth/
+.wwebjs_cache/
