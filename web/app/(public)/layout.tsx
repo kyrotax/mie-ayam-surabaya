@@ -1,7 +1,9 @@
 import { PublicLiveDataProvider } from "@/lib/public/LiveDataContext";
+import { CartProvider } from "@/lib/public/CartContext";
 import Navbar from "@/components/public/Navbar";
 import Footer from "@/components/public/Footer";
-import WhatsAppFloating from "@/components/public/WhatsAppFloating";
+import CartDrawer from "@/components/public/CartDrawer";
+import "./poster.css";
 
 export default function PublicLayout({
   children,
@@ -10,10 +12,16 @@ export default function PublicLayout({
 }) {
   return (
     <PublicLiveDataProvider>
-      <Navbar />
-      <main className="flex-grow">{children}</main>
-      <Footer />
-      <WhatsAppFloating />
+      <CartProvider>
+        <div className="pub-shell min-h-screen flex flex-col">
+          <Navbar />
+          <main id="top" className="flex-grow">
+            {children}
+          </main>
+          <Footer />
+          <CartDrawer />
+        </div>
+      </CartProvider>
     </PublicLiveDataProvider>
   );
 }

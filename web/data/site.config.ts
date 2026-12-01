@@ -152,39 +152,39 @@ export const siteConfig: SiteConfig = {
   // Galeri foto hidangan & suasana warung autentik
   galeri: [
     {
-      src: "/images/1.png",
+      src: "/images/galeri-warung/1.jpg",
       alt: "Suasana Warung Mie Ayam Surabaya",
       caption: "Suasana Warung Hangat",
     },
     {
-      src: "/images/mie-ayam-komplit.png",
-      alt: "Semangkuk Mie Komplit Oriental dengan topping melimpah",
+      src: "/images/galeri-warung/3.jpg",
+      alt: "Mie ayam komplit dengan bakso dan pangsit kuah",
       caption: "Mie Ayam Komplit Spesial",
     },
     {
-      src: "/images/2.png",
-      alt: "Area makan warung yang bersih dan nyaman",
+      src: "/images/galeri-warung/2.png",
+      alt: "Daftar harga dan etalase warung yang bersih",
       caption: "Tempat Bersih & Nyaman",
     },
     {
-      src: "/images/mie-ayam-bakso.png",
-      alt: "Mie Ayam Bakso kuah kaldu hangat",
-      caption: "Mie Ayam Bakso Sapi",
+      src: "/images/galeri-warung/4.jpg",
+      alt: "Dua porsi mie ayam pangsit hangat",
+      caption: "Porsi Hangat di Meja",
     },
     {
-      src: "/images/3.png",
-      alt: "Tampak depan warung Mie Ayam Surabaya",
-      caption: "Tampak Warung di Taman Pinang",
+      src: "/images/galeri-warung/5.jpg",
+      alt: "Pelanggan menikmati mie ayam di Taman Pinang",
+      caption: "Suasana Ramai & Hangat",
     },
     {
-      src: "/images/mie-ayam-pangsit.png",
-      alt: "Mie Ayam Pangsit renyah oriental",
-      caption: "Mie Ayam Pangsit Renyah",
+      src: "/images/galeri-warung/6.jpg",
+      alt: "Mie ayam bakso dengan Es Teler segar",
+      caption: "Mie Ayam & Es Teler",
     },
     {
-      src: "/images/es-teler.png",
-      alt: "Es Teler segar manis legit",
-      caption: "Es Teler Segar",
+      src: "/images/galeri-warung/7.jpg",
+      alt: "Sajian mie ayam lengkap dengan Es Teh",
+      caption: "Sajian Lengkap",
     },
   ],
 
@@ -205,7 +205,7 @@ export const siteConfig: SiteConfig = {
       p1: "Bagi kami, semangkuk mie yang enak kuncinya ada di kesegaran bahan. Setiap pagi kami membuat mie sendiri dari adonan segar tanpa bahan pengawet, sehingga tekstur kenyalnya pas, lembut di lidah, dan selalu fresh saat disajikan ke meja kamu.",
       p2: "Dipadukan dengan potongan ayam berbumbu gurih manis yang meresap sempurna, kuah kaldu sapi hangat rebusan berjam-jam, serta pangsit renyah buatan dapur kami. Warung kami di Taman Pinang Indah siap menyambut santap siang dan malammu bareng keluarga serta sahabat.",
       badgeText: "Resep Autentik",
-      foto: "/images/1.png",
+      foto: "/images/galeri-warung/1.jpg",
     },
     kenapaPilihKami: {
       eyebrow: "Kelebihan Warung Kami",
