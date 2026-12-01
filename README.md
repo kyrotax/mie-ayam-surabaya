@@ -179,6 +179,21 @@ npm run build
 
 ---
 
+## Deployment (Hugging Face Spaces + Vercel)
+
+Panduan lengkap konfigurasi Docker CPU-only dan integrasi produksi tersedia di [`ml/README.md`](ml/README.md).
+
+- **Backend ML (`ml/`) di Hugging Face Spaces (Docker SDK)**:
+  - Gunakan Space dengan `sdk: docker` dan `app_port: 7860` (konfigurasi frontmatter & panduan ada di `ml/README.md`).
+  - Push subfolder `ml/` via `git subtree` atau unggah `Dockerfile`, `.dockerignore`, `requirements.txt`, `README.md`, dan `app/` (tanpa `.env`, `data/`, atau `tests/`).
+  - Untuk pengujian Docker lokal, jalankan di port `8000` dengan `-e PORT=8000 -p 8000:8000` (sedangkan HF Spaces memakai port default `7860`).
+- **Frontend Web (`web/`) di Vercel**:
+  - Set Root Directory ke `web`.
+  - Tambahkan Environment Variables di Vercel: `ML_SERVICE_URL=https://<username>-<space-name>.hf.space` dan `ML_API_KEY` (sama persis dengan Secret `ML_API_KEY` di HF Spaces).
+  - Tanpa file SQLite lokal, endpoint `/api/menu` dan `/api/orders/extract` di Vercel otomatis fallback ke katalog bawaan (`INITIAL_MENU`) dan `clientCatalog`.
+
+---
+
 ## Dashboard Admin (Fase 2: Frontend Dummy)
 
 Dashboard Admin dirancang mobile-first untuk memvalidasi alur operasional dan interaksi pengguna (Owner & Kasir) sebelum disambungkan penuh ke backend produksi.

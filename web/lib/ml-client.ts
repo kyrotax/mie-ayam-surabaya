@@ -331,7 +331,10 @@ export async function curateFeedbackSampleInMl(
   );
 }
 
-export async function fetchFeedbackSampleCropFromMl(sampleId: string): Promise<Response> {
+export async function fetchFeedbackSampleCropFromMl(
+  sampleId: string,
+  timeoutMs = 15000
+): Promise<Response> {
   const baseUrl = resolveMlBaseUrl();
   const url = `${baseUrl}/api/v1/ai/feedback-staging/samples/${encodeURIComponent(sampleId)}/crop`;
   const headers: Record<string, string> = {};
@@ -339,5 +342,17 @@ export async function fetchFeedbackSampleCropFromMl(sampleId: string): Promise<R
   if (apiKey) {
     headers["X-API-Key"] = apiKey;
   }
-  return fetch(url, { method: "GET", headers, cache: "no-store" });
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, {
+      method: "GET",
+      headers,
+      signal: controller.signal,
+      cache: "no-store",
+    });
+  } finally {
+    clearTimeout(timer);
+  }
 }
