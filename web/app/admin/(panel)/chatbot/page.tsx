@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { AutoReplyTemplate, Faq, ChatLog } from "@/lib/admin/types";
+import { AutoReplyTemplate, Faq } from "@/lib/admin/types";
 import {
   getAutoReplyService,
   updateAutoReplyService,
@@ -9,32 +9,28 @@ import {
   createFaqService,
   updateFaqService,
   deleteFaqService,
-  getChatLogsService,
 } from "@/lib/admin/services/chatbot-service";
 import { PageHeader } from "@/components/admin/ui/PageHeader";
 import { WhatsAppPreview } from "@/components/admin/features/WhatsAppPreview";
-import { InputField, TextareaField, SwitchField } from "@/components/admin/ui/Field";
+import { InputField, TextareaField } from "@/components/admin/ui/Field";
 import { Modal } from "@/components/admin/ui/Modal";
-import { Drawer } from "@/components/admin/ui/Drawer";
 import { ConfirmDialog } from "@/components/admin/ui/ConfirmDialog";
 import { useToast } from "@/components/admin/ui/Toast";
 import { Skeleton } from "@/components/admin/ui/Skeleton";
 import {
   MessageSquare,
   HelpCircle,
-  Clock,
   Plus,
   Edit,
   Trash2,
   Save,
-  Filter,
   Info,
 } from "lucide-react";
 
 export default function AdminChatbotPage() {
   const { sukses, bahaya } = useToast();
   const [isLoading, setIsLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<"autoreply" | "faq" | "logs">("autoreply");
+  const [activeTab, setActiveTab] = useState<"autoreply" | "faq">("autoreply");
 
   // State Auto-Reply
   const [autoReply, setAutoReply] = useState<AutoReplyTemplate | null>(null);
@@ -48,22 +44,15 @@ export default function AdminChatbotPage() {
   const [faqAnswer, setFaqAnswer] = useState("");
   const [deleteFaqTarget, setDeleteFaqTarget] = useState<Faq | null>(null);
 
-  // State Log Percakapan
-  const [logs, setLogs] = useState<ChatLog[]>([]);
-  const [onlyClosedFilter, setOnlyClosedFilter] = useState(false);
-  const [selectedLog, setSelectedLog] = useState<ChatLog | null>(null);
-
   useEffect(() => {
     async function load() {
       try {
-        const [ar, fList, lList] = await Promise.all([
+        const [ar, fList] = await Promise.all([
           getAutoReplyService(),
           getFaqListService(),
-          getChatLogsService(),
         ]);
         setAutoReply(ar);
         setFaqs(fList);
-        setLogs(lList);
       } catch (err) {
         console.error(err);
       } finally {
@@ -158,11 +147,6 @@ export default function AdminChatbotPage() {
     }
   };
 
-  const filteredLogs = logs.filter((l) => {
-    if (onlyClosedFilter && l.storeStatusAtTime !== "tutup") return false;
-    return true;
-  });
-
   if (isLoading || !autoReply) {
     return (
       <div className="space-y-6">
@@ -173,36 +157,29 @@ export default function AdminChatbotPage() {
   }
 
   const samplePreviewText = autoReply.message
-    .replace("{jam_buka_kembali}", "besok pukul 09.00 WIB")
-    .replace("{alasan}", "Luar Jam Operasional");
+    .replace(/\{jam_buka_kembali\}/g, "besok pukul 09.00 WIB")
+    .replace(/\{alasan\}/g, "Luar Jam Operasional");
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Pesan otomatis"
-        description="Atur balasan saat warung tutup, jawaban pertanyaan umum, dan riwayat pesan pelanggan."
+        description="Siapkan balasan WhatsApp untuk pelanggan warung."
       />
 
-      <div className="flex items-center gap-2 rounded-[12px] border border-[#DED8D1] bg-white p-3.5 text-xs text-[#51463E]">
-        <Info className="w-4 h-4 shrink-0" />
-        <span>
-          Mode demo aktif. Pesan belum dikirim ke WhatsApp pelanggan.
-        </span>
-      </div>
-
-      {/* Tabs */}
+      <p className="flex items-center gap-2 text-sm text-[#64584F]"><Info size={16} aria-hidden="true" /> Mode demo. Pesan tidak dikirim ke pelanggan.</p>
       <div className="flex w-full gap-1 overflow-x-auto rounded-[12px] border border-[#DED8D1] bg-white p-1 sm:w-fit">
-        {[
+        {([
           { id: "autoreply", label: "Saat warung tutup", icon: MessageSquare },
           { id: "faq", label: "Jawaban umum", icon: HelpCircle },
-          { id: "logs", label: "Riwayat pesan", icon: Clock },
-        ].map((tab) => {
+        ] as const).map((tab) => {
           const Icon = tab.icon;
           return (
             <button
               key={tab.id}
               type="button"
-              onClick={() => setActiveTab(tab.id as any)}
+              aria-pressed={activeTab === tab.id}
+              onClick={() => setActiveTab(tab.id)}
               className={`flex min-h-10 shrink-0 items-center gap-2 rounded-[9px] px-4 text-xs font-semibold transition-colors ${
                 activeTab === tab.id
                   ? "bg-[#251C17] text-white"
@@ -218,27 +195,13 @@ export default function AdminChatbotPage() {
 
       {/* Tab 1: Auto Reply */}
       {activeTab === "autoreply" && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="space-y-4 rounded-[16px] border border-[#DED8D1] bg-white p-6">
-            <h3 className="text-lg font-semibold tracking-[-0.025em] text-[#251C17]">
-              Pesan saat warung tutup
-            </h3>
-            <p className="text-xs text-[#6B5240]">
-              Gunakan pesan singkat yang memberi alasan dan waktu buka kembali.
-            </p>
-
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-[#3F352E]">
-                Isi pesan
-              </label>
-              <TextareaField
-                rows={6}
-                value={autoReply.message}
-                onChange={(e) => setAutoReply({ ...autoReply, message: e.target.value })}
-              />
-            </div>
-
-            {/* Tombol Sisipkan Variabel */}
+        <div className="grid max-w-6xl overflow-hidden rounded-2xl border border-[#D8D1C9] bg-white lg:grid-cols-[1.15fr_1fr]">
+          <form className="min-w-0 space-y-5 p-5 sm:p-7" onSubmit={(event) => { event.preventDefault(); void handleSaveAutoReply(); }}>
+            <h2 className="text-xl font-semibold tracking-tight">Balasan saat tutup</h2>
+            <TextareaField id="closed-message" label="Pesan untuk pelanggan" rows={5} required
+              value={autoReply.message}
+              onChange={(event) => setAutoReply({ ...autoReply, message: event.target.value })}
+            />
             <div>
               <span className="text-[11px] font-semibold text-[#6B5240] block mb-1.5">
                 Sisipkan informasi
@@ -247,21 +210,23 @@ export default function AdminChatbotPage() {
                 <button
                   type="button"
                   onClick={() => handleInsertVariable("{jam_buka_kembali}")}
-                  className="min-h-9 rounded-[8px] border border-[#D8D1C9] bg-[#F7F4F0] px-2.5 text-xs font-semibold text-[#8D0D00] hover:bg-[#F8E8E4]"
+                  className="min-h-11 rounded-[8px] border border-[#D8D1C9] bg-[#F7F4F0] px-2.5 text-xs font-semibold text-[#8D0D00] hover:bg-[#F8E8E4]"
                 >
-                  + {"{jam_buka_kembali}"}
+                  + Waktu buka kembali
                 </button>
                 <button
                   type="button"
                   onClick={() => handleInsertVariable("{alasan}")}
-                  className="min-h-9 rounded-[8px] border border-[#D8D1C9] bg-[#F7F4F0] px-2.5 text-xs font-semibold text-[#8D0D00] hover:bg-[#F8E8E4]"
+                  className="min-h-11 rounded-[8px] border border-[#D8D1C9] bg-[#F7F4F0] px-2.5 text-xs font-semibold text-[#8D0D00] hover:bg-[#F8E8E4]"
                 >
-                  + {"{alasan}"}
+                  + Alasan tutup
                 </button>
               </div>
             </div>
 
             <InputField
+              id="cooldown"
+              required
               label="Jeda balasan per nomor (menit)"
               type="number"
               min={1}
@@ -269,27 +234,22 @@ export default function AdminChatbotPage() {
               onChange={(e) =>
                 setAutoReply({ ...autoReply, cooldownMinutes: Number(e.target.value) })
               }
-              helperText="Mencegah spam jika pelanggan mengirim banyak pesan berturut-turut."
+              helperText="Waktu tunggu sebelum nomor yang sama mendapat balasan lagi."
             />
 
             <button
-              type="button"
-              onClick={handleSaveAutoReply}
-              disabled={isSavingAutoReply}
+              type="submit"
+              disabled={isSavingAutoReply || !autoReply.message.trim()}
               className="inline-flex min-h-11 items-center gap-2 self-start rounded-[11px] bg-[#8D0D00] px-5 text-xs font-semibold text-white transition-colors hover:bg-[#6B0A00] disabled:opacity-60"
             >
               <Save className="w-4 h-4" />
               <span>{isSavingAutoReply ? "Menyimpan..." : "Simpan pesan"}</span>
             </button>
-          </div>
-
-          {/* Pratinjau Gelembung WhatsApp */}
-          <div className="space-y-2">
-            <h3 className="text-base font-semibold tracking-[-0.02em] text-[#251C17]">
-              Pratinjau pesan
-            </h3>
-            <WhatsAppPreview message={samplePreviewText} />
-          </div>
+          </form>
+          <aside className="min-w-0 border-t border-[#DDD7D0] bg-[#F6F3EE] p-5 sm:p-7 lg:border-l lg:border-t-0">
+            <h2 className="mb-4 text-lg font-semibold">Pratinjau WhatsApp</h2>
+            <WhatsAppPreview message={samplePreviewText || "Balasan akan muncul di sini."} />
+          </aside>
         </div>
       )}
 
@@ -364,144 +324,6 @@ export default function AdminChatbotPage() {
           </div>
         </div>
       )}
-
-      {/* Tab 3: Log Percakapan */}
-      {activeTab === "logs" && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <button
-              type="button"
-              onClick={() => setOnlyClosedFilter(!onlyClosedFilter)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
-                onlyClosedFilter
-                  ? "bg-[#8D0D00] text-white border-[#8D0D00]"
-                  : "bg-white text-[#3B2416] border-[#3B2416]/15 hover:bg-[#FAF8F5]"
-              }`}
-            >
-              <Filter className="w-3.5 h-3.5" />
-              <span>Hanya Pesan Saat Toko Tutup ({logs.filter((l) => l.storeStatusAtTime === "tutup").length})</span>
-            </button>
-            <span className="text-xs text-[#6B5240]">Menampilkan {filteredLogs.length} riwayat</span>
-          </div>
-
-          <div className="overflow-hidden rounded-2xl border border-[#3B2416]/10 bg-white shadow-xs">
-            <table className="w-full text-left text-sm hidden md:table">
-              <thead>
-                <tr className="bg-[#FAF8F5] border-b border-[#3B2416]/10 text-xs font-bold uppercase text-[#3B2416]">
-                  <th className="py-3 px-4">Waktu</th>
-                  <th className="py-3 px-4">Nomor Pelanggan</th>
-                  <th className="py-3 px-4">Pesan Pelanggan</th>
-                  <th className="py-3 px-4">Status Toko</th>
-                  <th className="py-3 px-4">Respons Bot</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#3B2416]/10">
-                {filteredLogs.map((log) => (
-                  <tr
-                    key={log.id}
-                    onClick={() => setSelectedLog(log)}
-                    className="hover:bg-[#FAF8F5] cursor-pointer transition text-xs"
-                  >
-                    <td className="py-3 px-4 whitespace-nowrap text-[#6B5240]">
-                      {new Date(log.timestamp).toLocaleDateString("id-ID", {
-                        day: "numeric",
-                        month: "short",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </td>
-                    <td className="py-3 px-4 font-mono font-bold text-[#3B2416]">
-                      {log.customerPhone}
-                    </td>
-                    <td className="py-3 px-4 font-medium text-[#3B2416] max-w-xs truncate">
-                      {log.customerMessage}
-                    </td>
-                    <td className="py-3 px-4">
-                      <span
-                        className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
-                          log.storeStatusAtTime === "buka"
-                            ? "bg-[#E4F2E5] text-[#276B2B]"
-                            : "bg-[#FBE4E1] text-[#B42318]"
-                        }`}
-                      >
-                        {log.storeStatusAtTime === "buka" ? "Buka" : "Tutup"}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 text-[#6B5240] max-w-xs truncate">
-                      {log.botReply}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-
-            {/* Mobile Cards */}
-            <div className="md:hidden divide-y divide-[#3B2416]/10">
-              {filteredLogs.map((log) => (
-                <div
-                  key={log.id}
-                  onClick={() => setSelectedLog(log)}
-                  className="p-4 space-y-2 cursor-pointer hover:bg-[#FAF8F5] text-xs"
-                >
-                  <div className="flex justify-between items-center">
-                    <span className="font-mono font-bold text-[#3B2416]">{log.customerPhone}</span>
-                    <span className="text-[10px] text-[#6B5240]">
-                      {new Date(log.timestamp).toLocaleDateString("id-ID", {
-                        day: "numeric",
-                        month: "short",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </span>
-                  </div>
-                  <div className="font-medium text-[#3B2416]">{log.customerMessage}</div>
-                  <div className="text-[11px] text-[#6B5240] italic line-clamp-1">
-                    Bot: {log.botReply}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Drawer Detail Percakapan Log */}
-      <Drawer
-        isOpen={!!selectedLog}
-        onClose={() => setSelectedLog(null)}
-        title="Detail Percakapan WhatsApp"
-      >
-        {selectedLog && (
-          <div className="space-y-4">
-            <div className="p-3.5 rounded-xl bg-[#FAF8F5] border border-[#3B2416]/10 text-xs space-y-1">
-              <div className="flex justify-between">
-                <span className="text-[#6B5240]">Nomor Pelanggan:</span>
-                <span className="font-mono font-bold text-[#3B2416]">
-                  {selectedLog.customerPhone}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[#6B5240]">Waktu Kirim:</span>
-                <span className="text-[#3B2416]">
-                  {new Date(selectedLog.timestamp).toLocaleString("id-ID")}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[#6B5240]">Kondisi Toko:</span>
-                <span className="font-bold capitalize">{selectedLog.storeStatusAtTime}</span>
-              </div>
-            </div>
-
-            <WhatsAppPreview
-              message={selectedLog.botReply}
-              time={new Date(selectedLog.timestamp).toLocaleTimeString("id-ID", {
-                hour: "2-digit",
-                minute: "2-digit",
-              })}
-            />
-          </div>
-        )}
-      </Drawer>
 
       {/* Modal Tambah/Ubah FAQ */}
       <Modal

@@ -4,6 +4,7 @@ import { Menu } from "lucide-react";
 import type { SessionUser } from "@/lib/admin/types";
 
 export function Topbar({
+  user,
   onOpenMobileMenu,
 }: {
   user: SessionUser;
@@ -21,7 +22,7 @@ export function Topbar({
       </button>
       <div>
         <p className="text-sm font-semibold tracking-[-0.02em]">Mie Ayam Surabaya</p>
-        <p className="text-[11px] text-[#74675E]">Panel Owner</p>
+        <p className="text-[11px] text-[#74675E]">Panel {user.role === "owner" ? "Owner" : "Admin"}</p>
       </div>
     </header>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useId, useState } from "react";
 import { AlertCircle, Plus, Minus, X } from "lucide-react";
 
 export function InputField({
@@ -15,18 +15,20 @@ export function InputField({
   error?: string;
   helperText?: string;
 }) {
+  const generatedId = useId();
+  const inputId = id ?? generatedId;
   return (
     <div className={`space-y-1.5 ${className}`}>
       {label && (
         <label
-          htmlFor={id}
+          htmlFor={inputId}
           className="block text-xs font-semibold text-[#3F352E]"
         >
           {label}
         </label>
       )}
       <input
-        id={id}
+        id={inputId}
         className={`h-11 w-full rounded-[10px] border bg-white px-3.5 text-base text-[#251C17] transition placeholder:text-[#93877E] focus:border-[#8D0D00] focus:outline-none focus:ring-2 focus:ring-[#8D0D00]/15 sm:text-sm ${
           error ? "border-[#C41E3A] focus:ring-[#B42318]/15" : "border-[#CFC7BF]"
         }`}
@@ -56,18 +58,20 @@ export function TextareaField({
   error?: string;
   helperText?: string;
 }) {
+  const generatedId = useId();
+  const inputId = id ?? generatedId;
   return (
     <div className={`space-y-1.5 ${className}`}>
       {label && (
         <label
-          htmlFor={id}
+          htmlFor={inputId}
           className="block text-xs font-semibold text-[#3F352E]"
         >
           {label}
         </label>
       )}
       <textarea
-        id={id}
+        id={inputId}
         className={`w-full rounded-[10px] border bg-white p-3 text-base text-[#251C17] transition placeholder:text-[#93877E] focus:border-[#8D0D00] focus:outline-none focus:ring-2 focus:ring-[#8D0D00]/15 sm:text-sm ${
           error ? "border-[#C41E3A] focus:ring-[#B42318]/15" : "border-[#CFC7BF]"
         }`}

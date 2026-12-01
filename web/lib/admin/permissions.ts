@@ -56,7 +56,7 @@ export function can(role: Role, action: Action): boolean {
 }
 
 export function canAccess(role: Role, pathname: string): boolean {
-  if (pathname === "/admin/akun" || pathname.startsWith("/admin/akun/")) {
+  if (pathname.startsWith("/admin/akun/")) {
     return role === "owner";
   }
   return true;
