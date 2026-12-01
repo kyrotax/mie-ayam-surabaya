@@ -43,6 +43,8 @@ def reset_auth_settings(monkeypatch):
         ("warung prei opo bukak besok?", "warung libur apa buka besok"),
         ("bukaaak gak???", "buka tidak"),
         ("https://example.com cek", "cek"),
+        ("piye regane mp cak?", "bagaimana harga mie ayam pangsit mas"),
+        ("assalamu alaikum go food onok ta?", "assalamualaikum gofood ada kah"),
         ("???", ""),
         ("", ""),
     ],
@@ -74,6 +76,20 @@ def test_intent_classifier_loads_5_canonical_classes() -> None:
         ("kuahnya tumpah semua dan mie nya dingin", "keluhan"),
         ("siapa juara piala dunia kemarin", "oot"),
         ("tolong buatkan kode python untuk sorting", "oot"),
+        # Hard negatives: OOT sapaan polos & cuaca/kota/waktu
+        ("malam kakak", "oot"),
+        ("pagi min", "oot"),
+        ("cuaca surabaya hari ini hujan tidak", "oot"),
+        ("ramalan cuaca surabaya besok cerah atau hujan", "oot"),
+        # Hard negatives: tanya_produk netral dengan kata sensitif & promo jumlah beli
+        ("bisa minta kuah dipisah tidak", "tanya_produk"),
+        ("kakak mau tanya sambal mie ayamnya pedas banget tidak", "tanya_produk"),
+        ("kalau beli 10 porsi ada potongan harga", "tanya_produk"),
+        ("pesan tanpa sayur bisa gak", "tanya_produk"),
+        # Hard negatives: dialek Suroboyoan & typo singkat
+        ("rego mp piro cak", "tanya_produk"),
+        ("saiki warung bukak ta rek", "operasional"),
+        ("suwe pol pesenanku durung teko", "keluhan"),
     ],
 )
 def test_intent_classifier_predicts_all_5_classes_including_suroboyoan(
@@ -153,3 +169,29 @@ def test_ai_chat_all_5_intents_end_to_end() -> None:
         assert 0.0 <= data["confidence"] <= 1.0
         assert isinstance(data["reply"], str) and len(data["reply"]) > 0
         assert isinstance(data["sources"], list) and len(data["sources"]) > 0
+
+
+def test_ai_chat_hard_negatives_and_guardrail_routing() -> None:
+    cases = [
+        ("malam kakak", "oot", False, "greeting_template.md"),
+        ("cuaca surabaya hari ini hujan tidak", "oot", False, "guardrail_policy.md"),
+        ("ramalan cuaca surabaya besok cerah atau hujan", "oot", False, "guardrail_policy.md"),
+        ("bisa minta kuah dipisah tidak", "tanya_produk", False, "menu_catalog.md"),
+        ("kakak mau tanya sambal mie ayamnya pedas banget tidak", "tanya_produk", False, "menu_catalog.md"),
+        ("kalau beli 10 porsi ada potongan harga", "tanya_produk", False, "menu_catalog.md"),
+    ]
+
+    for message, expected_intent, expected_escalate, expected_source in cases:
+        res = client.post("/api/v1/ai/chat", json={"message": message})
+        assert res.status_code == 200
+        data = res.json()
+        assert data["predicted_intent"] == expected_intent
+        assert data["escalate_to_owner"] is expected_escalate
+        assert expected_source in data["sources"]
+
+    # Pastikan kata "jamur" tidak memicu substring match "jam" -> operational_hours.md
+    jamur_res = client.post("/api/v1/ai/chat", json={"message": "topping jamur tiram masih tersedia?"})
+    assert jamur_res.status_code == 200
+    jamur_data = jamur_res.json()
+    assert jamur_data["predicted_intent"] == "tanya_produk"
+    assert "operational_hours.md" not in jamur_data["sources"]

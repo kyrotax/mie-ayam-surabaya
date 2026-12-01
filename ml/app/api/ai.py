@@ -3,6 +3,7 @@
 from datetime import date
 import json
 from pathlib import Path
+import re
 from typing import Optional
 import uuid
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, UploadFile, status
@@ -10,6 +11,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 
 from app.classifier.intent_service import get_intent_classifier
+from app.classifier.normalize import normalize_text
 from app.core.auth import verify_api_key
 from app.core.catalog import (
     get_official_menu_specs,
@@ -48,27 +50,61 @@ from app.schemas.order import (
 
 router = APIRouter()
 
-_GREETING_KEYWORDS = ("halo", "hai", "pagi", "siang", "sore", "malam", "assalamualaikum", "terima kasih", "makasih", "suwun", "nuwun")
+_GREETING_KEYWORDS = (
+    "halo", "hai", "pagi", "siang", "sore", "malam", "assalamualaikum",
+    "waalaikumsalam", "permisi", "terima kasih", "makasih", "suwun", "nuwun",
+    "salam kenal", "noted", "siap", "oke",
+)
 _DOMAIN_KEYWORDS = (
     "mie", "ayam", "pangsit", "bakso", "komplit", "ceker", "teh", "teler", "jeruk", "mineral", "aqua",
     "ma", "mp", "mb", "mk", "map", "mab", "mak", "menu", "porsi", "pesen", "pesan", "order",
     "buka", "bukak", "tutup", "libur", "prei", "jam", "lokasi", "alamat", "warung", "toko",
     "gofood", "grabfood", "shopeefood", "gojek", "grab", "wa", "whatsapp", "halal", "kuah",
-    "sambal", "keluhan", "komplain", "rego", "regane", "piro", "qris", "delivery", "ongkir",
-    "takeaway", "booking", "reservasi", "dine in", "parkir",
+    "sambal", "sambel", "keluhan", "komplain", "rego", "regane", "piro", "qris", "delivery", "ongkir",
+    "takeaway", "booking", "reservasi", "dinein", "dine in", "parkir", "mushola", "musholla",
+    "toilet", "sawi", "kecap", "topping", "mangkok", "kembalian", "struk", "nota", "catering",
+    "cabang", "antrian", "potongan harga", "diskon", "promo",
 )
 _OOT_KEYWORDS = (
-    "saham", "crypto", "bitcoin", "politik", "presiden", "pemilu", "cuaca",
-    "hujan", "mendung", "bola", "sepak bola", "film", "resep rahasia", "coding",
-    "python", "matematika", "pr sekolah", "dollar", "kurs", "emas",
+    "saham", "crypto", "bitcoin", "politik", "presiden", "pemilu", "pilkada", "gubernur", "walikota",
+    "menteri", "cuaca", "hujan", "mendung", "banjir", "suhu udara", "bmkg", "bola", "sepak bola",
+    "persebaya", "timnas", "liga", "piala dunia", "film", "coding", "python", "javascript", "html",
+    "css", "mysql", "docker", "excel", "vlookup", "api rest", "matematika", "pr sekolah", "dollar",
+    "dolar", "kurs", "emas", "antam", "beasiswa", "lpdp", "cpns", "wisata", "kereta api",
+    "tata surya", "planet", "gerhana", "arti mimpi", "puisi", "dongeng", "pantun", "shio", "togel",
+)
+_STRONG_OOT_PHRASES = (
+    "resep rahasia", "bumbu rahasia", "cara bikin mie", "cara bikin kuah",
+    "lowongan kerja", "loker", "pinjam seratus", "pinjam uang", "pinjam duit",
+    "ramalan cuaca", "prakiraan cuaca",
+)
+
+
+def _compile_keyword_pattern(keywords: tuple[str, ...]) -> re.Pattern[str]:
+    escaped = sorted((re.escape(kw) for kw in keywords), key=len, reverse=True)
+    return re.compile(r"\b(?:" + "|".join(escaped) + r")\b")
+
+
+_GREETING_PATTERN = _compile_keyword_pattern(_GREETING_KEYWORDS)
+_DOMAIN_PATTERN = _compile_keyword_pattern(_DOMAIN_KEYWORDS)
+_OOT_PATTERN = _compile_keyword_pattern(_OOT_KEYWORDS)
+_STRONG_OOT_PATTERN = _compile_keyword_pattern(_STRONG_OOT_PHRASES)
+_OPERATIONAL_HINT_PATTERN = _compile_keyword_pattern(
+    ("jam", "buka", "bukak", "tutup", "libur", "prei", "lokasi", "alamat")
+)
+_OOT_QUESTION_HINT_PATTERN = _compile_keyword_pattern(
+    ("apa manfaat", "kenapa", "berapa", "siapa", "dimana", "kapan", "gimana", "bagaimana", "tolong buatkan", "rekomendasi", "cara")
 )
 
 
 def _is_out_of_topic(message: str) -> bool:
     """Mendeteksi pertanyaan di luar konteks bisnis Mie Ayam Surabaya (anti-OOT guardrail)."""
     lower_msg = message.lower()
-    has_oot = any(kw in lower_msg for kw in _OOT_KEYWORDS)
-    has_domain = any(kw in lower_msg for kw in _DOMAIN_KEYWORDS)
+    norm_msg = normalize_text(message)
+    if _STRONG_OOT_PATTERN.search(lower_msg) or (norm_msg and _STRONG_OOT_PATTERN.search(norm_msg)):
+        return True
+    has_oot = bool(_OOT_PATTERN.search(lower_msg) or (norm_msg and _OOT_PATTERN.search(norm_msg)))
+    has_domain = bool(_DOMAIN_PATTERN.search(lower_msg) or (norm_msg and _DOMAIN_PATTERN.search(norm_msg)))
     return has_oot and not has_domain
 
 
@@ -109,7 +145,7 @@ def _build_chat_reply(intent: str, message: str) -> tuple[str, bool, list[str]]:
         )
 
     if intent == "tanya_produk":
-        if any(kw in lower_msg for kw in ("jam", "buka", "bukak", "tutup", "libur", "prei", "lokasi", "alamat")):
+        if _OPERATIONAL_HINT_PATTERN.search(lower_msg):
             return (
                 "Halo Kak! Mie Ayam Surabaya buka setiap hari pukul 09.00 - 21.00 WIB di "
                 "Jl. Raya Taman Pinang Indah, Sidoarjo. Berikut daftar menu resmi kami:\n"
@@ -125,7 +161,20 @@ def _build_chat_reply(intent: str, message: str) -> tuple[str, bool, list[str]]:
         )
 
     # Intent 'oot' (termasuk alias historis 'lainnya'): bedakan sapaan ramah vs anti-OOT guardrail
-    if any(kw in lower_msg for kw in _GREETING_KEYWORDS) and len(lower_msg.split()) <= 8:
+    norm_msg = normalize_text(message)
+    has_greeting = bool(
+        _GREETING_PATTERN.search(lower_msg) or (norm_msg and _GREETING_PATTERN.search(norm_msg))
+    )
+    has_question_hint = bool(
+        _OOT_QUESTION_HINT_PATTERN.search(lower_msg)
+        or (norm_msg and _OOT_QUESTION_HINT_PATTERN.search(norm_msg))
+    )
+    if (
+        has_greeting
+        and not has_question_hint
+        and not _is_out_of_topic(message)
+        and len(lower_msg.split()) <= 8
+    ):
         return (
             "Halo Kak! Selamat datang di Mie Ayam Surabaya. Ada yang bisa dibantu terkait daftar menu, "
             "harga, jam operasional, atau cara pemesanan?",

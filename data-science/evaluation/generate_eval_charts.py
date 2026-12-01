@@ -373,10 +373,11 @@ def plot_ocr_per_class_f1(ocr_res: Dict[str, Any], out_path: Path) -> None:
 
 def evaluate_intent_anti_leakage(dataset_path: Path) -> Dict[str, Any]:
     """
-    Evaluasi 3 kandidat model 5-kelas intent chatbot bebas data leakage:
+    Evaluasi kandidat model 5-kelas intent chatbot bebas data leakage:
     - Deduplikasi menggunakan `train_intent.load_dataset`
-    - Stratified split 80/20 (`random_state=42`) SEBELUM fitting TfidfVectorizer
-    - Stratified 5-Fold CV pada `X_train` + 1x evaluasi holdout pada `X_test`
+    - Stratified split 80/20 (`random_state=42`) SEBELUM fitting vectorizer
+    - Stratified 5-Fold CV pada `X_train` untuk kandidat di `train_intent._candidate_specs()`,
+      dan 1x evaluasi holdout pada `X_test` (tidak pernah mengevaluasi `.joblib` 100%-data pada `X_test`).
     """
     texts, labels = intent_mod.load_dataset(dataset_path)
     full_dist = dict(sorted(Counter(labels).items()))
@@ -402,14 +403,14 @@ def evaluate_intent_anti_leakage(dataset_path: Path) -> Dict[str, Any]:
     best_cv_mean = -1.0
     best_candidate_idx = 0
 
-    for idx, (name, est) in enumerate(intent_mod._candidate_estimators()):
-        cv_pipe = Pipeline([("tfidf", intent_mod._make_vectorizer()), ("clf", clone(est))])
+    for idx, (name, vec_factory, est) in enumerate(intent_mod._candidate_specs()):
+        cv_pipe = Pipeline([("tfidf", vec_factory()), ("clf", clone(est))])
         cv_scores = cross_val_score(cv_pipe, X_train, y_train, cv=skf, scoring="f1_macro")
         cv_mean = float(cv_scores.mean())
         cv_std = float(cv_scores.std())
 
         # Fit vectorizer & model HANYA pada X_train untuk evaluasi holdout yang bersih
-        vec = intent_mod._make_vectorizer()
+        vec = vec_factory()
         X_train_vec = vec.fit_transform(X_train)
         X_test_vec = vec.transform(X_test)
         eval_model = clone(est)
@@ -488,35 +489,42 @@ def plot_intent_confusion_matrix(intent_res: Dict[str, Any], out_path: Path) -> 
     )
 
 
+def _short_candidate_label(raw_name: str, is_selected: bool) -> str:
+    prefix = "Word+Char" if raw_name.startswith("Word+Char") else "Word-Only"
+    if "Logistic Regression" in raw_name:
+        lbl = f"{prefix}\nLogReg\n(C=2.0)"
+    elif "C=0.5" in raw_name:
+        lbl = f"{prefix}\nLinearSVC\n(C=0.5)"
+    elif "C=1.0" in raw_name:
+        lbl = f"{prefix}\nLinearSVC\n(C=1.0)"
+    elif "C=2.0" in raw_name:
+        lbl = f"{prefix}\nLinearSVC\n(C=2.0)"
+    else:
+        lbl = raw_name
+    if is_selected:
+        lbl += "\n[Terpilih]"
+    return lbl
+
+
 def plot_intent_model_comparison(intent_res: Dict[str, Any], out_path: Path) -> None:
     candidates = intent_res["candidates"]
     sel_idx = intent_res["selected_index"]
     classes = intent_res["classes"]
     report = intent_res["classification_report"]
 
-    short_names = []
-    for i, c in enumerate(candidates):
-        raw = c["name"]
-        if "Logistic Regression" in raw:
-            lbl = "Logistic Regression\n(balanced)"
-        elif "C=1.0" in raw:
-            lbl = "Calibrated LinearSVC\n(C=1.0, balanced)"
-        elif "C=2.0" in raw:
-            lbl = "Calibrated LinearSVC\n(C=2.0, balanced)"
-        else:
-            lbl = raw
-        if i == sel_idx:
-            lbl += "\n[Terpilih]"
-        short_names.append(lbl)
+    short_names = [
+        _short_candidate_label(c["name"], i == sel_idx)
+        for i, c in enumerate(candidates)
+    ]
 
     cv_means = [c["cv_macro_f1_mean"] for c in candidates]
     cv_stds = [c["cv_macro_f1_std"] for c in candidates]
     test_accs = [c["test_accuracy"] for c in candidates]
     test_f1s = [c["test_macro_f1"] for c in candidates]
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14.8, 6.4), gridspec_kw={"width_ratios": [1.12, 1.0]})
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(16.2, 6.8), gridspec_kw={"width_ratios": [1.35, 1.0]})
 
-    # Panel Kiri: Perbandingan 3 kandidat model
+    # Panel Kiri: Perbandingan kandidat model
     x = np.arange(len(candidates))
     width = 0.25
 
@@ -525,11 +533,11 @@ def plot_intent_model_comparison(intent_res: Dict[str, Any], out_path: Path) -> 
         cv_means,
         width,
         yerr=cv_stds,
-        capsize=4,
+        capsize=3,
         color=NAVY,
         label="5-Fold CV Macro-F1 (± std)",
         zorder=3,
-        error_kw={"ecolor": "#334155", "elinewidth": 1.2},
+        error_kw={"ecolor": "#334155", "elinewidth": 1.1},
     )
     b_acc = ax1.bar(x, test_accs, width, color=BLUE, label="Holdout Test Accuracy", zorder=3)
     b_f1 = ax1.bar(x + width, test_f1s, width, color=TEAL, label="Holdout Test Macro-F1", zorder=3)
@@ -537,30 +545,35 @@ def plot_intent_model_comparison(intent_res: Dict[str, Any], out_path: Path) -> 
     for bars, is_cv in ((b_cv, True), (b_acc, False), (b_f1, False)):
         for idx_b, bar in enumerate(bars):
             val = bar.get_height()
-            y_text = val + (cv_stds[idx_b] + 0.006 if is_cv else 0.006)
+            y_text = val + (cv_stds[idx_b] + 0.004 if is_cv else 0.004)
             ax1.text(
                 bar.get_x() + bar.get_width() / 2.0,
                 y_text,
                 f"{val:.3f}",
                 ha="center",
                 va="bottom",
-                fontsize=8.3,
+                fontsize=7.3,
                 fontweight="medium",
                 color="#0F172A",
             )
 
     ax1.set_xticks(x)
-    ax1.set_xticklabels(short_names, fontsize=9.2)
-    ax1.set_ylim(0.75, 0.995)
+    ax1.set_xticklabels(short_names, fontsize=8.4)
+    ax1.set_ylim(0.80, 0.99)
     ax1.set_ylabel("Skor Metrik", fontsize=10.5, fontweight="bold")
-    ax1.set_title("Perbandingan 3 Kandidat Model\n(Train 5-Fold CV & Holdout Test)", fontsize=11.0, fontweight="bold", pad=10)
+    ax1.set_title(
+        f"Perbandingan {len(candidates)} Kandidat Model\n(Train 5-Fold CV & Holdout Test)",
+        fontsize=11.0,
+        fontweight="bold",
+        pad=10,
+    )
     ax1.grid(axis="y", linestyle=":", color="#CBD5E1", alpha=0.85, zorder=0)
     ax1.spines["top"].set_visible(False)
     ax1.spines["right"].set_visible(False)
-    ax1.legend(loc="upper center", ncol=2, frameon=True, facecolor="white", edgecolor="#CBD5E1", fontsize=8.5)
+    ax1.legend(loc="upper left", ncol=2, frameon=True, facecolor="white", edgecolor="#CBD5E1", fontsize=8.4)
 
     # Highlight halus pada model terpilih
-    ax1.axvspan(sel_idx - 0.42, sel_idx + 0.42, color="#EFF6FF", alpha=0.7, zorder=1)
+    ax1.axvspan(sel_idx - 0.44, sel_idx + 0.44, color="#EFF6FF", alpha=0.75, zorder=1)
 
     # Panel Kanan: F1 per kelas model terpilih
     cls_rows = []
@@ -603,8 +616,8 @@ def plot_intent_model_comparison(intent_res: Dict[str, Any], out_path: Path) -> 
 
     ax2.set_yticks(y_pos)
     ax2.set_yticklabels(cls_labels, fontsize=9.5)
-    ax2.set_xlim(0.65, 1.14)
-    ax2.set_xlabel("F1-Score (Holdout Test, n=111)", fontsize=10.5, fontweight="bold")
+    ax2.set_xlim(0.70, 1.13)
+    ax2.set_xlabel(f"F1-Score (Holdout Test, n={intent_res['test_samples']})", fontsize=10.5, fontweight="bold")
     ax2.set_title(
         f"Per-Class F1 Model Terpilih\n({intent_res['selected_model']})",
         fontsize=11.0,
@@ -652,6 +665,11 @@ def main(argv: List[str] | None = None) -> int:
         type=Path,
         default=Path("data-science/evaluation/reports"),
     )
+    parser.add_argument(
+        "--skip-ocr",
+        action="store_true",
+        help="Lewati evaluasi dan regenerasi grafik OCR agar artefak OCR tetap identik.",
+    )
     args = parser.parse_args(argv)
 
     _configure_matplotlib()
@@ -660,21 +678,53 @@ def main(argv: List[str] | None = None) -> int:
     print("EVALUATION CHART GENERATOR (CUSTOM OCR + CHATBOT INTENT)")
     print("=" * 64)
 
-    # Bagian A: Custom OCR (Inference-Only)
-    ocr_res = evaluate_ocr(args.ocr_checkpoint, args.ocr_test_dir)
-    ocr_cm_path = args.out_dir / "ocr_confusion_matrix.png"
-    ocr_f1_path = args.out_dir / "ocr_per_class_f1.png"
-    plot_ocr_confusion_matrix(ocr_res, ocr_cm_path)
-    plot_ocr_per_class_f1(ocr_res, ocr_f1_path)
+    summary_path = args.out_dir / "evaluation_summary.json"
+    existing_summary: Dict[str, Any] = {}
+    if summary_path.exists():
+        try:
+            existing_summary = json.loads(summary_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            existing_summary = {}
 
-    print(
-        f"[OCR]   arch={ocr_res['architecture']} | n={ocr_res['total_samples']} | "
-        f"Acc={ocr_res['overall_accuracy'] * 100:.2f}% | Macro-F1={ocr_res['macro_f1']:.4f} | "
-        f"Real={ocr_res['real_umkm']['accuracy'] * 100:.2f}% ({ocr_res['real_umkm']['count']}) | "
-        f"Unseen={ocr_res['unseen_fonts']['accuracy'] * 100:.2f}% ({ocr_res['unseen_fonts']['count']})"
-    )
-    print(f"        -> {ocr_cm_path}")
-    print(f"        -> {ocr_f1_path}")
+    ocr_summary: Dict[str, Any] | None = existing_summary.get("ocr")
+    if not args.skip_ocr:
+        # Bagian A: Custom OCR (Inference-Only)
+        ocr_res = evaluate_ocr(args.ocr_checkpoint, args.ocr_test_dir)
+        ocr_cm_path = args.out_dir / "ocr_confusion_matrix.png"
+        ocr_f1_path = args.out_dir / "ocr_per_class_f1.png"
+        plot_ocr_confusion_matrix(ocr_res, ocr_cm_path)
+        plot_ocr_per_class_f1(ocr_res, ocr_f1_path)
+
+        print(
+            f"[OCR]   arch={ocr_res['architecture']} | n={ocr_res['total_samples']} | "
+            f"Acc={ocr_res['overall_accuracy'] * 100:.2f}% | Macro-F1={ocr_res['macro_f1']:.4f} | "
+            f"Real={ocr_res['real_umkm']['accuracy'] * 100:.2f}% ({ocr_res['real_umkm']['count']}) | "
+            f"Unseen={ocr_res['unseen_fonts']['accuracy'] * 100:.2f}% ({ocr_res['unseen_fonts']['count']})"
+        )
+        print(f"        -> {ocr_cm_path}")
+        print(f"        -> {ocr_f1_path}")
+
+        ocr_summary = {
+            "architecture": ocr_res["architecture"],
+            "input_norm": ocr_res["input_norm"],
+            "total_samples": ocr_res["total_samples"],
+            "overall_accuracy": round(ocr_res["overall_accuracy"], 6),
+            "macro_f1": round(ocr_res["macro_f1"], 6),
+            "weighted_f1": round(ocr_res["weighted_f1"], 6),
+            "real_umkm": ocr_res["real_umkm"],
+            "unseen_fonts": ocr_res["unseen_fonts"],
+            "per_class": {
+                cls: {
+                    "precision": round(ocr_res["classification_report"][cls]["precision"], 6),
+                    "recall": round(ocr_res["classification_report"][cls]["recall"], 6),
+                    "f1_score": round(ocr_res["classification_report"][cls]["f1-score"], 6),
+                    "support": int(ocr_res["classification_report"][cls]["support"]),
+                }
+                for cls in ocr_res["classes"]
+            },
+        }
+    else:
+        print("[OCR]   --skip-ocr aktif: grafik & metrik OCR dipertahankan utuh.")
 
     # Bagian B: Chatbot Intent (5 Kelas, Anti Data Leakage)
     intent_res = evaluate_intent_anti_leakage(args.intent_dataset)
@@ -696,50 +746,32 @@ def main(argv: List[str] | None = None) -> int:
     print(f"        -> {intent_cmp_path}")
 
     # Simpan ringkasan JSON agar angka laporan dapat diaudit otomatis
-    summary_payload = {
-        "ocr": {
-            "architecture": ocr_res["architecture"],
-            "input_norm": ocr_res["input_norm"],
-            "total_samples": ocr_res["total_samples"],
-            "overall_accuracy": round(ocr_res["overall_accuracy"], 6),
-            "macro_f1": round(ocr_res["macro_f1"], 6),
-            "weighted_f1": round(ocr_res["weighted_f1"], 6),
-            "real_umkm": ocr_res["real_umkm"],
-            "unseen_fonts": ocr_res["unseen_fonts"],
-            "per_class": {
-                cls: {
-                    "precision": round(ocr_res["classification_report"][cls]["precision"], 6),
-                    "recall": round(ocr_res["classification_report"][cls]["recall"], 6),
-                    "f1_score": round(ocr_res["classification_report"][cls]["f1-score"], 6),
-                    "support": int(ocr_res["classification_report"][cls]["support"]),
-                }
-                for cls in ocr_res["classes"]
-            },
-        },
-        "intent": {
-            "total_samples": intent_res["total_samples"],
-            "train_samples": intent_res["train_samples"],
-            "test_samples": intent_res["test_samples"],
-            "full_distribution": intent_res["full_distribution"],
-            "train_distribution": intent_res["train_distribution"],
-            "test_distribution": intent_res["test_distribution"],
-            "candidates": intent_res["candidates"],
-            "selected_model": intent_res["selected_model"],
-            "selected_test_accuracy": round(intent_res["selected_test_accuracy"], 6),
-            "selected_test_macro_f1": round(intent_res["selected_test_macro_f1"], 6),
-            "selected_test_weighted_f1": round(intent_res["selected_test_weighted_f1"], 6),
-            "per_class": {
-                cls: {
-                    "precision": round(intent_res["classification_report"][cls]["precision"], 6),
-                    "recall": round(intent_res["classification_report"][cls]["recall"], 6),
-                    "f1_score": round(intent_res["classification_report"][cls]["f1-score"], 6),
-                    "support": int(intent_res["classification_report"][cls]["support"]),
-                }
-                for cls in intent_res["classes"]
-            },
+    summary_payload: Dict[str, Any] = {}
+    if ocr_summary is not None:
+        summary_payload["ocr"] = ocr_summary
+    summary_payload["intent"] = {
+        "total_samples": intent_res["total_samples"],
+        "train_samples": intent_res["train_samples"],
+        "test_samples": intent_res["test_samples"],
+        "full_distribution": intent_res["full_distribution"],
+        "train_distribution": intent_res["train_distribution"],
+        "test_distribution": intent_res["test_distribution"],
+        "candidates": intent_res["candidates"],
+        "selected_model": intent_res["selected_model"],
+        "selected_test_accuracy": round(intent_res["selected_test_accuracy"], 6),
+        "selected_test_macro_f1": round(intent_res["selected_test_macro_f1"], 6),
+        "selected_test_weighted_f1": round(intent_res["selected_test_weighted_f1"], 6),
+        "per_class": {
+            cls: {
+                "precision": round(intent_res["classification_report"][cls]["precision"], 6),
+                "recall": round(intent_res["classification_report"][cls]["recall"], 6),
+                "f1_score": round(intent_res["classification_report"][cls]["f1-score"], 6),
+                "support": int(intent_res["classification_report"][cls]["support"]),
+            }
+            for cls in intent_res["classes"]
         },
     }
-    summary_path = args.out_dir / "evaluation_summary.json"
+    summary_path.parent.mkdir(parents=True, exist_ok=True)
     summary_path.write_text(json.dumps(summary_payload, indent=2), encoding="utf-8")
     print(f"[SUMMARY] -> {summary_path}")
 

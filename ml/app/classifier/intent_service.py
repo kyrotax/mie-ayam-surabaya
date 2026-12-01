@@ -50,8 +50,12 @@ class IntentClassifierService:
         artifact = joblib.load(resolved_path)
 
         if isinstance(artifact, dict):
-            self.vectorizer = artifact["vectorizer"]
-            self.model = artifact["model"]
+            if "pipeline" in artifact and artifact["pipeline"] is not None:
+                self.vectorizer = None
+                self.model = artifact["pipeline"]
+            else:
+                self.vectorizer = artifact.get("vectorizer")
+                self.model = artifact["model"]
             self.labels = [str(lbl) for lbl in artifact.get("labels", self.model.classes_)]
             self.model_name = artifact.get("model_name", "TF-IDF + Linear SVM")
         else:

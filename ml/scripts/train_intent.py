@@ -26,7 +26,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score, classification_report, f1_score
 from sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split
-from sklearn.pipeline import Pipeline
+from sklearn.pipeline import FeatureUnion, Pipeline
 from sklearn.svm import LinearSVC
 
 ML_DIR = Path(__file__).resolve().parents[1]
@@ -69,7 +69,7 @@ def load_dataset(dataset_path: Path) -> tuple[list[str], list[str]]:
     return texts, labels
 
 
-def _make_vectorizer() -> TfidfVectorizer:
+def _make_word_vectorizer() -> TfidfVectorizer:
     return TfidfVectorizer(
         ngram_range=(1, 2),
         sublinear_tf=True,
@@ -78,10 +78,42 @@ def _make_vectorizer() -> TfidfVectorizer:
     )
 
 
-def _candidate_estimators() -> list[tuple[str, object]]:
+def _make_word_char_vectorizer() -> FeatureUnion:
+    return FeatureUnion(
+        [
+            (
+                "word",
+                TfidfVectorizer(
+                    ngram_range=(1, 2),
+                    sublinear_tf=True,
+                    min_df=1,
+                    max_df=0.95,
+                ),
+            ),
+            (
+                "char_wb",
+                TfidfVectorizer(
+                    analyzer="char_wb",
+                    ngram_range=(3, 5),
+                    sublinear_tf=True,
+                    min_df=2,
+                    max_df=0.95,
+                ),
+            ),
+        ]
+    )
+
+
+def _make_vectorizer() -> FeatureUnion:
+    return _make_word_char_vectorizer()
+
+
+def _candidate_specs() -> list[tuple[str, object, object]]:
+    """Daftar kandidat (nama, vectorizer_factory, estimator) untuk seleksi via 5-Fold CV."""
     return [
         (
-            "TF-IDF + Logistic Regression (balanced)",
+            "Word TF-IDF + Logistic Regression (C=2.0, balanced)",
+            _make_word_vectorizer,
             LogisticRegression(
                 C=2.0,
                 max_iter=1000,
@@ -90,20 +122,52 @@ def _candidate_estimators() -> list[tuple[str, object]]:
             ),
         ),
         (
-            "TF-IDF + Calibrated Linear SVM (C=1.0, balanced)",
+            "Word TF-IDF + Calibrated Linear SVM (C=1.0, balanced)",
+            _make_word_vectorizer,
             CalibratedClassifierCV(
                 estimator=LinearSVC(C=1.0, class_weight="balanced", random_state=42),
                 cv=5,
             ),
         ),
         (
-            "TF-IDF + Calibrated Linear SVM (C=2.0, balanced)",
+            "Word+Char TF-IDF + Logistic Regression (C=2.0, balanced)",
+            _make_word_char_vectorizer,
+            LogisticRegression(
+                C=2.0,
+                max_iter=1000,
+                class_weight="balanced",
+                random_state=42,
+            ),
+        ),
+        (
+            "Word+Char TF-IDF + Calibrated Linear SVM (C=0.5, balanced)",
+            _make_word_char_vectorizer,
+            CalibratedClassifierCV(
+                estimator=LinearSVC(C=0.5, class_weight="balanced", random_state=42),
+                cv=5,
+            ),
+        ),
+        (
+            "Word+Char TF-IDF + Calibrated Linear SVM (C=1.0, balanced)",
+            _make_word_char_vectorizer,
+            CalibratedClassifierCV(
+                estimator=LinearSVC(C=1.0, class_weight="balanced", random_state=42),
+                cv=5,
+            ),
+        ),
+        (
+            "Word+Char TF-IDF + Calibrated Linear SVM (C=2.0, balanced)",
+            _make_word_char_vectorizer,
             CalibratedClassifierCV(
                 estimator=LinearSVC(C=2.0, class_weight="balanced", random_state=42),
                 cv=5,
             ),
         ),
     ]
+
+
+def _candidate_estimators() -> list[tuple[str, object]]:
+    return [(name, est) for name, _, est in _candidate_specs()]
 
 
 def train_and_evaluate(
@@ -136,24 +200,26 @@ def train_and_evaluate(
     skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
     best_score = -1.0
     best_name = ""
+    best_vec_factory = None
     best_estimator = None
 
     print("\n--- Stratified 5-Fold Cross-Validation (Train Split) ---")
-    for name, est in _candidate_estimators():
-        cv_pipe = Pipeline([("tfidf", _make_vectorizer()), ("clf", clone(est))])
+    for name, vec_factory, est in _candidate_specs():
+        cv_pipe = Pipeline([("tfidf", vec_factory()), ("clf", clone(est))])
         cv_scores = cross_val_score(cv_pipe, X_train, y_train, cv=skf, scoring="f1_macro")
         mean_cv = float(cv_scores.mean())
         std_cv = float(cv_scores.std())
-        print(f"  {name:<50} | CV Macro-F1: {mean_cv:.4f} (+/- {std_cv:.4f})")
+        print(f"  {name:<58} | CV Macro-F1: {mean_cv:.4f} (+/- {std_cv:.4f})")
         if mean_cv > best_score:
             best_score = mean_cv
             best_name = name
+            best_vec_factory = vec_factory
             best_estimator = est
 
-    assert best_estimator is not None
+    assert best_estimator is not None and best_vec_factory is not None
 
-    # Evaluasi holdout test (fit TfidfVectorizer & model HANYA pada X_train)
-    eval_vectorizer = _make_vectorizer()
+    # Evaluasi holdout test (fit vectorizer & model HANYA pada X_train)
+    eval_vectorizer = best_vec_factory()
     X_train_vec = eval_vectorizer.fit_transform(X_train)
     X_test_vec = eval_vectorizer.transform(X_test)
 
@@ -178,7 +244,7 @@ def train_and_evaluate(
     print(report_text)
 
     # Fit produksi pada seluruh dataset bersih
-    prod_vectorizer = _make_vectorizer()
+    prod_vectorizer = best_vec_factory()
     X_all_vec = prod_vectorizer.fit_transform(texts)
     prod_model = clone(best_estimator)
     prod_model.fit(X_all_vec, labels)

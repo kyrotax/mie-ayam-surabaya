@@ -59,7 +59,7 @@ harga seporsi mie ayam ceker piro,tanya_produk
 kalau pesan buat diambil jam 12 bisa?,pemesanan
 min mau tanya mau pesan mie ayam original 3 bungkus bawa pulang ya min,pemesanan
 tadi pesen pedas tapi dikasih yang manis gimana sih min,keluhan
-kalau mau komplain atau pesan antar hubungi mana,pemesanan
+kalau mau pesan antar hubungi nomor mana,pemesanan
 pesen air mineral 3 sama mie ayam original 3 porsi bungkus,pemesanan
 es batunya udah mencair semua jadi hambar,keluhan
 min tolong dicek ini kuah baksonya tumpah,keluhan
@@ -292,7 +292,7 @@ buka tiap hari senin sampai minggu?,operasional
 makanannya datang udah dingin banget,keluhan
 misi saya mau pesen delivery order bayar pake qris bs? kak,pemesanan
 harga emas antam hari ini naik atau turun,oot
-kalau beli 10 porsi ada potongan harga?,pemesanan
+kalau beli 10 porsi ada potongan harga?,tanya_produk
 pelayannya jutek banget pas saya tanya,keluhan
 kecewa banget hari ini kuahnya dingin dan hambar,keluhan
 kecewa banget porsinya makin sedikit sekarang,keluhan
@@ -440,7 +440,7 @@ pesen mie ayam ceker loro gak pake daun bawang ya cak,pemesanan
 ok kak noted,oot
 gimana cara bikin akun instagram bisnis ya kak?,oot
 misi apakah ada pilihan mie yamin manis gurih?,tanya_produk
-min mau pesan porsi banyak dapet potongan harga gak?,pemesanan
+min mau pesan porsi banyak dapet potongan harga gak?,tanya_produk
 bisa pesan antar ke daerah buduran sidoarjo gak min?,pemesanan
 ada kuah kaldu sapi atau kuah kaldu ayam min? terimakasih,tanya_produk
 lagu galau yang lagi viral apa ya,oot
@@ -550,3 +550,373 @@ misi bisa delivery ke daerah jetis sidoarjo gak? min,pemesanan
 kuahnya tumpah semua di plastik pas nyampe,keluhan
 tokonya tutup hari apa aja tiap minggu,operasional
 kuah kaldunya hari ini asin banget kebangetan gak bisa kemakan,keluhan
+pagi kak,oot
+siang min,oot
+selamat sore kak,oot
+malam min,oot
+malam cak,oot
+permisi kak,oot
+halo min,oot
+hai kak,oot
+p kak,oot
+ping min,oot
+assalamualaikum kak,oot
+waalaikumsalam min,oot
+pagi admin,oot
+selamat pagi semuanya,oot
+makasih min,oot
+terima kasih banyak kak,oot
+suwun cak,oot
+nuwun sewu mas,oot
+siap makasih infonya,oot
+oke siap min,oot
+sip mantap kak,oot
+noted makasih,oot
+iya sama sama kak,oot
+salam kenal min,oot
+halo cak pie kabare,oot
+sehat selalu ya min,oot
+sukses terus warungnya,oot
+cuaca surabaya besok kira kira hujan gak,oot
+prakiraan cuaca sidoarjo malam ini gimana,oot
+di surabaya lagi mendung atau cerah ya,oot
+surabaya hari ini panas banget ya min,oot
+bmkg surabaya besok ada potensi hujan gak,oot
+besok surabaya hujan deras gak ya,oot
+info macet tol waru surabaya hari ini,oot
+malam ini surabaya banjir gak ya,oot
+suhu udara di sidoarjo siang ini berapa derajat,oot
+tanggal berapa lebaran idul fitri tahun ini,oot
+timnas indonesia main jam berapa malam ini,oot
+jadwal liga 1 persebaya minggu ini kapan,oot
+skor akhir pertandingan bola semalam berapa,oot
+siapa menteri keuangan indonesia sekarang,oot
+kapan pemilu presiden berikutnya digelar,oot
+harga bitcoin hari ini turun apa naik,oot
+kurs yen ke rupiah sekarang berapa,oot
+tolong bantu kerjakan pr matematika dong,oot
+rumus luas permukaan tabung apa ya,oot
+jelasin cara kerja api rest dong min,oot
+error python modulenotfounderror cara atasinya gimana,oot
+rekomendasi tempat nongkrong asik di surabaya,oot
+kuliner bakso enak di malang dimana ya,oot
+wisata keluarga di trawas yang bagus apa,oot
+lowongan kerja kasir atau pelayan masih ada gak,oot
+min buka loker part time buat mahasiswa gak,oot
+cara daftar gofood merchant untuk pemula,oot
+cara bikin mie kenyal anti gagal ala abang abang,oot
+spill resep minyak ayam bawang yang wangi dong,oot
+buatkan caption tiktok jualan makanan biar fyp,oot
+kata kata mutiara hari senin dong min,oot
+bisa bahasa jawa halus gak min,oot
+kamu pakai ai apa sih min,oot
+halo ini chat sama admin asli apa bot,oot
+prediksi shio tahun ini apa aja,oot
+cuaca malam ini di surabaya dingin gak,oot
+besok di sidoarjo tanggal berapa ya min,oot
+jadwal sholat maghrib surabaya hari ini jam berapa,oot
+arti kata suroboyoan cak sama rek itu apa,oot
+kalau minta kuahnya dipisah bungkus plastik bisa gak,tanya_produk
+kuah sama mie nya bisa dibungkus terpisah,tanya_produk
+boleh request tanpa daun bawang dan sawi gak,tanya_produk
+bisa pesan tanpa micin atau penyedap gak,tanya_produk
+kalau gak pake sambal sama sekali bisa kan,tanya_produk
+mie ayamnya aman buat anak kecil yang gak suka pedas,tanya_produk
+level pedas paling tinggi seberapa pedas ya,tanya_produk
+sambalnya pedes banget atau masih wajar,tanya_produk
+rasa kuahnya cenderung asin gurih atau manis,tanya_produk
+bumbu ayamnya manis kecap atau asin gurih,tanya_produk
+porsinya bikin kenyang atau agak sedikit ya,tanya_produk
+kalau dibawa perjalanan 2 jam masih tahan gak kuahnya,tanya_produk
+bisa tahan berapa lama kalau belum langsung dimakan,tanya_produk
+kalau beli banyak buat acara ada diskon gak,tanya_produk
+beli 15 porsi dapet potongan harga gak min,tanya_produk
+ada promo khusus jumat berkah atau weekend gak,tanya_produk
+kalau pesan pakai kuah ekstra kena biaya tambahan gak,tanya_produk
+minta tambah daun bawang banyak boleh gak,tanya_produk
+daftar menu,tanya_produk
+list harga,tanya_produk
+menu ready,tanya_produk
+harga mak,tanya_produk
+rego mp piro,tanya_produk
+mb regane piro,tanya_produk
+ma regane piro,tanya_produk
+ceker onok ta,tanya_produk
+es teler onok,tanya_produk
+es teh piro,tanya_produk
+air mineral piro,tanya_produk
+pangsit isi brp,tanya_produk
+menu favorit opo,tanya_produk
+halal gak,tanya_produk
+mie ayam brp,tanya_produk
+stok mb aman,tanya_produk
+mie ayamnya pake daging ayam bagian dada atau paha,tanya_produk
+baksonya homemade atau beli jadi,tanya_produk
+pangsit basahnya pakai isian ayam atau udang,tanya_produk
+ceker ayamnya dimasak bumbu apa kak,tanya_produk
+es telernya pakai santan atau susu,tanya_produk
+ukuran gelas es tehnya besar apa sedang,tanya_produk
+teh hangatnya pakai gula asli kan ya,tanya_produk
+ada opsi mie goreng atau cuma mie kuah,tanya_produk
+varian topping tambahannya apa saja ya,tanya_produk
+bisa tambah bakso 2 biji aja gak,tanya_produk
+harga tambahan pangsit goreng seporsi berapa,tanya_produk
+mie ayam komplit isinya dapet apa aja sih,tanya_produk
+bedanya mie ayam biasa sama pangsit apa,tanya_produk
+porsi jumbo nambah berapa ribu,tanya_produk
+menu yang paling best seller disini apa,tanya_produk
+cekernya empuk banget apa masih agak kenyal,tanya_produk
+kuahnya pakai kaldu ayam asli kan,tanya_produk
+mie nya halal mui gak kak,tanya_produk
+kalau tanpa bakso cuma mie sama pangsit berapa,tanya_produk
+minuman selain es teh sama es jeruk ada apa lagi,tanya_produk
+es jeruknya pakai jeruk peras asli bukan sirup kan,tanya_produk
+stok mie ayam komplit sore ini masih ada,tanya_produk
+pangsit rebus hari ini ready gak cak,tanya_produk
+ada menu frozen buat stok di rumah gak,tanya_produk
+bisa request mie nya agak lembek buat lansia gak,tanya_produk
+sambalnya dipisah di plastik kecil kan,tanya_produk
+mie yamin manisnya ada stok gak hari ini,tanya_produk
+gorengan tahu atau kerupuk tersedia gak,tanya_produk
+pesan mak 2,pemesanan
+order mp 3,pemesanan
+psn mb 1 es teh 1,pemesanan
+mau pesen,pemesanan
+cara order,pemesanan
+format order,pemesanan
+link gofood,pemesanan
+bisa cod,pemesanan
+bayar qris bisa,pemesanan
+ongkir brp,pemesanan
+pesen ma loro bungkus,pemesanan
+tuku mie ayam komplit telu cak,pemesanan
+aku arep pesen mb siji karo es jeruk siji,pemesanan
+tolong siapno mp loro gawe jam rolas,pemesanan
+min mau order mie ayam 4 porsi dibungkus ya,pemesanan
+pesan mie ayam bakso 2 sama es teler 2 kirim ke rungkut,pemesanan
+order mie ayam pangsit 1 gak pake sawi kuah pisah ya,pemesanan
+kak catat pesanan ya mie ayam biasa 3 porsi ambil jam 4,pemesanan
+mau pesen lagi nambah es teh manis 3 gelas ke meja 5,pemesanan
+bisa pesen sekarang buat diambil nanti malem jam 7,pemesanan
+mau keep 5 porsi mak dulu biar gak kehabisan,pemesanan
+order 2 mak pedes sedang 1 gak pedes ya min,pemesanan
+pesen 1 porsi mie ayam ceker bungkus karet dua ya,pemesanan
+tolong bikinin mie ayam bakso 3 porsi kuah dipisah semua,pemesanan
+mau ambil pesanan langsung ke warung jam 1 siang bisa,pemesanan
+titip pesen lewat wa dulu nanti suamiku yang ambil,pemesanan
+bisa delivery order ke daerah sidoarjo kota gak,pemesanan
+kirim ke aloha waru kena ongkir berapa min,pemesanan
+minimal order buat pesan antar berapa porsi,pemesanan
+pakai kurir sendiri atau gosend ya kirimnya,pemesanan
+di gofood nama warungnya mie ayam surabaya ya,pemesanan
+bisa checkout lewat grabfood atau shopeefood,pemesanan
+kok di shopeefood warungnya lagi tutup ya padahal mau pesan,pemesanan
+ongkir kirim ke buduran berapa ribu kak,pemesanan
+kalau pesan 10 porsi ke kantor free ongkir gak,pemesanan
+kirim ke sepanjang taman sidoarjo nyampe gak,pemesanan
+bisa kirim pakai grabexpress kalau pesen banyak,pemesanan
+pesan antar malam ini masih bisa diantar gak,pemesanan
+bayar pakai qris di tempat atau pas kurir datang,pemesanan
+minta barcode qris nya dong min mau bayar pesanan,pemesanan
+transfer bca atau bri bisa kan buat bayar order,pemesanan
+kirim nomor rekeningnya min saya mau transfer sekarang,pemesanan
+sudah saya transfer ya min ini bukti pembayarannya,pemesanan
+kalau pesan catering 50 porsi buat pengajian bisa,pemesanan
+mau booking 3 meja untuk 12 orang besok malam jam 7,pemesanan
+reservasi tempat buat buka bersama 10 orang bisa gak,pemesanan
+untuk pesanan 40 kotak acara kantor harus h minus berapa,pemesanan
+cara pesan buat acara hajatan 100 porsi gimana alurnya,pemesanan
+pesan 25 porsi buat jumat berkah bisa diantar jam 11,pemesanan
+bisa bayar cash on delivery pas pesanan nyampe rumah,pemesanan
+apakah melayani pembayaran pakai ovo atau dana,pemesanan
+gimana langkah pesan lewat website atau whatsapp ini,pemesanan
+mau konfirmasi order atas nama rina 4 porsi sudah transfer,pemesanan
+pesen mak 1 mb 1 gak pake sambal ambil di warung,pemesanan
+bisa order duluan biar sampe warung tinggal makan gak,pemesanan
+sy mau pesan 6 porsi mie ayam pangsit buat jam 6 sore,pemesanan
+kalo order via wa bayarnya transfer dulu atau pas dianter,pemesanan
+mau tambah orderan ceker 2 porsi lagi buat meja 3,pemesanan
+pesen es teler 2 bungkus kirim ke pondok jati ya min,pemesanan
+cara pesan lewat gofood gimana ya kak,pemesanan
+mau pesen nasi kotak atau paketan mie ayam 20 box,pemesanan
+kakak tolong buatkan 2 porsi mie ayam kuahnya dipisah ya,pemesanan
+order mie ayam bakso 1 komplit 1 kirim ke magersari,pemesanan
+ongkos kirim ke gedangan sidoarjo berapa ya min,pemesanan
+bisa kirim ke daerah sukodono gak kak,pemesanan
+kalau pesan sekarang kira kira diantar jam berapa ya,pemesanan
+bisa pesan via grabfood buat dikirim ke hotel,pemesanan
+tolong keep in 3 porsi mie ayam ceker ya aku otw,pemesanan
+mau dp buat pesanan rombongan besok lewat transfer mana,pemesanan
+order 3 ma pedes 2 gak pedes ya cak,pemesanan
+mau beli bungkus 4 porsi buat makan malam keluarga,pemesanan
+bisa request jam antar sore sekitar jam 4 gak kak,pemesanan
+pesen 2 mak sama 2 es teh dikirim ke kantor kecamatan,pemesanan
+kalau ambil sendiri pesennya lewat wa atau langsung disana,pemesanan
+apakah masih bisa terima orderan catering untuk minggu ini,pemesanan
+sy mau pesen 2 porsi mp goreng kuahnya dipisah ya,pemesanan
+bisa bayar pakai shopeepay atau gopay di kasir gak,pemesanan
+pesan 5 porsi mie ayam biasa tanpa daun bawang semua ya,pemesanan
+minta tolong disiapin orderan atas nama andi jam 12 siang,pemesanan
+bisa kirim pesanan ke perumahan pondok mutiara sidoarjo,pemesanan
+kalau order lewat whatsapp formatnya apa aja yang diisi,pemesanan
+mau booking tempat untuk arisan ibu ibu 15 orang,pemesanan
+saya mau pesan 3 porsi mie ayam bakso dianter ke rumah,pemesanan
+psn ma 2 es jeruk 2 buat bungkus,pemesanan
+jam buka,operasional
+jam tutup,operasional
+alamat,operasional
+lokasi,operasional
+shareloc,operasional
+buka gak,operasional
+hari ini buka,operasional
+besok prei,operasional
+warung bukak ta,operasional
+saiki bukak,operasional
+bukak sampe jam piro,operasional
+prei dino opo,operasional
+tutup jam piro rek,operasional
+almt lengkap dmn,operasional
+lokasine nang ndi cak,operasional
+cedek endi warunge,operasional
+warunge sik bukak ta bengi iki,operasional
+sesuk bukak jam piro min,operasional
+dino minggu tetep bukak opo tutup,operasional
+ngko bengi tutup jam piro,operasional
+pagi ini jam 9 udah ready buka belum,operasional
+kalau malam jam setengah 9 masih buka gak,operasional
+pas jam sholat jumat warungnya tutup sebentar apa buka terus,operasional
+hari raya idul adha warungnya libur berapa hari,operasional
+tanggal merah besok buka seperti biasa kan,operasional
+weekend sabtu minggu jam bukanya beda gak,operasional
+sekarang masih nerima pembeli makan di tempat gak,operasional
+last order untuk dine in maksimal jam berapa ya,operasional
+kalau datang jam 8 malam masih kebagian makan di tempat,operasional
+warung liburnya rutin hari apa tiap bulan,operasional
+hari ini buka full sampai malam atau tutup cepet,operasional
+shareloc google maps warungnya dong kak,operasional
+patokannya dari taman pinang indah sebelah mana,operasional
+kalau dari terminal bungurasih naik apa ke warung,operasional
+dari stasiun sidoarjo jauh gak ke lokasi warung,operasional
+nama titik di google maps nya apa biar gak salah jalan,operasional
+warungnya masuk gang atau persis pinggir jalan raya,operasional
+sebelah warung ada toko apa buat patokan,operasional
+ada cabang di daerah surabaya timur atau barat gak,operasional
+apakah buka cabang lain di luar sidoarjo,operasional
+alamat cabang pusatnya dimana ya kak,operasional
+bisa makan di tempat rombongan 15 orang muat gak,operasional
+di warung ada ruangan ber ac gak buat makan,operasional
+mejanya banyak gak atau tempatnya kecil,operasional
+parkir mobil di pinggir jalan aman gak ada tukang parkir,operasional
+parkiran sepeda motor muat banyak gak,operasional
+tersedia wastafel cuci tangan sama toilet bersih gak,operasional
+ada musholla kecil buat sholat di area warung,operasional
+tersedia wifi gratis atau colokan buat makan di tempat,operasional
+jam segini di warung antriannya lagi panjang gak,operasional
+biasanya jam rame pengunjung jam berapa aja min,operasional
+kalau take away langsung ke warung nunggu lama gak,operasional
+kursi buat bayi atau anak kecil ada gak di warung,operasional
+nang ndi panggone warung mie ayam iki,operasional
+jam operasional hari minggu mulai jam berapa,operasional
+apakah warung buka setiap hari termasuk tanggal merah,operasional
+kalau datang pagi jam 8 udah buka belum ya,operasional
+ancere warung sebelah selatan atau utara jalan,operasional
+bisa parkir mobil keluarga di depan warung gak,operasional
+tempat duduknya lesehan apa pakai kursi meja,operasional
+hari lebaran ketupat udah mulai buka lagi kan,operasional
+warungnya deket alun alun sidoarjo ya kak,operasional
+jam istirahat siang tetap buka melayani dine in kan,operasional
+kalau hujan lebat akses jalan depan warung banjir gak,operasional
+malam takbiran warungnya tutup jam berapa ya,operasional
+dari exit tol sidoarjo ke warung butuh berapa menit,operasional
+di google maps ketik mie ayam surabaya taman pinang ya,operasional
+ada nomor telepon atau wa warung yang aktif,operasional
+sekarang warung lagi penuh banget gak mejanya,operasional
+buka cabang baru di waru atau rungkut gak min,operasional
+jam 10 malam masih buka gak atau udah tutup,operasional
+tempat makannya ramah anak dan keluarga gak,operasional
+kalau senin besok warung tetap bukak normal kan,operasional
+buka dari jam berapa pagi sampai jam berapa malam,operasional
+lokasi persisnya di blok mana perumahan taman pinang,operasional
+tempatnya indoor ber kipas atau outdoor terbuka,operasional
+kalau malem minggu antriannya suwe gak cak,operasional
+hari rabu depan warungnya libur atau buka seperti biasa,operasional
+masih nerima tamu makan di tempat sampai jam berapa,operasional
+jam 9 pagi pas buka semua menu langsung siap kan,operasional
+apakah tersedia tempat parkir khusus sepeda motor,operasional
+kapan jadwal buka normal kembali setelah libur lebaran,operasional
+dari bundaran taman pinang belok kiri atau kanan,operasional
+sekarang lagi rame pembeli gak di warung,operasional
+warungnya sebelah kanan jalan kalau dari surabaya ya,operasional
+suwe pol,keluhan
+pesenan salah,keluhan
+kuah tumpah,keluhan
+mie ne adem,keluhan
+asin banget,keluhan
+kurang satu porsi,keluhan
+kok suwe men pesenanku gak teko teko,keluhan
+iki piye cak pesenane keliru kabeh,keluhan
+mie ayame adem pol koyok wis suwe,keluhan
+kuah e tumpah nang plastik kabeh,keluhan
+rasane keasinan banget gak iso dipangan,keluhan
+ceker e atos banget durung empuk,keluhan
+pelayane judes gak ramah blas,keluhan
+kembalianku kurang sepuluh ewu mau,keluhan
+pesenane kurang siji porsi cak,keluhan
+sambel e kok gak onok nang bungkusane,keluhan
+min saya sudah tunggu 1 jam lebih pesanan belum dikirim juga,keluhan
+driver ojolnya nunggu lama banget katanya belum dimasak,keluhan
+pesan 4 porsi mie ayam bakso yang datang cuma 3 porsi,keluhan
+minta gak pake daun bawang malah dikasih penuh daun bawang,keluhan
+pesan mie ayam pangsit goreng tapi dikasihnya pangsit rebus,keluhan
+pesan es teh manis tapi yang dibungkus malah es jeruk,keluhan
+kuahnya bocor di plastik sampai membasahi semua makanan,keluhan
+tutup gelas es tehnya gak rapet jadi tumpah di kantong,keluhan
+mie nya lembek banget kayak udah terlalu lama direbus,keluhan
+kuahnya udah dingin banget dan rasanya hambar,keluhan
+ayam suwirnya bau agak asem kayak kurang fresh,keluhan
+baksonya keras dan rasanya agak tengik,keluhan
+pangsit gorengnya udah melempem dan berminyak banget,keluhan
+mangkok dan sendoknya masih agak berminyak kurang bersih,keluhan
+ada lalat atau semut di dalam bungkus mie ayamnya,keluhan
+tadi di warung mejanya kotor bekas orang makan gak langsung dilap,keluhan
+kasirnya salah hitung totalan saya kelebihan bayar 15 ribu,keluhan
+tadi bayar pakai qris dua kali kepotong saldonya tolong dicek,keluhan
+harga yang ditagih di nota lebih mahal dari daftar harga,keluhan
+pelayanannya lambat banget padahal warung lagi gak terlalu rame,keluhan
+saya tanya baik baik malah dijawab ketus sama masnya,keluhan
+pesanan lewat wa dari tadi dicuekin gak dibalas balas,keluhan
+sumpit sama sendok plastiknya gak dikasih sama sekali,keluhan
+sambal sama sausnya ketinggalan gak dimasukin ke kantong,keluhan
+minta kuah dipisah tapi pas dibuka udah tercampur jadi lembek,keluhan
+porsi ayamnya hari ini dikit banget cuma beberapa potong kecil,keluhan
+mie nya masih agak mentah keras di tengahnya,keluhan
+es telernya kebanyakan es batu isiannya hampir gak ada,keluhan
+tolong diperbaiki kualitasnya hari ini bener bener mengecewakan,keluhan
+kecewa berat baru pertama beli udah dapet yang dingin dan salah menu,keluhan
+mohon maaf min mie ayamnya keasinan parah hari ini,keluhan
+pesenan saya salah tulis jadi dikasih porsi biasa bukan komplit,keluhan
+tadi pesen gak pedes tapi sambelnya dicampur banyak banget,keluhan
+masaknya terlalu lama antri 40 menit cuma buat 2 mangkok,keluhan
+kuah kaldunya bau gosong agak pahit rasanya,keluhan
+sawi di mie ayamnya masih ada ulat kecilnya tolong dicek,keluhan
+bakso uratnya keras banget susah digigit kayak kurang rebus,keluhan
+saya pesan air mineral tapi tidak dikirim dalam kantong,keluhan
+min ini gimana dong pesanan saya tertukar dengan pembeli lain,keluhan
+kembalian uangnya kurang 20 ribu pas saya cek di rumah,keluhan
+kasirnya jutek pas saya minta struk pembayaran,keluhan
+mie nya putus putus hancur semua pas sampai rumah,keluhan
+ayamnya dingin banget padahal baru aja diambil dari warung,keluhan
+kecewa pangsit basahnya robek semua isiannya keluar,keluhan
+es jeruknya pahit banget kebanyakan biji atau kulitnya,keluhan
+sayang banget langganan lama tapi hari ini porsinya menyusut drastis,keluhan
+mangkok plastik panasnya penyok terus bocor di jalan,keluhan
+kenapa pesanan gofood saya dicancel sepihak tanpa konfirmasi,keluhan
+tadi makan di tempat lama banget keluarnya padahal cuma pesen es teh,keluhan
+saya komplain kuah mie nya tumpah dan mie nya benyek,keluhan
+rasa sambalnya aneh hari ini asam dan menyengat,keluhan
+ceker lunaknya kok masih alot banget gak bisa dimakan,keluhan
+uang kembalian yang dikasih kasir ada yang robek dan kurang,keluhan
+meja nomor 4 banyak semut dan lengket belum dibersihkan,keluhan
+tolong bilangin ke dapur jangan terlalu banyak garam di kuahnya,keluhan
+pesanan datang telat 50 menit dari estimasi awal,keluhan
+min kok saya transfer udah sukses tapi dibilang belum masuk,keluhan
