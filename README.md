@@ -10,19 +10,180 @@ Monorepo arsitektur sistem Mie Ayam Surabaya.
 
 ---
 
-## Dashboard Admin (Fase 2: Frontend Dummy)
+## Cara Menjalankan Secara Lokal
 
-Dashboard Admin dirancang mobile-first untuk memvalidasi alur operasional dan interaksi pengguna (Owner & Kasir) sebelum disambungkan ke backend API di fase berikutnya.
+### 1. Prasyarat
+- **Python 3.12+** dan `pip` (untuk backend ML FastAPI & pipeline OCR/Active Learning)
+- **Node.js 18+ / 20+** dan `npm` (untuk frontend Web Next.js & Prisma SQLite)
+- **Git**
 
-### 1. Cara Menjalankan
+### 2. Setup Environment & Database (Sekali di Awal)
+
+#### A. Install Dependencies Backend ML (`ml/`)
+Disarankan menggunakan virtual environment (`.venv`) di root repo atau di dalam `ml/`:
+
+**Windows (PowerShell):**
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -r ml/requirements.txt
+```
+
+**Linux / macOS:**
 ```bash
-# Masuk ke direktori web
-cd web
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+pip install -r ml/requirements.txt
+```
 
-# Jalankan server pengembangan
+#### B. Konfigurasi `ml/.env`
+Salin `ml/.env.example` menjadi `ml/.env`:
+
+```powershell
+# Windows (PowerShell)
+Copy-Item ml/.env.example ml/.env
+```
+```bash
+# Linux / macOS
+cp ml/.env.example ml/.env
+```
+
+Isi bawaan `ml/.env.example`:
+```env
+ML_API_KEY=your_ml_service_secret_key
+REQUIRE_API_KEY=false
+AIR_MINERAL_PRICE=5000
+SYNC_CATALOG_FROM_PRISMA=false
+PORT=8000
+```
+- Jika `REQUIRE_API_KEY=false` dan `ML_API_KEY` masih berupa placeholder (`your_ml_service_secret_key`), endpoint ML dapat diakses lokal tanpa header `X-API-Key`.
+- Jika `REQUIRE_API_KEY=true` (atau `ML_API_KEY` diubah ke kunci rahasia asli), nilai `ML_API_KEY` di `ml/.env` **harus sama persis** dengan `ML_API_KEY` di `web/.env`.
+
+#### C. Install Dependencies & Konfigurasi `web/.env`
+```bash
+cd web
+npm install
+```
+
+Salin `web/.env.example` menjadi `web/.env`:
+```powershell
+# Windows (PowerShell, dari folder web/)
+Copy-Item .env.example .env
+```
+```bash
+# Linux / macOS (dari folder web/)
+cp .env.example .env
+```
+
+Pastikan variabel penting berikut tersedia di `web/.env`:
+```env
+NEXT_PUBLIC_APP_URL=http://localhost:3000
+DATABASE_URL="file:./dev.db"
+NEXT_PUBLIC_DUMMY_MODE=true
+ML_SERVICE_URL=http://127.0.0.1:8000
+ML_API_KEY=your_ml_service_secret_key
+```
+
+#### D. Setup & Seed Database Prisma SQLite (`web/`)
+Jalankan dari folder `web/`:
+```bash
+npx prisma generate
+npx prisma db push
+node prisma/seed.js
+```
+> [!NOTE]
+> **Catatan Windows:** Jika muncul error `EPERM` pada `query_engine-windows.dll.node` saat menjalankan `npx prisma generate`, hentikan terlebih dahulu dev server Next.js (`npm run dev`) atau proses Node.js yang sedang berjalan, lalu jalankan ulang perintah di atas.
+
+---
+
+### 3. Menjalankan 2 Server Secara Bersamaan (2 Terminal)
+
+Buka **2 terminal terpisah** (aktifkan `.venv` pada Terminal 1 jika memakai virtual environment):
+
+**Terminal 1 — Backend ML FastAPI (Port `8000`):**
+```bash
+cd ml
+uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+```
+*(Di Windows jika `uvicorn` tidak langsung dikenali di PATH atau memakai Python Launcher: `py -3.12 -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload`.)*
+
+Verifikasi service ML aktif dengan membuka `http://127.0.0.1:8000/health` di browser atau terminal:
+```bash
+curl http://127.0.0.1:8000/health
+```
+
+**Terminal 2 — Frontend Web Next.js (Port `3000`):**
+```bash
+cd web
 npm run dev
 ```
-Buka browser di `http://localhost:3000/admin`. Tidak ada tautan publik dari situs company profile menuju dashboard ini.
+Akses aplikasi melalui browser:
+- Company Profile: `http://localhost:3000`
+- Dashboard Admin: `http://localhost:3000/admin`
+
+---
+
+### 4. Halaman & Alur Uji Utama + Tahap 4 (Active Learning)
+
+1. **Scan & Ekstraksi Nota Kasir (`/admin/pesanan/baru`)**
+   - Masuk melalui `/admin/login` (gunakan kredensial demo di bawah).
+   - Buka `/admin/pesanan/baru`, unggah atau ambil foto nota tulisan tangan.
+   - Periksa dan koreksi hasil ekstraksi di halaman Review, lalu **Simpan Pesanan**.
+   - Koreksi kasir otomatis disimpan ke ruang karantina lokal `ml/data/feedback_staging/`.
+
+2. **Kurasi Sampel OCR di UI (`/admin/kurasi-ocr`)**
+   - Buka `/admin/kurasi-ocr` untuk meninjau *preview crop* koreksi dari kasir.
+   - Pilih **Approve** (dapat disertai koreksi label ke salah satu dari 14 kelas resmi) atau **Reject** jika crop buram/terpotong.
+   - Target kuota minimal sebelum retrain adalah **`>= 50` sampel `approved`**.
+
+3. **CLI Kurasi & Retrain Ber-Gate (Tahap 4)**
+   Jalankan dari folder `ml/` (gunakan `py -3.12` jika tidak memakai `.venv` aktif):
+   ```bash
+   cd ml
+
+   # Lihat ringkasan kuota & status feedback_staging
+   python scripts/curate_feedback_staging.py stats
+
+   # Lihat daftar sampel pending
+   python scripts/curate_feedback_staging.py list --status pending
+
+   # Approve / reject sampel tertentu via CLI (opsional)
+   python scripts/curate_feedback_staging.py approve <sample_id>
+   python scripts/curate_feedback_staging.py reject <sample_id> --reason crop_terpotong
+
+   # Cek kuota & rencana group-split tanpa training (dry-run)
+   python scripts/retrain_from_feedback.py --dry-run
+
+   # Jalankan retrain berkala dengan Zero-Regression Gate (setelah kuota >= 50 terpenuhi)
+   python scripts/retrain_from_feedback.py
+   ```
+
+---
+
+### 5. Verifikasi & Testing
+
+**Backend ML (dari root repo):**
+```bash
+pytest ml/tests/ -v
+```
+
+**Frontend Web (dari folder `web/`):**
+```bash
+cd web
+npx tsc --noEmit
+npm run build
+```
+
+---
+
+## Dashboard Admin (Fase 2: Frontend Dummy)
+
+Dashboard Admin dirancang mobile-first untuk memvalidasi alur operasional dan interaksi pengguna (Owner & Kasir) sebelum disambungkan penuh ke backend produksi.
+
+### 1. Akses Cepat Dashboard
+Pastikan server Web Next.js (dan ML FastAPI bila menguji ekstraksi/kurasi OCR) sudah berjalan sesuai bagian **Cara Menjalankan Secara Lokal** di atas, lalu buka `http://localhost:3000/admin`. Tidak ada tautan publik dari situs company profile menuju dashboard ini.
 
 ### 2. Akun Demo & Akses
 Kredensial akun demo berikut tersimpan secara lokal di `lib/admin/mock/users.ts`:
