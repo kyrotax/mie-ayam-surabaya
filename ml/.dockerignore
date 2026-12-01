@@ -1,0 +1,14 @@
+.env
+.env.*
+data/
+app/ocr/backups/
+tests/
+__pycache__/
+**/__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.git/
+.venv/
+venv/

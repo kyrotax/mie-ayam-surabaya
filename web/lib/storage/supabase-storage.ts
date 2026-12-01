@@ -1,12 +1,7 @@
 import { supabase } from "@/src/supabaseClient";
 
-export const BUCKET_NAME = "mie-ayam-surabaya";
-export const BUCKET_FALLBACKS = [
-  "mie-ayam-surabaya",
-  "MIE-AYAN-SURABAYA",
-  "MIE-AYAM-SURABAYA",
-  "mie-ayan-surabaya",
-];
+import { BUCKET_FALLBACKS } from "./buckets";
+export { BUCKET_NAME, BUCKET_FALLBACKS } from "./buckets";
 
 /**
  * Uploads a file to Supabase Storage with the required folder structure:

@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import { SiteContent, GalleryItem, Testimonial } from "@/lib/admin/types";
 import { getSiteContentService, updateSiteContentService } from "@/lib/admin/services/content-service";
+import { SettingsBackLink } from "@/components/admin/ui/SettingsBackLink";
 import { PageHeader } from "@/components/admin/ui/PageHeader";
 import { InputField, TextareaField } from "@/components/admin/ui/Field";
 import { useToast } from "@/components/admin/ui/Toast";
@@ -15,8 +16,6 @@ import {
   Trash2,
   ArrowUp,
   ArrowDown,
-  Info,
-  CheckCircle2,
   Home,
   BookOpen,
   MapPin,
@@ -154,7 +153,7 @@ export default function AdminKontenPage() {
       await updateSiteContentService(content);
       setInitialContent(JSON.parse(JSON.stringify(content)));
       setHasChanges(false);
-      sukses("Konten situs berhasil diperbarui.");
+      sukses("Draf konten tersimpan di browser ini.");
     } catch {
       bahaya("Gagal menyimpan perubahan konten.");
     }
@@ -171,6 +170,7 @@ export default function AdminKontenPage() {
   if (isLoading || !content) {
     return (
       <div className="space-y-6">
+        <SettingsBackLink />
         <Skeleton className="h-14 w-1/3" />
         <Skeleton className="h-64 rounded-2xl" />
       </div>
@@ -182,33 +182,30 @@ export default function AdminKontenPage() {
       id: "beranda" as ContentTab,
       label: "Beranda",
       icon: Home,
-      desc: "Hero Section, Galeri Foto, & Ulasan Pelanggan",
     },
     {
       id: "tentang" as ContentTab,
       label: "Tentang warung",
       icon: BookOpen,
-      desc: "Cerita Warung, Sejarah, & Keunggulan",
     },
     {
       id: "kontak" as ContentTab,
       label: "Lokasi dan kontak",
       icon: MapPin,
-      desc: "Alamat, WhatsApp, Instagram, & Maps",
     },
     {
       id: "brand" as ContentTab,
       label: "Identitas situs",
       icon: Globe,
-      desc: "Nama Usaha, Tagline di Header & Footer",
     },
   ];
 
   return (
-    <div className="space-y-6 pb-24">
+    <div className="max-w-6xl space-y-4 pb-4">
+      <SettingsBackLink />
       <PageHeader
         title="Konten situs"
-        description="Kelola tulisan, galeri, lokasi, dan identitas yang tampil pada situs pelanggan."
+        description="Draf perubahan tersimpan di browser ini."
         action={
           <a
             href="/"
@@ -222,98 +219,68 @@ export default function AdminKontenPage() {
         }
       />
 
-      <div className="flex items-center gap-2 rounded-[12px] border border-[#E2D5C5] bg-[#F7F1E9] p-3.5 text-xs text-[#51463E]">
-        <CheckCircle2 className="w-4 h-4 text-[#8B0000] shrink-0" />
-        <span>
-          Setiap perubahan yang disimpan langsung diterapkan ke situs pelanggan.
-        </span>
-      </div>
-
-      {/* Tabs Navigasi Berdasarkan Halaman */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
-        {tabs.map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-            className={`min-h-14 rounded-[12px] border p-3.5 text-left transition-colors ${
-                isActive
-                  ? "bg-[#8B0000] text-white border-[#8B0000] shadow-sm"
-                  : "border-[#DED8D1] bg-white text-[#3F352E] hover:border-[#BDAFA4] hover:bg-[#F7F4F0]"
-              }`}
-            >
-              <div className="flex items-center gap-2 mb-1">
-                <Icon className={`w-4 h-4 ${isActive ? "text-[#FFD700]" : "text-[#8B0000]"}`} />
-                <span className="text-sm font-semibold tracking-[-0.015em]">{tab.label}</span>
-              </div>
-              <p className={`text-[11px] leading-tight line-clamp-1 ${isActive ? "text-white/80" : "text-[#6B4423]"}`}>
-                {tab.desc}
-              </p>
-            </button>
-          );
-        })}
-      </div>
+      <nav aria-label="Bagian konten situs" className="grid grid-cols-2 gap-1 rounded-xl border border-[#D8D1C9] bg-white p-1 sm:flex sm:w-fit">
+        {tabs.map(({ id, label, icon: Icon }) => (
+          <button key={id} type="button" aria-pressed={activeTab === id} onClick={() => setActiveTab(id)}
+            className={`flex min-h-11 items-center gap-2 rounded-lg px-3 text-left text-sm font-medium sm:px-4 ${activeTab === id ? "bg-[#342A24] text-white" : "text-[#62564C] hover:bg-[#F5F1EA]"}`}>
+            <Icon size={16} className="shrink-0" aria-hidden="true" />{label}
+          </button>
+        ))}
+      </nav>
 
       {/* ════════════════ TAB 1: HALAMAN BERANDA ════════════════ */}
       {activeTab === "beranda" && (
-        <div className="space-y-6">
+        <div className="divide-y divide-[#DFD9D1] overflow-hidden rounded-2xl border border-[#D8D1C9] bg-white">
           {/* Card 1: Hero Section */}
-          <div className="space-y-4 rounded-[16px] border border-[#DED8D1] bg-white p-6">
-            <div className="flex items-center justify-between border-b border-[#E7E1DA] pb-3">
+          <div className="space-y-4 px-4 py-5 sm:px-7 sm:py-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="text-lg font-semibold tracking-[-0.025em] text-[#251C17]">Bagian utama situs</h3>
+                <h3 className="text-lg font-semibold tracking-[-0.025em] text-[#251C17]">Sambutan beranda</h3>
                 <p className="text-xs text-[#6B4423]">
-                  Teks sambutan dan deskripsi yang tampil di layar paling pertama saat pengunjung membuka website.
+                  Teks pembuka di bawah judul utama.
                 </p>
               </div>
-              <span className="hidden sm:inline-block px-2.5 py-1 rounded-full text-[10px] font-bold bg-[#FAF0DC] text-[#8B0000] border border-[#D4AF37]/30">
-                Muncul di: Beranda Atas
-              </span>
             </div>
 
             <TextareaField
-              label="Deskripsi Sambutan Hero"
+              label="Teks sambutan"
               rows={3}
               value={content.description}
               onChange={(e) => updateField("description", e.target.value)}
-              helperText="Teks pengantar di bawah judul utama beranda, menjelaskan mie kenyal buatan sendiri dan kelezatan bumbu ayam."
             />
           </div>
 
           {/* Card 2: Galeri Foto Beranda */}
-          <div className="space-y-4 rounded-[16px] border border-[#DED8D1] bg-white p-6">
-            <div className="flex items-center justify-between border-b border-[#E7E1DA] pb-3">
+          <div className="space-y-4 px-4 py-5 sm:px-7 sm:py-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-lg font-semibold tracking-[-0.025em] text-[#251C17]">Galeri beranda</h3>
                 <p className="text-xs text-[#6B4423]">
-                  Foto-foto hidangan dan suasana warung pada carousel slider di halaman beranda.
+                  Atur urutan foto dan deskripsi untuk pembaca layar.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={handleAddGalleryItem}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#8B0000] hover:bg-[#6B0000] text-[#FFF8E7] text-xs font-semibold shadow-xs transition"
+                className="inline-flex min-h-11 items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#8B0000] hover:bg-[#6B0000] text-[#FFF8E7] text-xs font-semibold shadow-xs transition"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Tambah Foto</span>
+                <span>Tambah foto</span>
               </button>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {content.gallery.map((g, idx) => (
                 <div
                   key={g.id}
-                  className="p-4 rounded-2xl bg-[#FAF7F2] border border-[#D4AF37]/20 shadow-xs flex gap-4 items-start"
+                  className="min-w-0 overflow-hidden rounded-xl border border-[#DED8D1] bg-white"
                 >
-                  <div className="w-20 h-20 rounded-xl overflow-hidden bg-white relative shrink-0 border border-[#D4AF37]/20">
-                    <Image src={g.url} alt={g.alt} fill className="object-cover" />
+                  <div className="relative aspect-[2.2] bg-[#F1ECE5]">
+                    <Image src={g.url} alt={g.alt} sizes="(min-width: 1280px) 320px, (min-width: 640px) 45vw, 90vw" fill className="object-cover" />
                   </div>
-                  <div className="flex-1 space-y-2">
+                  <div className="space-y-1 px-3 pt-3">
                     <InputField
-                      label={`Teks Alt Foto #${idx + 1}`}
+                      label={`Deskripsi foto ${idx + 1}`}
                       value={g.alt}
                       onChange={(e) => handleGalleryAltChange(g.id, e.target.value)}
                       placeholder="Deskripsi foto untuk aksesibilitas"
@@ -325,7 +292,7 @@ export default function AdminKontenPage() {
                           type="button"
                           disabled={idx === 0}
                           onClick={() => handleGalleryMove(idx, "up")}
-                          className="p-1 rounded hover:bg-black/5 disabled:opacity-20 text-[#2C1810]"
+                          className="inline-grid h-11 w-11 place-items-center rounded hover:bg-black/5 disabled:opacity-20 text-[#2C1810]"
                           title="Geser posisi naik"
                         >
                           <ArrowUp className="w-3.5 h-3.5" />
@@ -334,7 +301,7 @@ export default function AdminKontenPage() {
                           type="button"
                           disabled={idx === content.gallery.length - 1}
                           onClick={() => handleGalleryMove(idx, "down")}
-                          className="p-1 rounded hover:bg-black/5 disabled:opacity-20 text-[#2C1810]"
+                          className="inline-grid h-11 w-11 place-items-center rounded hover:bg-black/5 disabled:opacity-20 text-[#2C1810]"
                           title="Geser posisi turun"
                         >
                           <ArrowDown className="w-3.5 h-3.5" />
@@ -343,7 +310,7 @@ export default function AdminKontenPage() {
                       <button
                         type="button"
                         onClick={() => handleGalleryDelete(g.id)}
-                        className="p-1 text-[#B42318] hover:bg-[#FBE4E1] rounded transition"
+                        className="inline-grid h-11 w-11 place-items-center text-[#B42318] hover:bg-[#FBE4E1] rounded transition"
                         title="Hapus foto ini"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -356,24 +323,21 @@ export default function AdminKontenPage() {
           </div>
 
           {/* Card 3: Ulasan & Testimoni Pelanggan */}
-          <div className="space-y-4 rounded-[16px] border border-[#DED8D1] bg-white p-6">
-            <div className="flex items-center justify-between border-b border-[#E7E1DA] pb-3">
+          <div className="space-y-4 px-4 py-5 sm:px-7 sm:py-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-lg font-semibold tracking-[-0.025em] text-[#251C17]">Ulasan pelanggan</h3>
                 <p className="text-xs text-[#6B4423]">
-                  Kartu testimoni bintang 5 yang ditampilkan pada slider review pelanggan di beranda.
+                  Nama dan kutipan yang muncul di beranda.
                 </p>
               </div>
-              <span className="hidden sm:inline-block px-2.5 py-1 rounded-full text-[10px] font-bold bg-[#FAF0DC] text-[#8B0000] border border-[#D4AF37]/30">
-                Muncul di: Seksi Testimoni
-              </span>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {content.testimonials.map((t, idx) => (
                 <div
                   key={t.id}
-                  className="p-4 rounded-xl bg-[#FAF7F2] border border-[#D4AF37]/20 shadow-xs space-y-3"
+                  className="space-y-3 rounded-xl bg-[#F8F6F2] p-4"
                 >
                   <InputField
                     label={`Nama Pelanggan #${idx + 1}`}
@@ -395,17 +359,14 @@ export default function AdminKontenPage() {
 
       {/* ════════════════ TAB 2: TENTANG KAMI ════════════════ */}
       {activeTab === "tentang" && (
-        <div className="max-w-3xl space-y-5 rounded-[16px] border border-[#DED8D1] bg-white p-6">
-          <div className="flex items-center justify-between border-b border-[#E7E1DA] pb-3">
+        <div className="max-w-3xl space-y-5 rounded-2xl border border-[#D8D1C9] bg-white p-5 sm:p-7">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-lg font-semibold tracking-[-0.025em] text-[#251C17]">Tentang warung</h3>
               <p className="text-xs text-[#6B4423]">
                 Narasi sejarah, tahun berdirinya warung, dan 3 poin keunggulan utama produk.
               </p>
             </div>
-            <span className="hidden sm:inline-block px-2.5 py-1 rounded-full text-[10px] font-bold bg-[#FAF0DC] text-[#8B0000] border border-[#D4AF37]/30">
-              Muncul di: /tentang & Seksi Tentang
-            </span>
           </div>
 
           <InputField
@@ -447,17 +408,14 @@ export default function AdminKontenPage() {
 
       {/* ════════════════ TAB 3: LOKASI & KONTAK ════════════════ */}
       {activeTab === "kontak" && (
-        <div className="max-w-3xl space-y-5 rounded-[16px] border border-[#DED8D1] bg-white p-6">
-          <div className="flex items-center justify-between border-b border-[#E7E1DA] pb-3">
+        <div className="max-w-3xl space-y-5 rounded-2xl border border-[#D8D1C9] bg-white p-5 sm:p-7">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-lg font-semibold tracking-[-0.025em] text-[#251C17]">Lokasi dan pemesanan</h3>
               <p className="text-xs text-[#6B4423]">
                 Informasi nomor pemesanan WhatsApp, link peta Google Maps, dan akun media sosial resmi.
               </p>
             </div>
-            <span className="hidden sm:inline-block px-2.5 py-1 rounded-full text-[10px] font-bold bg-[#FAF0DC] text-[#8B0000] border border-[#D4AF37]/30">
-              Muncul di: Seksi Lokasi & Footer
-            </span>
           </div>
 
           <InputField
@@ -503,17 +461,14 @@ export default function AdminKontenPage() {
 
       {/* ════════════════ TAB 4: IDENTITAS BRAND ════════════════ */}
       {activeTab === "brand" && (
-        <div className="max-w-3xl space-y-5 rounded-[16px] border border-[#DED8D1] bg-white p-6">
-          <div className="flex items-center justify-between border-b border-[#E7E1DA] pb-3">
+        <div className="max-w-3xl space-y-5 rounded-2xl border border-[#D8D1C9] bg-white p-5 sm:p-7">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-lg font-semibold tracking-[-0.025em] text-[#251C17]">Identitas situs</h3>
               <p className="text-xs text-[#6B4423]">
                 Nama brand dan tagline utama yang ditampilkan di bagian navigasi atas, footer bawah, dan judul tab browser.
               </p>
             </div>
-            <span className="hidden sm:inline-block px-2.5 py-1 rounded-full text-[10px] font-bold bg-[#FAF0DC] text-[#8B0000] border border-[#D4AF37]/30">
-              Muncul di: Navbar, Footer & SEO
-            </span>
           </div>
 
           <InputField
@@ -534,8 +489,8 @@ export default function AdminKontenPage() {
 
       {/* Bilah Simpan Melekat di Bawah (Floating Save Bar) */}
       {hasChanges && (
-        <div className="fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-[#D4AF37]/30 shadow-2xl p-4 animate-in slide-in-from-bottom duration-200">
-          <div className="max-w-[1280px] mx-auto flex items-center justify-between gap-4">
+        <div className="sticky bottom-2 z-20 rounded-xl border border-[#CCC3B9] bg-white p-3 shadow-md">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-bold text-[#8A5A00]">
               Ada perubahan konten yang belum disimpan.
             </span>

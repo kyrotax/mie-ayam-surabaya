@@ -58,7 +58,7 @@ export function MobileNavDrawer({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true" aria-label="Menu panel Owner">
+    <div className="fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true" aria-label="Menu panel">
       <button
         type="button"
         className="absolute inset-0 bg-[#251C17]/55 backdrop-blur-[2px]"
@@ -70,7 +70,7 @@ export function MobileNavDrawer({
           ref={closeRef}
           type="button"
           onClick={onClose}
-          className="absolute right-3 top-3 z-20 flex h-11 w-11 items-center justify-center rounded-[12px] bg-white/10 text-white transition-colors hover:bg-white/20"
+          className="absolute right-3 top-3 z-20 flex h-11 w-11 items-center justify-center rounded-[12px] bg-[#EEE9E3] text-[#51463E] transition-colors hover:bg-[#E1D9D1]"
           aria-label="Tutup menu"
         >
           <X className="h-5 w-5" strokeWidth={1.8} aria-hidden="true" />

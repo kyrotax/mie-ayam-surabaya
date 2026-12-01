@@ -75,7 +75,12 @@ export async function getActiveMenuCatalogForMl(
   clientOverride?: MlCatalogItemInput[]
 ): Promise<MlCatalogItemInput[]> {
   if (clientOverride && clientOverride.length > 0) {
-    return clientOverride.map(enrichCatalogAliases);
+    const validOverride = clientOverride.filter(
+      (item) => item && typeof item.name === "string" && item.name.trim().length > 0
+    );
+    if (validOverride.length > 0) {
+      return validOverride.map(enrichCatalogAliases);
+    }
   }
 
   try {

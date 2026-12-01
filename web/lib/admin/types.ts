@@ -240,6 +240,7 @@ export type SiteContent = {
 };
 
 export type SessionUser = {
+  avatarUrl?: string;
   uid: string;
   name: string;
   email: string;

@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useLiveData } from "@/lib/public/LiveDataContext";
 import { useCart, formatRp } from "@/lib/public/CartContext";
+import ChatWidget from "@/components/public/ChatWidget";
 import type { MenuItem } from "@/types/site";
 
 type CategoryFilter = "all" | "mie" | "minum";
@@ -860,6 +861,7 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+      <ChatWidget />
     </div>
   );
 }

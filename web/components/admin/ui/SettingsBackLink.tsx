@@ -1,0 +1,10 @@
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
+
+export function SettingsBackLink() {
+  return (
+    <Link href="/admin/pengaturan" className="inline-flex min-h-11 items-center gap-2 rounded text-sm font-medium text-[#65584E] hover:text-[#8D0D00]">
+      <ArrowLeft size={16} aria-hidden="true" /> Kembali ke Pengaturan
+    </Link>
+  );
+}

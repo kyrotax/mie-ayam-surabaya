@@ -10,19 +10,15 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardList,
-  FileText,
   LayoutDashboard,
   MessageSquare,
   LogOut,
-  RotateCcw,
-  Sparkles,
+  Settings,
   Store,
   UtensilsCrossed,
 } from "lucide-react";
 import type { SessionUser } from "@/lib/admin/types";
 import { logoutAction } from "@/app/admin/login/actions";
-import { resetDummyState } from "@/lib/admin/mock/store";
-import { useToast } from "../ui/Toast";
 
 type NavItem = {
   href: string;
@@ -38,9 +34,11 @@ const overviewItems: NavItem[] = [
     icon: LayoutDashboard,
     match: (pathname) => pathname === "/admin",
   },
+  { href: "/admin/laporan", label: "Laporan penjualan", icon: BarChart3 },
 ];
 
 const orderItems: NavItem[] = [
+  { href: "/admin/pesanan/baru", label: "Catat pesanan", icon: Camera },
   {
     href: "/admin/pesanan",
     label: "Riwayat pesanan",
@@ -49,8 +47,6 @@ const orderItems: NavItem[] = [
       pathname.startsWith("/admin/pesanan") &&
       !pathname.startsWith("/admin/pesanan/baru"),
   },
-  { href: "/admin/pesanan/baru", label: "Baca catatan foto", icon: Camera },
-  { href: "/admin/kurasi-ocr", label: "Kurasi OCR", icon: Sparkles },
 ];
 
 const managementItems: NavItem[] = [
@@ -59,20 +55,17 @@ const managementItems: NavItem[] = [
   { href: "/admin/chatbot", label: "Pesan otomatis", icon: MessageSquare },
 ];
 
-const publishingItems: NavItem[] = [
-  { href: "/admin/konten", label: "Konten situs", icon: FileText },
-];
-
-const insightItems: NavItem[] = [
-  { href: "/admin/laporan", label: "Laporan", icon: BarChart3 },
-];
+const settingsItem: NavItem = {
+  href: "/admin/pengaturan",
+  label: "Pengaturan",
+  icon: Settings,
+  match: (path) => ["/admin/pengaturan", "/admin/akun", "/admin/kurasi-ocr", "/admin/konten"].includes(path),
+};
 
 const navigationGroups = [
-  { label: "Utama", items: overviewItems },
+  { label: "Laporan", items: overviewItems },
   { label: "Pesanan", items: orderItems },
   { label: "Operasional", items: managementItems },
-  { label: "Publikasi", items: publishingItems },
-  { label: "Analitik", items: insightItems },
 ];
 
 function NavigationItem({
@@ -126,14 +119,7 @@ export function Sidebar({
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
-  const { sukses } = useToast();
-
-  const handleResetData = () => {
-    if (!window.confirm("Kembalikan seluruh data demo ke kondisi awal?")) return;
-    resetDummyState();
-    sukses("Data demo sudah dikembalikan.");
-    window.location.reload();
-  };
+  const roleLabel = user.role === "owner" ? "Owner" : "Admin";
 
   return (
     <aside className="flex h-full w-full select-none flex-col border-r border-[#DDD7D0] bg-[#FAF9F7] text-[#251C17]">
@@ -151,7 +137,7 @@ export function Sidebar({
         {!collapsed && (
           <div className="min-w-0">
             <p className="truncate text-[13px] font-bold tracking-[-0.025em]">Mie Ayam Surabaya</p>
-            <p className="mt-0.5 text-[11px] text-[#74675E]">Panel Owner</p>
+            <p className="mt-0.5 text-[11px] text-[#74675E]">Panel {roleLabel}</p>
           </div>
         )}
         {canCollapse && (
@@ -172,7 +158,7 @@ export function Sidebar({
         )}
       </div>
 
-      <nav aria-label="Navigasi panel Owner" className="flex-1 overflow-y-auto px-2.5 py-3">
+      <nav aria-label="Navigasi panel" className="flex-1 overflow-y-auto px-2.5 py-3">
         <div className="space-y-4">
           {navigationGroups.map((group, groupIndex) => (
             <div key={group.label}>
@@ -195,41 +181,19 @@ export function Sidebar({
               </div>
             </div>
           ))}
+          <div className="border-t border-[#E5DFD8] pt-3">
+            <NavigationItem item={settingsItem} pathname={pathname} collapsed={collapsed} onNavigate={onNavigate} />
+          </div>
         </div>
       </nav>
 
       <div className="space-y-1 border-t border-[#E5DFD8] p-2.5">
-        <button
-          type="button"
-          onClick={handleResetData}
-          aria-label={collapsed ? "Kembalikan data demo" : undefined}
-          title={collapsed ? "Kembalikan data demo" : undefined}
-          className={`flex min-h-9 w-full items-center rounded-[10px] text-[11px] font-medium text-[#685B52] transition-colors hover:bg-[#EEE9E3] hover:text-[#8D0D00] ${
-            collapsed ? "justify-center" : "gap-2.5 px-2.5"
-          }`}
-        >
-          <RotateCcw className="h-4 w-4 shrink-0" strokeWidth={1.8} aria-hidden="true" />
-          {!collapsed && <span>Kembalikan data demo</span>}
-        </button>
-
-        <div className={`flex min-h-11 items-center rounded-[11px] bg-[#F1ECE6] ${collapsed ? "justify-center px-1" : "gap-2.5 px-2.5"}`}>
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-[#8D0D00] text-[11px] font-bold text-white">
-            {user.name.charAt(0)}
-          </span>
-          {!collapsed && (
-            <div className="min-w-0">
-              <p className="truncate text-xs font-semibold">{user.name}</p>
-              <p className="mt-0.5 text-[11px] text-[#74675E]">Owner</p>
-            </div>
-          )}
-        </div>
-
         <form action={logoutAction}>
           <button
             type="submit"
             aria-label={collapsed ? "Keluar dari panel" : undefined}
             title={collapsed ? "Keluar dari panel" : undefined}
-            className={`flex min-h-10 w-full items-center rounded-[10px] text-[11px] font-semibold text-[#8D0D00] transition-colors hover:bg-[#F8E8E4] active:bg-[#F2D8D2] ${
+            className={`flex min-h-11 w-full items-center rounded-[10px] text-[11px] font-semibold text-[#8D0D00] transition-colors hover:bg-[#F8E8E4] active:bg-[#F2D8D2] ${
               collapsed ? "justify-center" : "gap-2.5 px-2.5"
             }`}
           >
@@ -237,6 +201,23 @@ export function Sidebar({
             {!collapsed && <span>Keluar dari panel</span>}
           </button>
         </form>
+
+        <Link
+          href="/admin/akun"
+          onClick={onNavigate}
+          aria-label={`Akun saya, ${user.name}`}
+          title={collapsed ? "Akun saya" : undefined}
+          className={`flex min-h-11 hover:bg-[#E8E1DA] items-center rounded-[11px] bg-[#F1ECE6] ${collapsed ? "justify-center px-1" : "gap-2.5 px-2.5"}`}>
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-[#8D0D00] text-[11px] font-bold text-white">
+            {user.avatarUrl ? <img src={user.avatarUrl} alt="" className="h-full w-full rounded-[9px] object-cover" /> : user.name.charAt(0)}
+          </span>
+          {!collapsed && (
+            <div className="min-w-0">
+              <p className="truncate text-xs font-semibold">{user.name}</p>
+              <p className="mt-0.5 text-[11px] text-[#74675E]">{roleLabel}</p>
+            </div>
+          )}
+        </Link>
       </div>
     </aside>
   );

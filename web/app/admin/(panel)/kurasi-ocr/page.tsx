@@ -7,6 +7,7 @@ import type {
   FeedbackSampleStatus,
   FeedbackStagingSummary,
 } from "@/lib/admin/types";
+import { SettingsBackLink } from "@/components/admin/ui/SettingsBackLink";
 import { PageHeader } from "@/components/admin/ui/PageHeader";
 import { Badge } from "@/components/admin/ui/Badge";
 import { EmptyState } from "@/components/admin/ui/EmptyState";
@@ -165,6 +166,7 @@ export default function KurasiOcrPage() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 pb-10">
+      <SettingsBackLink />
       <PageHeader
         title="Kurasi OCR & Active Learning"
         description="Tinjau potongan gambar hasil koreksi kasir sebelum masuk batch retrain berkala (Opsi A)."

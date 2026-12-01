@@ -179,6 +179,30 @@ npm run build
 
 ---
 
+## Deployment (Modal + Vercel)
+
+Panduan lengkap konfigurasi serverless Modal, container Docker CPU-only, dan integrasi produksi tersedia di [`ml/README.md`](ml/README.md).
+
+> [!NOTE]
+> **Rekomendasi Deploy Gratis (`Modal.com`):** Karena Hugging Face Spaces kini mewajibkan paket PRO untuk Docker/Gradio dan sign-up Leapcell sedang bermasalah, jalur deploy gratis yang direkomendasikan untuk backend ML (`ml/`) adalah **Modal (`https://modal.com`)** menggunakan free tier **$0 / $1 kredit starter per bulan tanpa kartu kredit** melalui [`ml/modal_app.py`](ml/modal_app.py). `ml/Dockerfile` tetap dipertahankan untuk opsi container/PaaS berbayar (seperti **Railway**, **Koyeb**, atau **VPS** dengan `Root Directory = ml`).
+
+- **Backend ML (`ml/`) di Modal (Serverless, Gratis $0 / $1 kredit starter)**:
+  1. Di Modal web (**Secrets -> Create new secret -> Custom**), buat secret bernama **`mie-ayam-ml-secrets`** dengan isi: `ML_API_KEY`, `REQUIRE_API_KEY=true`, `GEMINI_API_KEY`, `ENABLE_GEMINI_FALLBACK=true`, `GEMINI_MODEL=gemini-3.5-flash`, `GEMINI_CONFIDENCE_THRESHOLD=0.80`, `GEMINI_DAILY_MAX_CALLS=20`, `GEMINI_TIMEOUT_SECONDS=30.0`, `FEEDBACK_STAGING_DIR=/data/feedback_staging`.
+  2. Jalankan dari folder `ml/`:
+     ```bash
+     cd ml
+     pip install modal
+     python -m modal setup
+     python -m modal deploy modal_app.py
+     ```
+  3. Ambil URL `https://...modal.run` hasil deploy dan verifikasi endpoint `/health`.
+- **Frontend Web (`web/`) di Vercel**:
+  - Sambungkan repo GitHub monorepo ini di Vercel dan set **`Root Directory = web`**.
+  - Tambahkan Environment Variables di Vercel: `ML_SERVICE_URL` (URL `https://...modal.run` tanpa `/` di akhir), `ML_API_KEY` (sama persis dengan Secret di Modal), `GROQ_API_KEY`, `CHATBOT_CATALOG_URL`, `WHATSAPP_API_TOKEN`, `NEXT_PUBLIC_SUPABASE_URL`, dan `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, lalu **Redeploy** Vercel.
+  - Tanpa file SQLite lokal, endpoint `/api/menu` dan `/api/orders/extract` di Vercel otomatis fallback ke katalog bawaan (`INITIAL_MENU`) dan `clientCatalog`.
+
+---
+
 ## Dashboard Admin (Fase 2: Frontend Dummy)
 
 Dashboard Admin dirancang mobile-first untuk memvalidasi alur operasional dan interaksi pengguna (Owner & Kasir) sebelum disambungkan penuh ke backend produksi.
