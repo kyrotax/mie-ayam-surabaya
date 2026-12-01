@@ -179,22 +179,26 @@ npm run build
 
 ---
 
-## Deployment (Hugging Face Spaces + Vercel)
+## Deployment (Modal + Vercel)
 
-Panduan lengkap konfigurasi Docker CPU-only dan integrasi produksi tersedia di [`ml/README.md`](ml/README.md).
+Panduan lengkap konfigurasi serverless Modal, container Docker CPU-only, dan integrasi produksi tersedia di [`ml/README.md`](ml/README.md).
 
-> [!IMPORTANT]
-> **Catatan Penting untuk Tim Deploy (`Root Directory` vs HF Spaces):**
-> - **Hugging Face Spaces tidak memiliki opsi `Root Directory = ml`** seperti Vercel atau Railway — HF Spaces selalu membaca file dari **root repo Space**. Karena itu, dari monorepo ini deploy ke HF Spaces dilakukan dengan 1 perintah `git subtree push --prefix ml <url-space> main` (atau mengunggah isi folder `ml/` langsung ke root Space).
-> - **PaaS dengan Docker + `Root Directory`** (seperti **Railway** atau **Koyeb** dengan RAM `>= 1–2 GB`) dapat langsung disambungkan ke repo GitHub monorepo ini dengan mengatur **`Root Directory = ml`**.
+> [!NOTE]
+> **Rekomendasi Deploy Gratis (`Modal.com`):** Karena Hugging Face Spaces kini mewajibkan paket PRO untuk Docker/Gradio dan sign-up Leapcell sedang bermasalah, jalur deploy gratis yang direkomendasikan untuk backend ML (`ml/`) adalah **Modal (`https://modal.com`)** menggunakan free tier **$0 / $1 kredit starter per bulan tanpa kartu kredit** melalui [`ml/modal_app.py`](ml/modal_app.py). `ml/Dockerfile` tetap dipertahankan untuk opsi container/PaaS berbayar (seperti **Railway**, **Koyeb**, atau **VPS** dengan `Root Directory = ml`).
 
-- **Backend ML (`ml/`) di Hugging Face Spaces (Docker SDK)**:
-  - Gunakan Space dengan `sdk: docker` dan `app_port: 7860` (konfigurasi frontmatter & panduan ada di `ml/README.md`).
-  - Push subfolder `ml/` dengan `git subtree push --prefix ml <url-space> main` atau unggah isi folder `ml/` (`Dockerfile`, `.dockerignore`, `requirements.txt`, `README.md`, dan `app/`) ke root Space — tanpa `.env`, `data/`, atau `tests/`.
-  - Untuk pengujian Docker lokal, jalankan di port `8000` dengan `-e PORT=8000 -p 8000:8000` (sedangkan HF Spaces memakai port default `7860`).
+- **Backend ML (`ml/`) di Modal (Serverless, Gratis $0 / $1 kredit starter)**:
+  1. Di Modal web (**Secrets -> Create new secret -> Custom**), buat secret bernama **`mie-ayam-ml-secrets`** dengan isi: `ML_API_KEY`, `REQUIRE_API_KEY=true`, `GEMINI_API_KEY`, `ENABLE_GEMINI_FALLBACK=true`, `GEMINI_MODEL=gemini-3.5-flash`, `GEMINI_CONFIDENCE_THRESHOLD=0.80`, `GEMINI_DAILY_MAX_CALLS=20`, `GEMINI_TIMEOUT_SECONDS=30.0`, `FEEDBACK_STAGING_DIR=/data/feedback_staging`.
+  2. Jalankan dari folder `ml/`:
+     ```bash
+     cd ml
+     pip install modal
+     python -m modal setup
+     python -m modal deploy modal_app.py
+     ```
+  3. Ambil URL `https://...modal.run` hasil deploy dan verifikasi endpoint `/health`.
 - **Frontend Web (`web/`) di Vercel**:
   - Sambungkan repo GitHub monorepo ini di Vercel dan set **`Root Directory = web`**.
-  - Tambahkan Environment Variables di Vercel: `ML_SERVICE_URL=https://<username>-<space-name>.hf.space` dan `ML_API_KEY` (sama persis dengan Secret `ML_API_KEY` di HF Spaces).
+  - Tambahkan Environment Variables di Vercel: `ML_SERVICE_URL` (URL `https://...modal.run` tanpa `/` di akhir), `ML_API_KEY` (sama persis dengan Secret di Modal), `GROQ_API_KEY`, `CHATBOT_CATALOG_URL`, `WHATSAPP_API_TOKEN`, `NEXT_PUBLIC_SUPABASE_URL`, dan `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, lalu **Redeploy** Vercel.
   - Tanpa file SQLite lokal, endpoint `/api/menu` dan `/api/orders/extract` di Vercel otomatis fallback ke katalog bawaan (`INITIAL_MENU`) dan `clientCatalog`.
 
 ---
