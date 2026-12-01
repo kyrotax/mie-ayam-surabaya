@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
 import { BUCKET_FALLBACKS } from "@/lib/storage/buckets";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import type { Role } from "../types";
 import { resolveUserRole, toSessionUser } from "./supabase-user";
 
 export function storedAvatar(user: User) {
@@ -27,3 +28,18 @@ export const getPanelAccount = cache(async () => {
   }
   return account;
 });
+
+/**
+ * Resolves the authenticated admin or owner session for API routes without redirecting.
+ */
+export async function requireAdmin(): Promise<{ user: User; role: Role } | null> {
+  const supabase = await createSupabaseServerClient();
+  const {
+    data: { user },
+    error,
+  } = await supabase.auth.getUser();
+  if (error || !user) return null;
+  const role = resolveUserRole(user);
+  if (!role) return null;
+  return { user, role };
+}

@@ -1,17 +1,8 @@
 import { NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/admin/auth/account";
 import { prisma } from "@/lib/db";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
-
-async function requireAdmin() {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  const role = user?.app_metadata?.role;
-  return role === "admin" || role === "owner";
-}
 
 export async function GET(req: Request) {
   if (!(await requireAdmin())) {
