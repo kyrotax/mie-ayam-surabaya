@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Optional
 import uuid
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 
 from app.classifier.intent_service import get_intent_classifier
@@ -25,6 +26,7 @@ from app.pipeline.feedback_staging import (
     list_staging_samples,
     save_extraction_snapshot,
 )
+from app.pipeline.gemini_fallback import maybe_apply_gemini_fallback
 from app.pipeline.postprocess import postprocess_extraction
 from app.pipeline.vision_extract import run_vision_extraction
 from app.schemas.order import (
@@ -207,10 +209,12 @@ async def ocr_recap(
     tanggal: Optional[str] = Form(default=None),
     metode_bayar: str = Form(default="Tunai"),
     catalog: Optional[str] = Form(default=None),
+    force_gemini: bool = Form(default=False),
 ):
     """
-    Endpoint orchestrator OCR 100% lokal untuk Web Next.js:
-    Stage 1 (Custom OCR lokal kolom kiri) -> Stage 2 (Normalisasi & Menu Matcher lokal).
+    Endpoint orchestrator OCR untuk Web Next.js:
+    Stage 1 (Custom OCR lokal kolom kiri) -> Stage 2 (Normalisasi & Menu Matcher lokal)
+    -> Stage 3 opsional (Gemini Confidence Fallback + Daily Quota Cap).
     """
     image_bytes = await file.read()
     if not image_bytes:
@@ -221,7 +225,7 @@ async def ocr_recap(
 
     catalog_items = _parse_catalog_form_param(catalog)
 
-    extraction = run_vision_extraction(image_bytes)
+    extraction = await run_in_threadpool(run_vision_extraction, image_bytes)
     if not extraction.get("valid_image", True):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -239,6 +243,20 @@ async def ocr_recap(
 
     extraction_id = f"ext_{uuid.uuid4().hex[:12]}"
     source_photo_hash = compute_photo_hash(image_bytes)
+
+    result = await run_in_threadpool(
+        maybe_apply_gemini_fallback,
+        image_bytes=image_bytes,
+        deskewed_image=extraction.get("_deskewed_image"),
+        valid_image=extraction.get("valid_image", True),
+        local_result=result,
+        tanggal=recap_date,
+        default_payment=metode_bayar,
+        menu_catalog=catalog_items,
+        force_gemini=force_gemini,
+        source_photo_hash=source_photo_hash,
+    )
+
     try:
         save_extraction_snapshot(
             extraction_id=extraction_id,

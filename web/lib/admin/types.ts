@@ -98,6 +98,7 @@ export type ExtractionItem = {
   predictedMenuCode?: string | null;
   qtyConfidence?: number | null;
   itemConfidence?: number | null;
+  assistedByGemini?: boolean;
 };
 
 export type ExtractionResult = {
@@ -112,6 +113,11 @@ export type ExtractionResult = {
   receiptDate?: string;
   extractionId?: string;
   sourcePhotoHash?: string;
+  geminiFallbackUsed?: boolean;
+  geminiFallbackReason?: string | null;
+  geminiQuotaRemaining?: number | null;
+  geminiDailyLimit?: number | null;
+  geminiCached?: boolean;
 };
 
 export type FeedbackSampleStatus =

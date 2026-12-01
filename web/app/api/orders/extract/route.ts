@@ -27,6 +27,7 @@ export async function POST(request: Request) {
     let tanggal: string | undefined;
     let metodeBayar: string | undefined;
     let clientCatalog: MlCatalogItemInput[] | undefined;
+    let forceGemini = false;
 
     if (contentType.includes("multipart/form-data")) {
       const formData = await request.formData();
@@ -41,6 +42,10 @@ export async function POST(request: Request) {
       if (typeof tgl === "string" && tgl.trim()) tanggal = tgl.trim();
       const pay = formData.get("metode_bayar");
       if (typeof pay === "string" && pay.trim()) metodeBayar = pay.trim();
+      const fg = formData.get("force_gemini") ?? formData.get("forceGemini");
+      if (typeof fg === "string" && fg.trim().toLowerCase() === "true") {
+        forceGemini = true;
+      }
       const catRaw = formData.get("catalog");
       if (typeof catRaw === "string" && catRaw.trim()) {
         try {
@@ -69,6 +74,7 @@ export async function POST(request: Request) {
       if (typeof body.tanggal === "string" && body.tanggal.trim()) tanggal = body.tanggal.trim();
       if (typeof body.metodeBayar === "string" && body.metodeBayar.trim()) metodeBayar = body.metodeBayar.trim();
       if (Array.isArray(body.catalog)) clientCatalog = body.catalog;
+      if (body.forceGemini === true || body.force_gemini === true) forceGemini = true;
     }
 
     if (!fileBlob || fileBlob.size === 0) {
@@ -85,6 +91,7 @@ export async function POST(request: Request) {
       tanggal,
       metodeBayar,
       catalog: activeCatalog,
+      forceGemini,
     });
 
     const mappedItems = mlRecap.items.map((item, idx) => {
@@ -109,7 +116,7 @@ export async function POST(request: Request) {
         confidence: item.ocr_confidence,
         matched: item.matched,
         menuItemId: resolvedId,
-        rowIndex: item.row_index ?? idx,
+        rowIndex: item.row_index ?? undefined,
         bbox: item.bbox ?? undefined,
         qtyBbox: item.qty_bbox ?? null,
         itemBbox: item.item_bbox ?? undefined,
@@ -118,6 +125,7 @@ export async function POST(request: Request) {
         predictedMenuCode: item.predicted_menu_code ?? (item.matched ? item.menu_code : null),
         qtyConfidence: item.qty_confidence ?? null,
         itemConfidence: item.item_confidence ?? item.ocr_confidence,
+        assistedByGemini: Boolean(item.assisted_by_gemini),
         note: item.matched
           ? `${item.metode_bayar}${item.teks_mentah_ocr ? ` · OCR: ${item.teks_mentah_ocr}` : ""}`
           : "Tidak cocok dengan menu resmi — perlu dicek",
@@ -128,6 +136,11 @@ export async function POST(request: Request) {
       ...mlRecap,
       extractionId: mlRecap.extraction_id ?? undefined,
       sourcePhotoHash: mlRecap.source_photo_hash ?? undefined,
+      geminiFallbackUsed: Boolean(mlRecap.gemini_fallback_used),
+      geminiFallbackReason: mlRecap.gemini_fallback_reason ?? null,
+      geminiQuotaRemaining: mlRecap.gemini_quota_remaining ?? null,
+      geminiDailyLimit: mlRecap.gemini_daily_limit ?? null,
+      geminiCached: Boolean(mlRecap.gemini_cached),
       needsReview: mlRecap.perlu_tinjauan_manual,
       mappedItems,
     });

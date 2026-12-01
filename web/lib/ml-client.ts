@@ -36,6 +36,7 @@ export interface MlOcrRecapItem {
   predicted_menu_code?: string | null;
   qty_confidence?: number | null;
   item_confidence?: number | null;
+  assisted_by_gemini?: boolean;
 }
 
 export interface MlOcrRecapResponse {
@@ -51,6 +52,11 @@ export interface MlOcrRecapResponse {
   perlu_tinjauan_manual: boolean;
   extraction_id?: string | null;
   source_photo_hash?: string | null;
+  gemini_fallback_used?: boolean;
+  gemini_fallback_reason?: string | null;
+  gemini_quota_remaining?: number | null;
+  gemini_daily_limit?: number | null;
+  gemini_cached?: boolean;
 }
 
 export interface MlExtractedLineItem {
@@ -217,6 +223,7 @@ export async function extractOrderRecapFromMl(params: {
   tanggal?: string;
   metodeBayar?: string;
   catalog?: MlCatalogItemInput[];
+  forceGemini?: boolean;
   timeoutMs?: number;
 }): Promise<MlOcrRecapResponse> {
   const form = new FormData();
@@ -229,6 +236,9 @@ export async function extractOrderRecapFromMl(params: {
   }
   if (params.catalog && params.catalog.length > 0) {
     form.append("catalog", JSON.stringify(params.catalog));
+  }
+  if (params.forceGemini) {
+    form.append("force_gemini", "true");
   }
 
   return callMlService<MlOcrRecapResponse>("/api/v1/ai/ocr-recap", {
