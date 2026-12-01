@@ -1,4 +1,4 @@
-"""Endpoint health check untuk layanan ML/AI."""
+"""Endpoint health check untuk layanan ML/AI lokal."""
 
 from fastapi import APIRouter
 from app.core.catalog import get_official_menu_specs
@@ -29,8 +29,8 @@ async def health_check():
 
     return {
         "status": "healthy" if (ocr_ready and intent_ready) else "degraded",
-        "model_name": settings.MODEL_NAME,
-        "gemini_configured": bool(settings.get_gemini_api_key()),
+        "ocr_engine": "custom_ocr_local",
+        "api_key_enforced": settings.is_api_key_enforced(),
         "models": {
             "ocr_ready": ocr_ready,
             "intent_ready": intent_ready,

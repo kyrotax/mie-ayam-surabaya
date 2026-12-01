@@ -1,6 +1,13 @@
-import { Order, OrderItem, ExtractionJob } from "../types";
+import {
+  Order,
+  OrderItem,
+  ExtractionJob,
+  ExtractionItem,
+  MenuItem,
+  FeedbackCorrectionPayload,
+} from "../types";
 import { getDummyState, saveDummyState } from "../mock/store";
-import { mockExtract } from "../mock/mock-extract";
+import { getMenuListService } from "./menu-service";
 import { supabase } from "@/src/supabaseClient";
 import { getSignedFileUrl, deleteFileFromStorage } from "@/lib/storage";
 
@@ -145,19 +152,16 @@ export async function createOrderService(
  */
 export async function deleteOrderService(id: string): Promise<boolean> {
   try {
-    // 1. Fetch file path from database before deletion
     const { data: orderData } = await supabase
       .from("orders")
       .select("photo_url")
       .eq("id", id)
       .single();
 
-    // 2. Remove file from Supabase Storage
     if (orderData?.photo_url) {
       await deleteFileFromStorage(orderData.photo_url);
     }
 
-    // 3. Remove order record from database
     const { error } = await supabase.from("orders").delete().eq("id", id);
     if (error) throw error;
   } catch {
@@ -171,8 +175,6 @@ export async function deleteOrderService(id: string): Promise<boolean> {
 }
 
 export async function getExtractionJobsService(): Promise<ExtractionJob[]> {
-  const delay = (ms = 100) => new Promise((resolve) => setTimeout(resolve, ms));
-  await delay();
   return [...getDummyState().extractionJobs].sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   );
@@ -183,12 +185,174 @@ export async function getExtractionJobByIdService(id: string): Promise<Extractio
   return state.extractionJobs.find((j) => j.id === id) || null;
 }
 
-export async function processPhotoExtractionService(filename: string, photoDataUrl: string): Promise<ExtractionJob> {
-  const delay = (ms = 1500) => new Promise((resolve) => setTimeout(resolve, ms));
-  await delay();
-  const state = getDummyState();
-  const job = mockExtract(filename, photoDataUrl);
+export interface ProcessPhotoExtractionInput {
+  file?: File | Blob;
+  filename: string;
+  photoUrl: string;
+  photoDataUrl?: string;
+  tanggal?: string;
+  metodeBayar?: string;
+  catalog?: MenuItem[];
+}
 
+/**
+ * Mengirim foto nota ke Next.js API Route (/api/orders/extract) -> FastAPI ML service.
+ * Jika layanan ML tidak terjangkau atau gagal, tidak pernah menyamarkan hasil dummy.
+ */
+export async function processPhotoExtractionService(
+  inputOrFilename: ProcessPhotoExtractionInput | string,
+  legacyPhotoUrl?: string
+): Promise<ExtractionJob> {
+  const input: ProcessPhotoExtractionInput =
+    typeof inputOrFilename === "string"
+      ? {
+          filename: inputOrFilename,
+          photoUrl: legacyPhotoUrl || "",
+          photoDataUrl: legacyPhotoUrl?.startsWith("data:") ? legacyPhotoUrl : undefined,
+        }
+      : inputOrFilename;
+
+  let activeMenu: MenuItem[] = [];
+  try {
+    activeMenu = input.catalog && input.catalog.length > 0 ? input.catalog : await getMenuListService();
+  } catch {
+    activeMenu = [];
+  }
+
+  const catalogPayload = activeMenu.map((m) => ({
+    id: m.id,
+    name: m.name,
+    category: m.category,
+    price: m.price,
+    aliases: m.aliases || [],
+    isAvailable: m.isAvailable,
+  }));
+
+  const form = new FormData();
+  if (input.file) {
+    form.append("file", input.file, input.filename || "nota.jpg");
+  } else if (input.photoDataUrl) {
+    const blobRes = await fetch(input.photoDataUrl);
+    const blob = await blobRes.blob();
+    form.append("file", blob, input.filename || "nota.jpg");
+  } else {
+    throw new Error("Berkas foto catatan tidak tersedia untuk diproses OCR.");
+  }
+
+  if (input.tanggal) form.append("tanggal", input.tanggal);
+  if (input.metodeBayar) form.append("metode_bayar", input.metodeBayar);
+  if (catalogPayload.length > 0) {
+    form.append("catalog", JSON.stringify(catalogPayload));
+  }
+
+  let response: Response;
+  try {
+    response = await fetch("/api/orders/extract", {
+      method: "POST",
+      body: form,
+    });
+  } catch (networkErr: unknown) {
+    const msg =
+      networkErr instanceof Error
+        ? networkErr.message
+        : "Gagal menghubungi server aplikasi.";
+    throw new Error(
+      `Gagal terhubung ke endpoint ekstraksi OCR (${msg}). Silakan coba lagi atau gunakan input manual.`
+    );
+  }
+
+  const payload = await response.json().catch(() => null);
+  if (!response.ok || !payload) {
+    const errorMessage =
+      (payload && typeof payload === "object" && "error" in payload && String(payload.error)) ||
+      `Layanan OCR gagal memproses gambar (HTTP ${response.status}).`;
+
+    const failedJob: ExtractionJob = {
+      id: `job_${Date.now()}`,
+      createdAt: new Date().toISOString(),
+      status: "gagal",
+      photoUrl: input.photoUrl || input.photoDataUrl || "",
+      errorMessage,
+    };
+
+    const state = getDummyState();
+    saveDummyState({
+      ...state,
+      extractionJobs: [failedJob, ...state.extractionJobs],
+    });
+
+    throw new Error(errorMessage);
+  }
+
+  const items: ExtractionItem[] = Array.isArray(payload.mappedItems)
+    ? payload.mappedItems
+    : Array.isArray(payload.items)
+    ? payload.items.map((item: Record<string, unknown>, idx: number) => ({
+        name: String(item.nama_menu || item.teks_mentah_ocr || ""),
+        rawText: String(item.teks_mentah_ocr || ""),
+        menuCode: item.menu_code ? String(item.menu_code) : null,
+        qty: Number(item.qty || 1),
+        price: Number(item.harga_satuan || 0),
+        subtotal: Number(item.subtotal || 0),
+        paymentMethod: String(item.metode_bayar || "Tunai"),
+        confidence: Number(item.ocr_confidence ?? 0),
+        matched: Boolean(item.matched),
+        menuItemId: item.menu_item_id != null ? Number(item.menu_item_id) : null,
+        rowIndex: item.row_index != null ? Number(item.row_index) : idx,
+        bbox: Array.isArray(item.bbox) ? (item.bbox as number[]) : undefined,
+        qtyBbox: Array.isArray(item.qty_bbox) ? (item.qty_bbox as number[]) : null,
+        itemBbox: Array.isArray(item.item_bbox) ? (item.item_bbox as number[]) : undefined,
+        predictedQty: item.predicted_qty != null ? Number(item.predicted_qty) : Number(item.qty || 1),
+        predictedItem: item.predicted_item ? String(item.predicted_item) : String(item.teks_mentah_ocr || ""),
+        predictedMenuCode: item.predicted_menu_code ? String(item.predicted_menu_code) : null,
+        qtyConfidence: item.qty_confidence != null ? Number(item.qty_confidence) : null,
+        itemConfidence: item.item_confidence != null ? Number(item.item_confidence) : Number(item.ocr_confidence ?? 0),
+        note: item.matched ? String(item.metode_bayar || "") : "Perlu dicek manual",
+      }))
+    : [];
+
+  const needsReview = Boolean(
+    payload.perlu_tinjauan_manual ?? payload.needsReview ?? items.length === 0
+  );
+
+  // Jangan simpan gambar data:base64 besar ke localStorage bila sudah ada URL non-data;
+  // bila storage upload fallback ke data URL, hindari menyimpan payload berlebih di luar batas aman.
+  const safePhotoRef =
+    input.photoUrl && !input.photoUrl.startsWith("data:")
+      ? input.photoUrl
+      : input.photoUrl && input.photoUrl.length <= 200_000
+      ? input.photoUrl
+      : "";
+
+  const job: ExtractionJob = {
+    id: `job_${Date.now()}`,
+    createdAt: new Date().toISOString(),
+    status: "perlu_review",
+    photoUrl: safePhotoRef,
+    result: {
+      needsReview,
+      items,
+      engineUsed: payload.engine_used ? String(payload.engine_used) : "custom_ocr_local",
+      rawText: payload.raw_text ? String(payload.raw_text) : "",
+      totalTunai: Number(payload.total_tunai ?? 0),
+      totalQris: Number(payload.total_qris ?? 0),
+      grandTotal: Number(payload.grand_total ?? 0),
+      summary: payload.ringkasan_harian ? String(payload.ringkasan_harian) : "",
+      receiptDate: payload.tanggal_catatan ? String(payload.tanggal_catatan) : undefined,
+      extractionId: payload.extractionId
+        ? String(payload.extractionId)
+        : payload.extraction_id
+        ? String(payload.extraction_id)
+        : undefined,
+      sourcePhotoHash: payload.sourcePhotoHash
+        ? String(payload.sourcePhotoHash)
+        : payload.source_photo_hash
+        ? String(payload.source_photo_hash)
+        : undefined,
+    },
+  };
+
+  const state = getDummyState();
   saveDummyState({
     ...state,
     extractionJobs: [job, ...state.extractionJobs],
@@ -204,11 +368,54 @@ export async function confirmOrderFromJobService(
   createdBy: string,
   photoUrl?: string
 ): Promise<Order> {
-  return createOrderService({
+  const savedOrder = await createOrderService({
     items,
     total,
     createdBy,
     source: photoUrl ? "foto" : "manual",
     photoUrl,
   });
+
+  const state = getDummyState();
+  saveDummyState({
+    ...state,
+    extractionJobs: state.extractionJobs.map((j) =>
+      j.id === jobId ? { ...j, status: "terkonfirmasi" } : j
+    ),
+  });
+
+  return savedOrder;
+}
+
+/**
+ * Mengirim diff koreksi kasir secara best-effort & non-blocking ke /api/orders/feedback.
+ * Kegagalan koneksi ke layanan ML tidak pernah mengganggu penyimpanan order kasir.
+ */
+export async function submitOcrFeedbackBestEffort(params: {
+  extractionId: string;
+  sourcePhotoHash?: string;
+  corrections: FeedbackCorrectionPayload[];
+}): Promise<void> {
+  if (!params.extractionId || params.corrections.length === 0) {
+    return;
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3000);
+  try {
+    await fetch("/api/orders/feedback", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        extractionId: params.extractionId,
+        sourcePhotoHash: params.sourcePhotoHash,
+        corrections: params.corrections,
+      }),
+      keepalive: true,
+      signal: controller.signal,
+    });
+  } catch {
+    // Non-blocking best-effort: abaikan bila ML sedang offline atau timeout
+  } finally {
+    clearTimeout(timer);
+  }
 }

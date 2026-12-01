@@ -7,7 +7,6 @@ import { useRouter } from "next/navigation";
 import { processPhotoExtractionService } from "@/lib/admin/services/order-service";
 import { uploadFileToStorage } from "@/lib/storage";
 import { PageHeader } from "@/components/admin/ui/PageHeader";
-import { useToast } from "@/components/admin/ui/Toast";
 import {
   Camera,
   Upload,
@@ -22,7 +21,6 @@ import {
 
 export default function AdminPesananBaruPage() {
   const router = useRouter();
-  const { bahaya } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
 
@@ -33,7 +31,6 @@ export default function AdminPesananBaruPage() {
   const [processingStep, setProcessingStep] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Client-side image compression
   const compressImage = (file: File): Promise<string> => {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -43,7 +40,7 @@ export default function AdminPesananBaruPage() {
           const canvas = document.createElement("canvas");
           let width = img.width;
           let height = img.height;
-          const maxDim = 1200;
+          const maxDim = 1600;
 
           if (width > height && width > maxDim) {
             height = Math.round((height * maxDim) / width);
@@ -59,7 +56,7 @@ export default function AdminPesananBaruPage() {
           if (!ctx) return resolve(e.target?.result as string);
 
           ctx.drawImage(img, 0, 0, width, height);
-          resolve(canvas.toDataURL("image/jpeg", 0.82));
+          resolve(canvas.toDataURL("image/jpeg", 0.92));
         };
         img.onerror = reject;
         img.src = e.target?.result as string;
@@ -69,14 +66,41 @@ export default function AdminPesananBaruPage() {
     });
   };
 
+  const buildRotatedBlob = (dataUrl: string, deg: number): Promise<Blob> => {
+    return new Promise((resolve, reject) => {
+      const img = document.createElement("img");
+      img.onload = () => {
+        const radians = (deg * Math.PI) / 180;
+        const swap = deg % 180 !== 0;
+        const canvas = document.createElement("canvas");
+        canvas.width = swap ? img.height : img.width;
+        canvas.height = swap ? img.width : img.height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          reject(new Error("Canvas tidak tersedia."));
+          return;
+        }
+        ctx.translate(canvas.width / 2, canvas.height / 2);
+        ctx.rotate(radians);
+        ctx.drawImage(img, -img.width / 2, -img.height / 2);
+        canvas.toBlob(
+          (blob) => (blob ? resolve(blob) : reject(new Error("Gagal mengonversi gambar."))),
+          "image/jpeg",
+          0.92
+        );
+      };
+      img.onerror = () => reject(new Error("Gagal memuat pratinjau gambar."));
+      img.src = dataUrl;
+    });
+  };
+
   const handleFileChange = async (file: File | undefined) => {
     if (!file) return;
     setErrorMessage(null);
 
-    // Validasi tipe file & ukuran
     const validTypes = ["image/jpeg", "image/png", "image/webp", "image/heic"];
     if (!validTypes.includes(file.type) && !file.name.match(/\.(jpg|jpeg|png|webp|heic)$/i)) {
-      setErrorMessage("Format file tidak didukung. Mohon unggah file JPG, PNG, atau WebP.");
+      setErrorMessage("Format file tidak didukung. Mohon unggah file JPG, PNG, WebP, atau HEIC.");
       return;
     }
 
@@ -85,13 +109,20 @@ export default function AdminPesananBaruPage() {
       return;
     }
 
+    setSelectedFile(file);
+    setRotation(0);
+
     try {
       const compressedDataUrl = await compressImage(file);
-      setSelectedFile(file);
       setPhotoPreview(compressedDataUrl);
-      setRotation(0);
     } catch {
-      setErrorMessage("Gagal memproses gambar. Silakan coba lagi.");
+      // File HEIC di desktop browser bisa gagal dirender canvas; tetap izinkan kirim file mentah ke server OCR
+      if (file.name.match(/\.heic$/i) || file.type === "image/heic") {
+        setPhotoPreview("/images/fotomie.png");
+      } else {
+        setSelectedFile(null);
+        setErrorMessage("Gagal memproses gambar. Silakan coba lagi.");
+      }
     }
   };
 
@@ -105,10 +136,15 @@ export default function AdminPesananBaruPage() {
     setErrorMessage(null);
 
     try {
+      let uploadBlob: File | Blob = selectedFile;
+      if (rotation !== 0 && photoPreview.startsWith("data:")) {
+        uploadBlob = await buildRotatedBlob(photoPreview, rotation);
+      }
+
       setProcessingStep("Mengunggah foto catatan ke Storage…");
-      let uploadedPhotoPath = photoPreview;
+      let uploadedPhotoPath = photoPreview.startsWith("data:") ? photoPreview : "";
       try {
-        const { filePath } = await uploadFileToStorage(selectedFile, {
+        const { filePath } = await uploadFileToStorage(uploadBlob, {
           featureName: "orders",
           itemId: `draft_${Date.now()}`,
           filename: selectedFile.name,
@@ -118,16 +154,21 @@ export default function AdminPesananBaruPage() {
         console.warn("Storage upload fallback:", uploadErr);
       }
 
-      setProcessingStep("Membaca tulisan pada catatan...");
-      await new Promise((r) => setTimeout(r, 600));
+      setProcessingStep("Mengirim foto ke layanan OCR lokal & mencocokkan katalog menu…");
+      const job = await processPhotoExtractionService({
+        file: uploadBlob,
+        filename: selectedFile.name,
+        photoUrl: uploadedPhotoPath || photoPreview,
+        photoDataUrl: photoPreview.startsWith("data:") ? photoPreview : undefined,
+      });
 
-      setProcessingStep("Mencocokkan tulisan dengan daftar menu...");
-      const job = await processPhotoExtractionService(selectedFile.name, uploadedPhotoPath);
-
-      // Selesai -> navigasi ke review
       router.push(`/admin/pesanan/${job.id}/review`);
-    } catch (err: any) {
-      setErrorMessage(err.message || "Gagal memproses ekstraksi catatan.");
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Gagal memproses ekstraksi catatan.";
+      setErrorMessage(msg);
       setIsProcessing(false);
     }
   };
@@ -142,12 +183,29 @@ export default function AdminPesananBaruPage() {
       {errorMessage && (
         <div
           role="alert"
-          className="p-4 rounded-2xl bg-[#FBE4E1] border border-[#F4BEB7] text-[#B42318] text-xs flex items-center gap-3 font-semibold"
+          className="p-4 rounded-2xl bg-[#FBE4E1] border border-[#F4BEB7] text-[#B42318] text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 font-semibold"
         >
-          <AlertCircle className="w-5 h-5 shrink-0" />
-          <span>{errorMessage}</span>
+          <div className="flex items-center gap-3">
+            <AlertCircle className="w-5 h-5 shrink-0" />
+            <span>{errorMessage}</span>
+          </div>
+          <Link
+            href="/admin/pesanan/manual/review"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-white border border-[#F4BEB7] px-3 py-1.5 text-xs font-semibold text-[#8D0D00] hover:bg-[#FAF8F5] shrink-0"
+          >
+            <FileEdit className="w-3.5 h-3.5" />
+            <span>Input Manual</span>
+          </Link>
         </div>
       )}
+
+      {/* Panduan Singkat Pengambilan Foto */}
+      <div className="rounded-[14px] border border-[#E8D19F] bg-[#FFF8EB] px-4 py-3 text-xs text-[#51463E] flex items-center gap-2.5">
+        <Camera className="w-4 h-4 text-[#8D0D00] shrink-0" aria-hidden="true" />
+        <span>
+          <strong>Panduan foto:</strong> Foto nota tegak dari jarak sedang agar seluruh baris terlihat utuh dan jelas.
+        </span>
+      </div>
 
       {/* State Processing Bertahap */}
       {isProcessing && (
@@ -184,11 +242,10 @@ export default function AdminPesananBaruPage() {
                   Ambil foto atau tarik file catatan
                 </h3>
                 <p className="text-xs text-[#6B5240] max-w-xs mb-6">
-                  Mendukung foto kamera langsung, JPG, PNG, atau WebP (maksimal 10 MB).
+                  Mendukung foto kamera langsung, JPG, PNG, WebP, atau HEIC (maksimal 10 MB).
                 </p>
 
                 <div className="flex flex-col sm:flex-row gap-3 w-full max-w-xs">
-                  {/* Tombol Kamera Utama (Mobile) */}
                   <button
                     type="button"
                     onClick={() => cameraInputRef.current?.click()}
@@ -198,7 +255,6 @@ export default function AdminPesananBaruPage() {
                     <span>Ambil foto</span>
                   </button>
 
-                  {/* Tombol File */}
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
@@ -209,7 +265,6 @@ export default function AdminPesananBaruPage() {
                   </button>
                 </div>
 
-                {/* Hidden File Inputs */}
                 <input
                   ref={cameraInputRef}
                   type="file"
@@ -221,13 +276,12 @@ export default function AdminPesananBaruPage() {
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="image/jpeg,image/png,image/webp"
+                  accept="image/jpeg,image/png,image/webp,image/heic,.heic"
                   className="hidden"
                   onChange={(e) => handleFileChange(e.target.files?.[0])}
                 />
               </div>
             ) : (
-              /* Pratinjau Foto dengan Kontrol */
               <div className="p-5 rounded-2xl bg-white border border-[#3B2416]/10 shadow-xs space-y-4">
                 <div className="relative w-full h-[360px] bg-stone-900 rounded-xl overflow-hidden flex items-center justify-center">
                   <div
@@ -270,6 +324,7 @@ export default function AdminPesananBaruPage() {
                     onClick={() => {
                       setSelectedFile(null);
                       setPhotoPreview(null);
+                      setRotation(0);
                     }}
                     className="text-xs font-semibold text-[#8D0D00] hover:underline"
                   >
@@ -277,11 +332,10 @@ export default function AdminPesananBaruPage() {
                   </button>
                 </div>
 
-                {/* Tombol Eksekusi AI */}
                 <button
                   type="button"
                   onClick={handleProcessAI}
-                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-[11px] bg-[#8D0D00] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#6B0A00]"
+                  className="flex min-h-12 w-full items-center justify-center gap-2 rounded-[11px] bg-[#8D0D00] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#6B0A00]"
                 >
                   <ScanLine className="h-4 w-4" aria-hidden="true" />
                   <span>Baca catatan</span>
@@ -289,7 +343,6 @@ export default function AdminPesananBaruPage() {
               </div>
             )}
 
-            {/* Tautan Manual */}
             <div className="text-center pt-2">
               <Link
                 href="/admin/pesanan/manual/review"
@@ -316,7 +369,7 @@ export default function AdminPesananBaruPage() {
                     1
                   </span>
                   <span>
-                    <strong>Pencahayaan terang:</strong> Pastikan kertas catatan tidak tertutup bayangan badan atau ponsel.
+                    <strong>Jarak &amp; posisi pas:</strong> Foto nota tegak dari jarak sedang agar seluruh baris terlihat utuh dan jelas.
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
@@ -324,7 +377,7 @@ export default function AdminPesananBaruPage() {
                     2
                   </span>
                   <span>
-                    <strong>Tegak lurus:</strong> Ambil foto dari sudut atas sejajar kertas, jangan terlalu miring.
+                    <strong>Pencahayaan terang:</strong> Pastikan kertas catatan tidak tertutup bayangan badan atau ponsel.
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
@@ -332,16 +385,16 @@ export default function AdminPesananBaruPage() {
                     3
                   </span>
                   <span>
-                    <strong>Gunakan singkatan standar:</strong> Tulis <em>MA</em> (Mie Ayam), <em>MAP</em> (Pangsit), atau <em>MAK</em> (Komplit).
+                    <strong>Gunakan singkatan standar:</strong> Tulis <em>MA</em> (Mie Ayam), <em>MP</em> (Pangsit), <em>MB</em> (Bakso), <em>MK</em> (Komplit), <em>Es Teh</em>, <em>Teh Hangat</em>, <em>Es Teler</em>, atau <em>Air Mineral</em>.
                   </span>
                 </li>
               </ul>
             </div>
 
             <div className="space-y-1 rounded-[12px] border border-[#DED8D1] bg-[#F7F4F0] p-4 text-xs text-[#71645B]">
-              <div className="font-semibold text-[#8D0D00]">Pengujian mode demo</div>
+              <div className="font-semibold text-[#8D0D00]">Pemrosesan OCR Lokal</div>
               <p>
-                Gunakan nama file yang mengandung kata <code>gagal</code> (mis. <em>catatan-gagal.jpg</em>) untuk menguji simulasi error handling.
+                Foto dikirim langsung ke layanan Custom OCR lokal. Bila ada baris yang ragu atau layanan OCR tidak aktif, Anda tetap dapat mengoreksi atau mengisi pesanan secara manual di halaman review.
               </p>
             </div>
           </div>
@@ -350,4 +403,3 @@ export default function AdminPesananBaruPage() {
     </div>
   );
 }
-

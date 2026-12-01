@@ -15,6 +15,7 @@ import {
   MessageSquare,
   LogOut,
   RotateCcw,
+  Sparkles,
   Store,
   UtensilsCrossed,
 } from "lucide-react";
@@ -49,6 +50,7 @@ const orderItems: NavItem[] = [
       !pathname.startsWith("/admin/pesanan/baru"),
   },
   { href: "/admin/pesanan/baru", label: "Baca catatan foto", icon: Camera },
+  { href: "/admin/kurasi-ocr", label: "Kurasi OCR", icon: Sparkles },
 ];
 
 const managementItems: NavItem[] = [

@@ -1,15 +1,48 @@
-"""Router AI Capstone (/api/v1/ai/*): OCR Recap Orchestrator & Chatbot Intent/RAG Stub."""
+"""Router AI Capstone (/api/v1/ai/*): OCR Recap 100% Lokal, Sync Katalog, & Chatbot Intent."""
 
 from datetime import date
+import json
+from pathlib import Path
 from typing import Optional
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+import uuid
+from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi.responses import FileResponse
 
 from app.classifier.intent_service import get_intent_classifier
 from app.core.auth import verify_api_key
-from app.core.catalog import get_official_menu_specs
+from app.core.catalog import (
+    get_official_menu_specs,
+    load_catalog_from_prisma_sqlite,
+    set_synced_catalog,
+)
+from app.ocr.ocr_service import reload_ocr_service
+from app.pipeline.feedback_staging import (
+    compute_photo_hash,
+    curate_sample,
+    get_sample_crop_path,
+    get_staging_summary,
+    ingest_feedback_corrections,
+    list_staging_samples,
+    save_extraction_snapshot,
+)
 from app.pipeline.postprocess import postprocess_extraction
 from app.pipeline.vision_extract import run_vision_extraction
-from app.schemas.order import ChatRequest, ChatResponse, OcrRecapResponse
+from app.schemas.order import (
+    CatalogSyncItem,
+    CatalogSyncRequest,
+    CatalogSyncResponse,
+    ChatRequest,
+    ChatResponse,
+    FeedbackSampleCurateRequest,
+    FeedbackSampleItem,
+    FeedbackStagingSamplesResponse,
+    FeedbackStagingSubmitRequest,
+    FeedbackStagingSubmitResponse,
+    FeedbackStagingSummaryResponse,
+    OcrRecapResponse,
+    ReloadModelRequest,
+    ReloadModelResponse,
+)
 
 router = APIRouter()
 
@@ -96,15 +129,88 @@ def _build_chat_reply(intent: str, message: str) -> tuple[str, bool, list[str]]:
     )
 
 
+def _parse_catalog_form_param(catalog_raw: Optional[str]) -> Optional[list]:
+    if not catalog_raw or not catalog_raw.strip():
+        return None
+    try:
+        parsed = json.loads(catalog_raw)
+    except json.JSONDecodeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Parameter catalog bukan JSON valid: {exc}",
+        ) from exc
+
+    if isinstance(parsed, dict) and isinstance(parsed.get("items"), list):
+        return parsed["items"]
+    if isinstance(parsed, list):
+        return parsed
+    raise HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail="Parameter catalog harus berupa array item menu atau objek {items: [...]}.",
+    )
+
+
+@router.post("/catalog/sync", response_model=CatalogSyncResponse, dependencies=[Depends(verify_api_key)])
+async def sync_catalog(payload: CatalogSyncRequest):
+    """Menyinkronkan katalog menu & harga aktual dari Web Next.js/Prisma ke engine matching ML."""
+    source = "payload"
+    if payload.from_prisma:
+        db_path = Path(payload.prisma_db_path) if payload.prisma_db_path else None
+        prisma_specs = load_catalog_from_prisma_sqlite(db_path=db_path)
+        if not prisma_specs:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Database SQLite Prisma tidak ditemukan atau belum memiliki item menu.",
+            )
+        specs = set_synced_catalog(
+            {
+                "id": s.id,
+                "code": s.code,
+                "name": s.name,
+                "category": s.category,
+                "price": s.price,
+                "aliases": list(s.aliases),
+                "isAvailable": True,
+            }
+            for s in prisma_specs
+        )
+        source = "prisma_sqlite"
+    elif payload.items is not None:
+        specs = set_synced_catalog(item.model_dump() for item in payload.items)
+        source = "web_payload"
+    else:
+        specs = set_synced_catalog(None)
+        source = "default_reset"
+
+    return CatalogSyncResponse(
+        status="success",
+        source=source,
+        catalog_count=len(specs),
+        items=[
+            CatalogSyncItem(
+                id=s.id,
+                code=s.code,
+                name=s.name,
+                category=s.category,
+                price=s.price,
+                aliases=list(s.aliases),
+                isAvailable=True,
+            )
+            for s in specs
+        ],
+    )
+
+
 @router.post("/ocr-recap", response_model=OcrRecapResponse, dependencies=[Depends(verify_api_key)])
 async def ocr_recap(
     file: UploadFile = File(...),
     tanggal: Optional[str] = Form(default=None),
     metode_bayar: str = Form(default="Tunai"),
+    catalog: Optional[str] = Form(default=None),
 ):
     """
-    Endpoint orchestrator 1x HTTP call untuk Express.js:
-    Stage 1 (Custom OCR lokal kolom kiri) -> Stage 2 (Gemini text-only) -> Stage 3 (Rule fallback lokal).
+    Endpoint orchestrator OCR 100% lokal untuk Web Next.js:
+    Stage 1 (Custom OCR lokal kolom kiri) -> Stage 2 (Normalisasi & Menu Matcher lokal).
     """
     image_bytes = await file.read()
     if not image_bytes:
@@ -112,6 +218,8 @@ async def ocr_recap(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="File gambar catatan kosong.",
         )
+
+    catalog_items = _parse_catalog_form_param(catalog)
 
     extraction = run_vision_extraction(image_bytes)
     if not extraction.get("valid_image", True):
@@ -126,8 +234,151 @@ async def ocr_recap(
         raw_text=extraction["raw_text"],
         tanggal=recap_date,
         default_payment=metode_bayar,
+        menu_catalog=catalog_items,
     )
+
+    extraction_id = f"ext_{uuid.uuid4().hex[:12]}"
+    source_photo_hash = compute_photo_hash(image_bytes)
+    try:
+        save_extraction_snapshot(
+            extraction_id=extraction_id,
+            source_photo_hash=source_photo_hash,
+            image_bytes=image_bytes,
+            deskewed_image=extraction.get("_deskewed_image"),
+            rows=result.get("items") or [],
+        )
+    except Exception:
+        # Penyimpanan snapshot bersifat best-effort agar OCR recap tetap andal
+        pass
+
+    result["extraction_id"] = extraction_id
+    result["source_photo_hash"] = source_photo_hash
     return OcrRecapResponse(**result)
+
+
+@router.post(
+    "/feedback-staging",
+    response_model=FeedbackStagingSubmitResponse,
+    dependencies=[Depends(verify_api_key)],
+)
+async def submit_feedback_staging(payload: FeedbackStagingSubmitRequest):
+    """Menerima diff koreksi kasir dari UI Review dan menyimpannya ke ruang karantina feedback_staging."""
+    try:
+        out = ingest_feedback_corrections(
+            extraction_id=payload.extraction_id,
+            corrections=[item.model_dump() for item in payload.corrections],
+            source_photo_hash=payload.source_photo_hash,
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    return FeedbackStagingSubmitResponse(
+        status="success",
+        saved_count=out["saved_count"],
+        skipped_count=out["skipped_count"],
+        saved_samples=[FeedbackSampleItem(**s) for s in out["saved_samples"]],
+        skipped=out["skipped"],
+        summary=FeedbackStagingSummaryResponse(**out["summary"]),
+    )
+
+
+@router.get(
+    "/feedback-staging/summary",
+    response_model=FeedbackStagingSummaryResponse,
+    dependencies=[Depends(verify_api_key)],
+)
+async def feedback_staging_summary():
+    """Mengembalikan statistik karantina feedback_staging & kesiapan kuota retrain."""
+    return FeedbackStagingSummaryResponse(**get_staging_summary())
+
+
+@router.get(
+    "/feedback-staging/samples",
+    response_model=FeedbackStagingSamplesResponse,
+    dependencies=[Depends(verify_api_key)],
+)
+async def feedback_staging_samples(
+    sample_status: Optional[str] = Query(default=None, alias="status"),
+    kind: Optional[str] = Query(default=None),
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+):
+    """Mengembalikan daftar sampel di ruang karantina feedback_staging."""
+    out = list_staging_samples(status=sample_status, kind=kind, limit=limit, offset=offset)
+    return FeedbackStagingSamplesResponse(
+        status="success",
+        total=out["total"],
+        samples=[FeedbackSampleItem(**s) for s in out["samples"]],
+    )
+
+
+@router.get(
+    "/feedback-staging/samples/{sample_id}/crop",
+    dependencies=[Depends(verify_api_key)],
+)
+async def feedback_staging_sample_crop(sample_id: str):
+    """Mengembalikan gambar PNG crop 128x64 ternormalisasi untuk preview kurasi."""
+    crop_path = get_sample_crop_path(sample_id)
+    if crop_path is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Crop gambar untuk sampel '{sample_id}' tidak ditemukan.",
+        )
+    return FileResponse(path=crop_path, media_type="image/png")
+
+
+@router.patch(
+    "/feedback-staging/samples/{sample_id}",
+    response_model=FeedbackSampleItem,
+    dependencies=[Depends(verify_api_key)],
+)
+async def curate_feedback_staging_sample(
+    sample_id: str,
+    payload: FeedbackSampleCurateRequest,
+):
+    """Memperbarui status kurasi sampel (approved / rejected) atau memperbaiki label sebelum approve."""
+    try:
+        updated = curate_sample(
+            sample_id=sample_id,
+            status=payload.status,
+            rejection_reason=payload.rejection_reason,
+            corrected_label=payload.corrected_label,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return FeedbackSampleItem(**updated)
+
+
+@router.post(
+    "/reload-model",
+    response_model=ReloadModelResponse,
+    dependencies=[Depends(verify_api_key)],
+)
+async def reload_ocr_model(payload: Optional[ReloadModelRequest] = Body(default=None)):
+    """Hot-reload singleton CustomOCRService agar bobot .pth baru langsung aktif tanpa restart uvicorn."""
+    model_path = payload.model_path if payload else None
+    try:
+        svc = reload_ocr_service(model_path=model_path)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Gagal memuat ulang model OCR: {exc}",
+        ) from exc
+
+    return ReloadModelResponse(
+        status="success",
+        architecture=svc.architecture,
+        num_classes=svc.num_classes,
+        classes=svc.classes,
+        model_path=str(svc.model_path),
+        model_version=svc.model_version,
+    )
 
 
 @router.post("/chat", response_model=ChatResponse, dependencies=[Depends(verify_api_key)])
