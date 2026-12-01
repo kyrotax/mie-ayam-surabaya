@@ -1,0 +1,194 @@
+{
+  "ocr": {
+    "architecture": "mobilenet_v2",
+    "input_norm": "illumination_letterbox_v1",
+    "total_samples": 856,
+    "overall_accuracy": 0.964953,
+    "macro_f1": 0.966804,
+    "weighted_f1": 0.964823,
+    "real_umkm": {
+      "count": 366,
+      "accuracy": 0.9699453551912568,
+      "macro_f1": 0.9751874207102524
+    },
+    "unseen_fonts": {
+      "count": 490,
+      "accuracy": 0.9612244897959183,
+      "macro_f1": 0.9610736317993321
+    },
+    "per_class": {
+      "1": {
+        "precision": 0.95,
+        "recall": 0.987013,
+        "f1_score": 0.968153,
+        "support": 77
+      },
+      "2": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1_score": 1.0,
+        "support": 62
+      },
+      "3": {
+        "precision": 0.956522,
+        "recall": 1.0,
+        "f1_score": 0.977778,
+        "support": 44
+      },
+      "4": {
+        "precision": 0.981132,
+        "recall": 0.981132,
+        "f1_score": 0.981132,
+        "support": 53
+      },
+      "5": {
+        "precision": 0.946429,
+        "recall": 0.963636,
+        "f1_score": 0.954955,
+        "support": 55
+      },
+      "MA": {
+        "precision": 0.936508,
+        "recall": 0.983333,
+        "f1_score": 0.95935,
+        "support": 60
+      },
+      "MB": {
+        "precision": 0.949153,
+        "recall": 0.965517,
+        "f1_score": 0.957265,
+        "support": 58
+      },
+      "MK": {
+        "precision": 0.977273,
+        "recall": 0.914894,
+        "f1_score": 0.945055,
+        "support": 47
+      },
+      "MP": {
+        "precision": 1.0,
+        "recall": 0.962264,
+        "f1_score": 0.980769,
+        "support": 53
+      },
+      "air mineral": {
+        "precision": 0.944444,
+        "recall": 0.980769,
+        "f1_score": 0.962264,
+        "support": 52
+      },
+      "es teh": {
+        "precision": 0.941176,
+        "recall": 0.941176,
+        "f1_score": 0.941176,
+        "support": 51
+      },
+      "es teler": {
+        "precision": 0.979592,
+        "recall": 1.0,
+        "f1_score": 0.989691,
+        "support": 48
+      },
+      "teh hangat": {
+        "precision": 0.962264,
+        "recall": 0.980769,
+        "f1_score": 0.971429,
+        "support": 52
+      },
+      "unknown": {
+        "precision": 0.977778,
+        "recall": 0.916667,
+        "f1_score": 0.946237,
+        "support": 144
+      }
+    }
+  },
+  "intent": {
+    "total_samples": 551,
+    "train_samples": 440,
+    "test_samples": 111,
+    "full_distribution": {
+      "keluhan": 110,
+      "oot": 120,
+      "operasional": 98,
+      "pemesanan": 99,
+      "tanya_produk": 124
+    },
+    "train_distribution": {
+      "keluhan": 88,
+      "oot": 96,
+      "operasional": 78,
+      "pemesanan": 79,
+      "tanya_produk": 99
+    },
+    "test_distribution": {
+      "keluhan": 22,
+      "oot": 24,
+      "operasional": 20,
+      "pemesanan": 20,
+      "tanya_produk": 25
+    },
+    "candidates": [
+      {
+        "name": "TF-IDF + Logistic Regression (balanced)",
+        "cv_macro_f1_mean": 0.8633601800347336,
+        "cv_macro_f1_std": 0.02839361065162948,
+        "test_accuracy": 0.8828828828828829,
+        "test_macro_f1": 0.8825666968690224,
+        "test_weighted_f1": 0.882458394667697
+      },
+      {
+        "name": "TF-IDF + Calibrated Linear SVM (C=1.0, balanced)",
+        "cv_macro_f1_mean": 0.8848280369076011,
+        "cv_macro_f1_std": 0.025348068521266878,
+        "test_accuracy": 0.8828828828828829,
+        "test_macro_f1": 0.8824171439858896,
+        "test_weighted_f1": 0.8816632655885716
+      },
+      {
+        "name": "TF-IDF + Calibrated Linear SVM (C=2.0, balanced)",
+        "cv_macro_f1_mean": 0.8824926358583312,
+        "cv_macro_f1_std": 0.031756669715595987,
+        "test_accuracy": 0.8918918918918919,
+        "test_macro_f1": 0.8926806939830195,
+        "test_weighted_f1": 0.891518096169259
+      }
+    ],
+    "selected_model": "TF-IDF + Calibrated Linear SVM (C=1.0, balanced)",
+    "selected_test_accuracy": 0.882883,
+    "selected_test_macro_f1": 0.882417,
+    "selected_test_weighted_f1": 0.881663,
+    "per_class": {
+      "keluhan": {
+        "precision": 0.916667,
+        "recall": 1.0,
+        "f1_score": 0.956522,
+        "support": 22
+      },
+      "oot": {
+        "precision": 0.95,
+        "recall": 0.791667,
+        "f1_score": 0.863636,
+        "support": 24
+      },
+      "operasional": {
+        "precision": 0.826087,
+        "recall": 0.95,
+        "f1_score": 0.883721,
+        "support": 20
+      },
+      "pemesanan": {
+        "precision": 0.818182,
+        "recall": 0.9,
+        "f1_score": 0.857143,
+        "support": 20
+      },
+      "tanya_produk": {
+        "precision": 0.909091,
+        "recall": 0.8,
+        "f1_score": 0.851064,
+        "support": 25
+      }
+    }
+  }
+}

@@ -39,3 +39,15 @@
 | `unknown` | 0.9778 | 0.9167 | 0.9462 | 144 |
 | **Macro Avg** | **0.9644** | **0.9698** | **0.9668** | **856** |
 | **Accuracy** | **0.9650** | **0.9650** | **0.9650** | **856** |
+
+---
+
+## 3. Visualisasi Evaluasi Model Custom OCR
+
+Grafik di bawah dihasilkan melalui inferensi satu kali (*inference-only*, tanpa training ulang) menggunakan `data-science/evaluation/generate_eval_charts.py` terhadap checkpoint `ml/app/ocr/ocr_handwriting_best.pth` (`mobilenet_v2`, `illumination_letterbox_v1`) pada `856` crop held-out test set:
+
+### Confusion Matrix (14 Kelas)
+![Custom OCR 14-Class Confusion Matrix](./ocr_confusion_matrix.png)
+
+### Per-Class F1-Score & Ringkasan Generalisasi
+![Custom OCR Per-Class F1-Score](./ocr_per_class_f1.png)
