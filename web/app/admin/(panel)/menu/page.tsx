@@ -235,7 +235,7 @@ export default function AdminMenuPage() {
           <button
             type="button"
             onClick={openCreateDrawer}
-            className="inline-flex min-h-11 items-center gap-2 rounded-[11px] bg-[#8D0D00] px-5 text-xs font-semibold text-white transition-colors hover:bg-[#6B0A00] active:bg-[#540800]"
+            className="admin-pill-gradient inline-flex min-h-11 items-center gap-2 rounded-[11px] px-5 text-xs font-semibold text-white shadow-[0_8px_20px_-6px_rgba(200,16,26,0.45)] transition-opacity hover:opacity-95"
           >
             <Plus className="w-4 h-4" />
             <span>Tambah menu</span>
@@ -252,7 +252,7 @@ export default function AdminMenuPage() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Cari nama atau alias (mis. ma)..."
-            className="h-11 w-full rounded-[10px] border border-[#CFC7BF] pl-9 pr-3 text-sm text-[#251C17] placeholder:text-[#93877E] focus:border-[#8D0D00] focus:outline-none focus:ring-2 focus:ring-[#8D0D00]/15"
+            className="h-11 w-full rounded-[10px] border border-[#CFC7BF] pl-9 pr-3 text-sm text-[#1F1514] placeholder:text-[#93877E] focus:border-[#C8101A] focus:outline-none focus:ring-2 focus:ring-[#C8101A]/15"
           />
         </div>
 
@@ -264,7 +264,7 @@ export default function AdminMenuPage() {
               onClick={() => setSelectedCategory(cat)}
               className={`min-h-9 rounded-[8px] px-3 text-xs font-semibold transition-colors ${
                 selectedCategory === cat
-                  ? "bg-[#8D0D00] text-white"
+                  ? "admin-pill-gradient text-white"
                   : "bg-[#F5F2EE] text-[#51463E] hover:bg-[#EAE5DF]"
               }`}
             >
@@ -275,188 +275,201 @@ export default function AdminMenuPage() {
       </div>
 
       {/* Tabel Menu Desktop & Kartu Mobile */}
-      <div className="overflow-hidden rounded-[14px] border border-[#DED8D1] bg-white">
-        <table className="w-full text-left text-sm hidden md:table">
-          <thead>
-            <tr className="border-b border-[#DED8D1] bg-[#F5F2EE] text-[11px] font-semibold text-[#51463E]">
-              <th className="py-3 px-4 w-12 text-center">Urutan</th>
-              <th className="py-3 px-4">Menu & Foto</th>
-              <th className="py-3 px-4">Kategori</th>
-              <th className="py-3 px-4">Harga</th>
-              <th className="py-3 px-4">Tersedia</th>
-              <th className="py-3 px-4">Alias catatan</th>
-              <th className="py-3 px-4 text-right">Aksi</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[#ECE7E1]">
-            {filteredMenu.map((item, idx) => (
-              <tr key={item.id} className="transition-colors hover:bg-[#FAF8F5]">
-                <td className="py-3 px-4 text-center">
-                  <div className="flex flex-col items-center gap-1">
-                    <button
-                      type="button"
-                      disabled={idx === 0}
-                      onClick={() => handleReorder(item.id, "up")}
-                      className="p-1 rounded hover:bg-black/5 disabled:opacity-20"
-                      aria-label="Geser ke atas"
-                    >
-                      <ArrowUp className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={idx === filteredMenu.length - 1}
-                      onClick={() => handleReorder(item.id, "down")}
-                      className="p-1 rounded hover:bg-black/5 disabled:opacity-20"
-                      aria-label="Geser ke bawah"
-                    >
-                      <ArrowDown className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </td>
-                <td className="py-3 px-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 rounded-xl overflow-hidden bg-stone-100 relative shrink-0 border border-[#3B2416]/10">
-                      {item.imageUrl ? (
-                        <Image
-                          src={item.imageUrl}
-                          alt={item.name}
-                          fill
-                          className="object-cover"
-                        />
-                      ) : (
-                        <UtensilsCrossed className="w-6 h-6 m-auto text-[#6B5240]/40" />
-                      )}
-                    </div>
-                    <div>
-                      <div className="text-xs font-semibold text-[#251C17]">{item.name}</div>
-                      {item.description && (
-                        <div className="text-[11px] text-[#6B5240] line-clamp-1 max-w-xs">
-                          {item.description}
+      <div className="overflow-hidden rounded-[18px] border border-[#DED8D1] bg-white shadow-[0_6px_18px_rgba(46,31,21,0.03)]">
+        {filteredMenu.length === 0 ? (
+          <div className="p-10 text-center space-y-2">
+            <p className="text-sm font-semibold text-[#1F1514]">Tidak ada menu yang cocok</p>
+            <p className="text-xs text-[#635552]">Ubah kata kunci pencarian atau pilih kategori lain.</p>
+          </div>
+        ) : (
+          <>
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full min-w-[920px] text-left text-sm border-collapse">
+                <thead>
+                  <tr className="border-b border-[#DED8D1] bg-[#F5F2EE] text-[11px] font-semibold text-[#51463E]">
+                    <th className="py-3.5 px-4 w-16 text-center whitespace-nowrap">Urutan</th>
+                    <th className="py-3.5 px-4 whitespace-nowrap">Menu &amp; Foto</th>
+                    <th className="py-3.5 px-4 whitespace-nowrap">Kategori</th>
+                    <th className="py-3.5 px-4 whitespace-nowrap">Harga</th>
+                    <th className="py-3.5 px-4 whitespace-nowrap">Tersedia</th>
+                    <th className="py-3.5 px-4 whitespace-nowrap">Alias catatan</th>
+                    <th className="py-3.5 px-4 text-right whitespace-nowrap">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#ECE7E1]">
+                  {filteredMenu.map((item, idx) => (
+                    <tr key={item.id} className="transition-colors hover:bg-[#FAF7F5]">
+                      <td className="py-3 px-4 text-center">
+                        <div className="flex flex-col items-center gap-0.5">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => handleReorder(item.id, "up")}
+                            className="p-1.5 rounded-md hover:bg-[#FDECEB] hover:text-[#A30D15] disabled:opacity-25"
+                            aria-label={`Geser ${item.name} ke atas`}
+                          >
+                            <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === filteredMenu.length - 1}
+                            onClick={() => handleReorder(item.id, "down")}
+                            className="p-1.5 rounded-md hover:bg-[#FDECEB] hover:text-[#A30D15] disabled:opacity-25"
+                            aria-label={`Geser ${item.name} ke bawah`}
+                          >
+                            <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
                         </div>
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="flex items-center gap-3">
+                          <div className="w-12 h-12 rounded-[12px] overflow-hidden bg-[#FAF7F5] relative shrink-0 border border-[#E7E0D8] flex items-center justify-center">
+                            {item.imageUrl ? (
+                              <Image
+                                src={item.imageUrl}
+                                alt={item.name}
+                                fill
+                                className="object-cover"
+                              />
+                            ) : (
+                              <UtensilsCrossed className="w-5 h-5 text-[#635552]/50" aria-hidden="true" />
+                            )}
+                          </div>
+                          <div>
+                            <div className="text-xs font-semibold text-[#1F1514]">{item.name}</div>
+                            {item.description && (
+                              <div className="text-[11px] text-[#635552] line-clamp-1 max-w-xs">
+                                {item.description}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 text-xs font-medium text-[#51463E] whitespace-nowrap">
+                        {item.category}
+                      </td>
+                      <td className="py-3 px-4 text-xs font-bold text-[#A30D15] whitespace-nowrap tabular-nums">
+                        Rp {item.price.toLocaleString("id-ID")}
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleAvailable(item)}
+                          className={`min-h-8 rounded-[8px] px-3 text-xs font-semibold transition-colors ${
+                            item.isAvailable
+                              ? "bg-[#E4F2E5] text-[#276B2B] hover:bg-[#d5ebd7]"
+                              : "bg-[#FDECEB] text-[#A30D15] hover:bg-[#f9d8d6]"
+                          }`}
+                        >
+                          {item.isAvailable ? "Tersedia" : "Habis"}
+                        </button>
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="flex flex-wrap gap-1 max-w-xs">
+                          {item.aliases.map((a) => (
+                            <span
+                              key={a}
+                              className="rounded-[6px] border border-[#F2D3D0] bg-[#FDECEB]/65 px-2 py-0.5 text-[10px] font-semibold text-[#A30D15]"
+                            >
+                              {a}
+                            </span>
+                          ))}
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openEditDrawer(item)}
+                            className="flex h-10 w-10 items-center justify-center rounded-[9px] text-[#635552] transition-colors hover:bg-[#FAF7F5] hover:text-[#1F1514]"
+                            title="Ubah menu"
+                            aria-label={`Ubah ${item.name}`}
+                          >
+                            <Edit className="w-4 h-4" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(item)}
+                            className="flex h-10 w-10 items-center justify-center rounded-[9px] text-[#A30D15] transition-colors hover:bg-[#FDECEB]"
+                            title="Hapus menu"
+                            aria-label={`Hapus ${item.name}`}
+                          >
+                            <Trash2 className="w-4 h-4" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile Cards */}
+            <div className="md:hidden divide-y divide-[#ECE7E1]">
+              {filteredMenu.map((item) => (
+                <div key={item.id} className="p-4 space-y-3">
+                  <div className="flex items-start gap-3">
+                    <div className="w-14 h-14 rounded-[12px] overflow-hidden bg-[#FAF7F5] relative shrink-0 border border-[#E7E0D8] flex items-center justify-center">
+                      {item.imageUrl ? (
+                        <Image src={item.imageUrl} alt={item.name} fill className="object-cover" />
+                      ) : (
+                        <UtensilsCrossed className="w-6 h-6 text-[#635552]/50" aria-hidden="true" />
                       )}
                     </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-semibold text-[#1F1514]">{item.name}</div>
+                      <div className="text-xs font-bold text-[#A30D15] tabular-nums">
+                        Rp {item.price.toLocaleString("id-ID")}
+                      </div>
+                      <div className="text-[11px] text-[#635552]">{item.category}</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleAvailable(item)}
+                      className={`min-h-9 rounded-[8px] px-3 text-xs font-semibold ${
+                        item.isAvailable
+                          ? "bg-[#E4F2E5] text-[#276B2B]"
+                          : "bg-[#FDECEB] text-[#A30D15]"
+                      }`}
+                    >
+                      {item.isAvailable ? "Tersedia" : "Habis"}
+                    </button>
                   </div>
-                </td>
-                <td className="py-3 px-4 text-xs font-semibold text-[#6B5240]">
-                  {item.category}
-                </td>
-                <td className="py-3 px-4 text-xs font-bold text-[#8D0D00]">
-                  Rp {item.price.toLocaleString("id-ID")}
-                </td>
-                <td className="py-3 px-4">
-                  <button
-                    type="button"
-                    onClick={() => handleToggleAvailable(item)}
-                    className={`min-h-8 rounded-[8px] px-3 text-xs font-semibold transition-colors ${
-                      item.isAvailable
-                        ? "bg-[#E4F2E5] text-[#276B2B]"
-                        : "bg-[#FBE4E1] text-[#B42318]"
-                    }`}
-                  >
-                    {item.isAvailable ? "Tersedia" : "Habis"}
-                  </button>
-                </td>
-                <td className="py-3 px-4">
-                  <div className="flex flex-wrap gap-1 max-w-xs">
-                    {item.aliases.map((a) => (
-                      <span
-                        key={a}
-                        className="rounded-[6px] border border-[#E1DAD3] bg-[#F5F2EE] px-2 py-0.5 text-[10px] font-semibold text-[#71645B]"
-                      >
-                        {a}
-                      </span>
-                    ))}
-                  </div>
-                </td>
-                <td className="py-3 px-4 text-right">
-                  <div className="inline-flex items-center gap-1.5">
+
+                  {item.aliases.length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {item.aliases.map((a) => (
+                        <span
+                          key={a}
+                          className="text-[10px] px-2 py-0.5 rounded bg-[#FDECEB]/65 text-[#A30D15] border border-[#F2D3D0] font-semibold"
+                        >
+                          {a}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="flex justify-end gap-2 pt-2 border-t border-[#ECE7E1]">
                     <button
                       type="button"
                       onClick={() => openEditDrawer(item)}
-                      className="flex h-10 w-10 items-center justify-center rounded-[9px] text-[#71645B] transition-colors hover:bg-[#F5F2EE] hover:text-[#251C17]"
-                      title="Ubah menu"
+                      className="min-h-10 px-3.5 rounded-[10px] border border-[#D4CBC2] text-xs font-semibold text-[#1F1514] hover:bg-[#FAF7F5]"
                     >
-                      <Edit className="w-4 h-4" />
+                      Ubah
                     </button>
                     <button
                       type="button"
                       onClick={() => setDeleteTarget(item)}
-                      className="flex h-10 w-10 items-center justify-center rounded-[9px] text-[#B42318] transition-colors hover:bg-[#FBE4E1]"
-                      title="Hapus menu"
+                      className="min-h-10 px-3.5 rounded-[10px] bg-[#FDECEB] text-[#A30D15] text-xs font-semibold hover:bg-[#F9D8D6]"
                     >
-                      <Trash2 className="w-4 h-4" />
+                      Hapus
                     </button>
                   </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-
-        {/* Mobile Cards */}
-        <div className="md:hidden divide-y divide-[#3B2416]/10">
-          {filteredMenu.map((item) => (
-            <div key={item.id} className="p-4 space-y-3">
-              <div className="flex items-start gap-3">
-                <div className="w-14 h-14 rounded-xl overflow-hidden bg-stone-100 relative shrink-0 border border-[#3B2416]/10">
-                  {item.imageUrl ? (
-                    <Image src={item.imageUrl} alt={item.name} fill className="object-cover" />
-                  ) : (
-                    <UtensilsCrossed className="w-6 h-6 m-auto text-[#6B5240]/40" />
-                  )}
                 </div>
-                <div className="flex-1">
-                  <div className="text-sm font-semibold text-[#251C17]">{item.name}</div>
-                  <div className="text-xs font-bold text-[#8D0D00]">
-                    Rp {item.price.toLocaleString("id-ID")}
-                  </div>
-                  <div className="text-[11px] text-[#6B5240]">{item.category}</div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleToggleAvailable(item)}
-                  className={`min-h-8 rounded-[8px] px-2.5 text-xs font-semibold ${
-                    item.isAvailable
-                      ? "bg-[#E4F2E5] text-[#276B2B]"
-                      : "bg-[#FBE4E1] text-[#B42318]"
-                  }`}
-                >
-                  {item.isAvailable ? "Ada" : "Habis"}
-                </button>
-              </div>
-
-              {item.aliases.length > 0 && (
-                <div className="flex flex-wrap gap-1">
-                  {item.aliases.map((a) => (
-                    <span
-                      key={a}
-                      className="text-[10px] px-2 py-0.5 rounded bg-[#FAF8F5] text-[#8D0D00] border border-[#CBA857]/30"
-                    >
-                      {a}
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              <div className="flex justify-end gap-2 pt-2 border-t border-[#3B2416]/5">
-                <button
-                  type="button"
-                  onClick={() => openEditDrawer(item)}
-                  className="px-3 py-1.5 rounded-lg border border-[#3B2416]/15 text-xs font-semibold text-[#3B2416]"
-                >
-                  Ubah
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDeleteTarget(item)}
-                  className="px-3 py-1.5 rounded-lg bg-[#FBE4E1] text-[#B42318] text-xs font-semibold"
-                >
-                  Hapus
-                </button>
-              </div>
+              ))}
             </div>
-          ))}
-        </div>
+          </>
+        )}
       </div>
 
       {/* Drawer Tambah / Ubah Menu */}
@@ -550,17 +563,17 @@ export default function AdminMenuPage() {
             helperText="Dipakai untuk mengenali tulisan di catatan, misalnya 'MA' untuk Mie Ayam."
           />
 
-          <div className="pt-4 border-t border-[#3B2416]/10 flex justify-end gap-3">
+          <div className="pt-4 border-t border-[#ECE6DF] flex justify-end gap-3">
             <button
               type="button"
               onClick={() => setIsDrawerOpen(false)}
-              className="px-4 py-2 rounded-xl border border-[#3B2416]/20 text-xs font-semibold text-[#3B2416]"
+              className="min-h-11 px-4 rounded-[11px] border border-[#D4CBC2] text-xs font-semibold text-[#1F1514] hover:bg-[#FAF7F5]"
             >
               Batal
             </button>
             <button
               type="submit"
-              className="px-5 py-2 rounded-xl bg-[#8D0D00] hover:bg-[#6B0A00] text-white text-xs font-semibold transition"
+              className="admin-pill-gradient min-h-11 px-5 rounded-[11px] text-white text-xs font-semibold hover:opacity-95"
             >
               Simpan Menu
             </button>

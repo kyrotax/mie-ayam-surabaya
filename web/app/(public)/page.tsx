@@ -136,14 +136,15 @@ export default function HomePage() {
     };
   }, []);
 
-  // Re-observe newly revealed menu rows when category filter changes
+  // Ensure menu rows are revealed whenever category filter or async menu data changes
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
-    root.querySelectorAll<HTMLElement>(".menu__list li[data-r]").forEach((li) => {
+    root.querySelectorAll<HTMLElement>(".menu__list li[data-r]").forEach((li, idx) => {
+      li.style.setProperty("--d", `${Math.min(idx, 8) * 55}ms`);
       li.classList.add("in");
     });
-  }, [catFilter]);
+  }, [catFilter, visibleMenus]);
 
   const handlePreview = (img: string) => {
     if (!img || img === previewSrc) return;

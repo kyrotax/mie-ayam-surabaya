@@ -205,24 +205,24 @@ export default function AdminKontenPage() {
       <SettingsBackLink />
       <PageHeader
         title="Konten situs"
-        description="Draf perubahan tersimpan di browser ini."
+        description="Draf perubahan tersimpan di browser ini sebelum diterbitkan ke situs utama."
         action={
           <a
             href="/"
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-h-11 items-center gap-2 rounded-[11px] border border-[#D8D1C9] bg-white px-4 text-xs font-semibold text-[#8D0D00] transition-colors hover:bg-[#F8E8E4]"
+            className="inline-flex min-h-11 items-center gap-2 rounded-[12px] border border-[#D4CBC2] bg-white px-4 text-xs font-semibold text-[#A30D15] transition-colors hover:border-[#C8101A] hover:bg-[#FDECEB]"
           >
             <span>Lihat situs</span>
-            <ExternalLink className="w-3.5 h-3.5" />
+            <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
           </a>
         }
       />
 
-      <nav aria-label="Bagian konten situs" className="grid grid-cols-2 gap-1 rounded-xl border border-[#D8D1C9] bg-white p-1 sm:flex sm:w-fit">
+      <nav aria-label="Bagian konten situs" className="grid grid-cols-2 gap-1 rounded-[14px] border border-[#DED8D1] bg-white p-1.5 sm:flex sm:w-fit shadow-[0_4px_14px_rgba(46,31,21,0.03)]">
         {tabs.map(({ id, label, icon: Icon }) => (
           <button key={id} type="button" aria-pressed={activeTab === id} onClick={() => setActiveTab(id)}
-            className={`flex min-h-11 items-center gap-2 rounded-lg px-3 text-left text-sm font-medium sm:px-4 ${activeTab === id ? "bg-[#342A24] text-white" : "text-[#62564C] hover:bg-[#F5F1EA]"}`}>
+            className={`flex min-h-11 items-center gap-2 rounded-[10px] px-3 text-left text-xs font-semibold transition-colors sm:px-4 ${activeTab === id ? "admin-pill-gradient text-white shadow-xs" : "text-[#635552] hover:bg-[#FAF7F5] hover:text-[#1F1514]"}`}>
             <Icon size={16} className="shrink-0" aria-hidden="true" />{label}
           </button>
         ))}
@@ -262,9 +262,9 @@ export default function AdminKontenPage() {
               <button
                 type="button"
                 onClick={handleAddGalleryItem}
-                className="inline-flex min-h-11 items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#8B0000] hover:bg-[#6B0000] text-[#FFF8E7] text-xs font-semibold shadow-xs transition"
+                className="admin-pill-gradient inline-flex min-h-11 items-center gap-1.5 px-4 py-1.5 rounded-[11px] text-white text-xs font-semibold shadow-xs transition-opacity hover:opacity-95"
               >
-                <Plus className="w-3.5 h-3.5" />
+                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Tambah foto</span>
               </button>
             </div>
@@ -489,25 +489,25 @@ export default function AdminKontenPage() {
 
       {/* Bilah Simpan Melekat di Bawah (Floating Save Bar) */}
       {hasChanges && (
-        <div className="sticky bottom-2 z-20 rounded-xl border border-[#CCC3B9] bg-white p-3 shadow-md">
+        <div className="sticky bottom-3 z-20 rounded-[16px] border border-[#DED8D1] bg-white p-3.5 shadow-[0_14px_40px_rgba(31,21,20,0.14)]">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-bold text-[#8A5A00]">
+            <span className="text-xs font-semibold text-[#8A5A00]">
               Ada perubahan konten yang belum disimpan.
             </span>
             <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={handleReset}
-                className="px-4 py-2 rounded-xl border border-[#2C1810]/20 text-xs font-semibold text-[#2C1810] hover:bg-[#FAF7F2] transition"
+                className="min-h-10 px-4 rounded-[10px] border border-[#D4CBC2] text-xs font-semibold text-[#1F1514] hover:bg-[#FAF7F5] transition"
               >
                 Batal
               </button>
               <button
                 type="button"
                 onClick={handleSave}
-                className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-[#8B0000] hover:bg-[#6B0000] text-white text-xs font-semibold shadow-xs transition"
+                className="admin-pill-gradient inline-flex min-h-10 items-center gap-2 px-5 rounded-[10px] text-white text-xs font-semibold shadow-xs transition-opacity hover:opacity-95"
               >
-                <Save className="w-4 h-4" />
+                <Save className="w-4 h-4" aria-hidden="true" />
                 <span>Simpan Perubahan</span>
               </button>
             </div>

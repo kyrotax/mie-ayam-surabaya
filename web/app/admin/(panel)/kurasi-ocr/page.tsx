@@ -19,8 +19,8 @@ import {
   CheckCircle2,
   ClipboardCheck,
   RefreshCw,
+  ScanLine,
   Scissors,
-  Sparkles,
   Terminal,
   XCircle,
 } from "lucide-react";
@@ -175,14 +175,14 @@ export default function KurasiOcrPage() {
             <button
               type="button"
               onClick={() => void loadData()}
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-[10px] border border-[#CFC7BF] bg-white px-3.5 text-xs font-semibold text-[#3F352E] hover:bg-[#F5F2EE]"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-[10px] border border-[#CFC7BF] bg-white px-3.5 text-xs font-semibold text-[#1F1514] hover:border-[#C8101A] hover:bg-[#FAF7F5]"
             >
-              <RefreshCw className="h-3.5 w-3.5 text-[#8D0D00]" />
+              <RefreshCw className="h-3.5 w-3.5 text-[#C8101A]" aria-hidden="true" />
               <span>Muat ulang</span>
             </button>
             <Link
               href="/admin/pesanan"
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-[10px] bg-[#8D0D00] px-4 text-xs font-semibold text-white hover:bg-[#6B0A00]"
+              className="admin-pill-gradient inline-flex min-h-10 items-center gap-1.5 rounded-[10px] px-4 text-xs font-semibold text-white hover:opacity-95"
             >
               <span>Riwayat pesanan</span>
             </Link>
@@ -205,7 +205,7 @@ export default function KurasiOcrPage() {
         <div className="space-y-4">
           {/* Quota Readiness Card */}
           <div
-            className={`rounded-[16px] border p-5 ${
+            className={`rounded-[20px] border p-5 sm:p-6 shadow-[0_6px_18px_rgba(46,31,21,0.03)] ${
               summary.ready_to_retrain
                 ? "border-[#A6D5A9] bg-[#EEF8EF]"
                 : "border-[#DED8D1] bg-white"
@@ -214,25 +214,25 @@ export default function KurasiOcrPage() {
             <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
-                  <Sparkles className="h-4 w-4 text-[#8D0D00]" />
-                  <h2 className="text-sm font-semibold text-[#251C17]">
+                  <ScanLine className="h-4 w-4 text-[#C8101A]" aria-hidden="true" />
+                  <h2 className="text-sm font-semibold text-[#1F1514]">
                     {summary.ready_to_retrain
-                      ? "Kuota Retrain Terpenuhi — Siap Dilatih!"
+                      ? "Kuota Retrain Terpenuhi: Siap Dilatih!"
                       : "Progres Kuota Retrain Berkala"}
                   </h2>
                   <Badge variant={summary.ready_to_retrain ? "sukses" : "peringatan"}>
                     {approvedCount} / {threshold} approved
                   </Badge>
                 </div>
-                <p className="text-xs text-[#6B5240]">
+                <p className="text-xs text-[#635552]">
                   {summary.ready_to_retrain
                     ? `Tersedia ${approvedCount} crop valid dari ${summary.unique_photos_approved} foto unik. Jalankan script retrain dengan Zero-Regression Gate.`
                     : `Butuh minimal ${threshold} sampel disetujui (14 kelas resmi) sebelum siklus retrain berikutnya.`}
                 </p>
               </div>
 
-              <div className="rounded-[11px] border border-[#D8D1C9] bg-[#FAF9F7] px-3 py-2 text-[11px] font-mono text-[#3F352E] flex items-center gap-2">
-                <Terminal className="h-3.5 w-3.5 text-[#8D0D00] shrink-0" />
+              <div className="rounded-[11px] border border-[#D8D1C9] bg-[#FAF7F5] px-3 py-2 text-[11px] font-mono text-[#1F1514] flex items-center gap-2">
+                <Terminal className="h-3.5 w-3.5 text-[#C8101A] shrink-0" aria-hidden="true" />
                 <span>python ml/scripts/retrain_from_feedback.py</span>
               </div>
             </div>
@@ -240,36 +240,36 @@ export default function KurasiOcrPage() {
             <div className="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-[#ECE6DF]">
               <div
                 className={`h-full rounded-full transition-all ${
-                  summary.ready_to_retrain ? "bg-[#2E7D32]" : "bg-[#8D0D00]"
+                  summary.ready_to_retrain ? "bg-[#2E7D32]" : "admin-pill-gradient"
                 }`}
                 style={{ width: `${progressPct}%` }}
               />
             </div>
 
             <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
-              <div className="rounded-[12px] border border-[#E5DFD8] bg-[#FAF9F7] p-3">
-                <div className="text-[11px] text-[#71645B]">Menunggu</div>
-                <div className="mt-1 text-lg font-semibold text-[#8A5A00]">{summary.pending}</div>
+              <div className="rounded-[12px] border border-[#E5DFD8] bg-[#FAF7F5] p-3">
+                <div className="text-[11px] text-[#635552]">Menunggu</div>
+                <div className="mt-1 text-lg font-semibold text-[#8A5A00] tabular-nums">{summary.pending}</div>
               </div>
-              <div className="rounded-[12px] border border-[#E5DFD8] bg-[#FAF9F7] p-3">
-                <div className="text-[11px] text-[#71645B]">Disetujui</div>
-                <div className="mt-1 text-lg font-semibold text-[#276B2B]">
+              <div className="rounded-[12px] border border-[#E5DFD8] bg-[#FAF7F5] p-3">
+                <div className="text-[11px] text-[#635552]">Disetujui</div>
+                <div className="mt-1 text-lg font-semibold text-[#276B2B] tabular-nums">
                   {summary.approved_trainable}
                 </div>
               </div>
-              <div className="rounded-[12px] border border-[#E5DFD8] bg-[#FAF9F7] p-3">
-                <div className="text-[11px] text-[#71645B]">Ditolak</div>
-                <div className="mt-1 text-lg font-semibold text-[#B42318]">{summary.rejected}</div>
+              <div className="rounded-[12px] border border-[#E5DFD8] bg-[#FAF7F5] p-3">
+                <div className="text-[11px] text-[#635552]">Ditolak</div>
+                <div className="mt-1 text-lg font-semibold text-[#A30D15] tabular-nums">{summary.rejected}</div>
               </div>
-              <div className="rounded-[12px] border border-[#E5DFD8] bg-[#FAF9F7] p-3">
-                <div className="text-[11px] text-[#71645B]">Luar 14 Kelas</div>
-                <div className="mt-1 text-lg font-semibold text-[#51463E]">
+              <div className="rounded-[12px] border border-[#E5DFD8] bg-[#FAF7F5] p-3">
+                <div className="text-[11px] text-[#635552]">Luar 14 Kelas</div>
+                <div className="mt-1 text-lg font-semibold text-[#51463E] tabular-nums">
                   {summary.archived_out_of_scope}
                 </div>
               </div>
-              <div className="rounded-[12px] border border-[#E5DFD8] bg-[#FAF9F7] p-3">
-                <div className="text-[11px] text-[#71645B]">Sudah Dilatih</div>
-                <div className="mt-1 text-lg font-semibold text-[#8D0D00]">{summary.trained}</div>
+              <div className="rounded-[12px] border border-[#E5DFD8] bg-[#FAF7F5] p-3">
+                <div className="text-[11px] text-[#635552]">Sudah Dilatih</div>
+                <div className="mt-1 text-lg font-semibold text-[#A30D15] tabular-nums">{summary.trained}</div>
               </div>
             </div>
           </div>
@@ -286,7 +286,7 @@ export default function KurasiOcrPage() {
               onClick={() => setStatusFilter(tab.id)}
               className={`rounded-[9px] px-3 py-1.5 text-xs font-semibold transition-colors ${
                 statusFilter === tab.id
-                  ? "bg-[#8D0D00] text-white"
+                  ? "admin-pill-gradient text-white"
                   : "bg-[#F5F2EE] text-[#51463E] hover:bg-[#EAE3DB]"
               }`}
             >
@@ -366,7 +366,7 @@ export default function KurasiOcrPage() {
                             }))
                           }
                           aria-label={`Ubah label ${sample.sample_id}`}
-                          className="h-8 rounded-lg border border-[#CFC7BF] bg-white px-2 text-xs font-semibold text-[#8D0D00]"
+                          className="h-8 rounded-lg border border-[#CFC7BF] bg-white px-2 text-xs font-semibold text-[#A30D15]"
                         >
                           {OFFICIAL_14_CLASSES.map((cls) => (
                             <option key={cls} value={cls}>
@@ -375,7 +375,7 @@ export default function KurasiOcrPage() {
                           ))}
                         </select>
                       ) : (
-                        <span className="font-semibold text-[#8D0D00]">
+                        <span className="font-semibold text-[#A30D15]">
                           {sample.corrected_label}
                         </span>
                       )}
@@ -383,9 +383,9 @@ export default function KurasiOcrPage() {
 
                     {!sample.in_14_classes && (
                       <div className="flex items-start gap-1.5 rounded-lg border border-[#E8D19F] bg-[#FFF8EB] p-2 text-[11px] text-[#8A5A00]">
-                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                         <span>
-                          Di luar 14 kelas resmi CNN — diarsipkan untuk ekspansi mendatang.
+                          Di luar 14 kelas resmi CNN. Diarsipkan untuk ekspansi mendatang.
                         </span>
                       </div>
                     )}

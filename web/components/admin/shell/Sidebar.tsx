@@ -95,8 +95,8 @@ function NavigationItem({
         collapsed ? "justify-center px-0" : "gap-2.5 px-3"
       } ${
         isActive
-          ? "bg-[#8D0D00] font-semibold text-white shadow-[0_8px_20px_rgba(141,13,0,0.18)]"
-          : "text-[#51463E] hover:bg-[#EEE9E3] hover:text-[#8D0D00]"
+          ? "admin-pill-gradient font-semibold text-white shadow-[0_8px_20px_-6px_rgba(200,16,26,0.42)]"
+          : "text-[#51463E] hover:bg-[#F6EBE8] hover:text-[#A30D15]"
       }`}
     >
       <Icon className="h-4 w-4 shrink-0" strokeWidth={1.8} aria-hidden="true" />
@@ -144,7 +144,7 @@ export function Sidebar({
           <button
             type="button"
             onClick={onToggleCollapsed}
-            className="absolute -right-3 top-5 z-10 flex h-7 w-7 items-center justify-center rounded-full border border-[#D8D1C9] bg-white text-[#5E5148] shadow-[0_4px_12px_rgba(46,31,21,0.1)] transition-colors hover:border-[#8D0D00] hover:text-[#8D0D00]"
+            className="absolute -right-3 top-5 z-10 flex h-7 w-7 items-center justify-center rounded-full border border-[#D8D1C9] bg-white text-[#5E5148] shadow-[0_4px_12px_rgba(46,31,21,0.1)] transition-colors hover:border-[#C8101A] hover:text-[#C8101A]"
             aria-label={collapsed ? "Tampilkan label navigasi" : "Sembunyikan label navigasi"}
             aria-expanded={!collapsed}
             title={collapsed ? "Buka sidebar" : "Ringkas sidebar"}
@@ -193,7 +193,7 @@ export function Sidebar({
             type="submit"
             aria-label={collapsed ? "Keluar dari panel" : undefined}
             title={collapsed ? "Keluar dari panel" : undefined}
-            className={`flex min-h-11 w-full items-center rounded-[10px] text-[11px] font-semibold text-[#8D0D00] transition-colors hover:bg-[#F8E8E4] active:bg-[#F2D8D2] ${
+            className={`flex min-h-11 w-full items-center rounded-[10px] text-[11px] font-semibold text-[#A30D15] transition-colors hover:bg-[#FDECEB] active:bg-[#F9D8D6] ${
               collapsed ? "justify-center" : "gap-2.5 px-2.5"
             }`}
           >
@@ -208,7 +208,7 @@ export function Sidebar({
           aria-label={`Akun saya, ${user.name}`}
           title={collapsed ? "Akun saya" : undefined}
           className={`flex min-h-11 hover:bg-[#E8E1DA] items-center rounded-[11px] bg-[#F1ECE6] ${collapsed ? "justify-center px-1" : "gap-2.5 px-2.5"}`}>
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-[#8D0D00] text-[11px] font-bold text-white">
+          <span className="admin-pill-gradient flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] text-[11px] font-bold text-white">
             {user.avatarUrl ? <img src={user.avatarUrl} alt="" className="h-full w-full rounded-[9px] object-cover" /> : user.name.charAt(0)}
           </span>
           {!collapsed && (

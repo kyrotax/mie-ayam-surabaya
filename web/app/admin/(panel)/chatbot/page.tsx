@@ -294,8 +294,8 @@ export default function AdminChatbotPage() {
 
       {/* Escalation Alert */}
       {escalatedOpenCount > 0 && (
-        <div className="p-4 rounded-2xl bg-[#FBE4E1] border border-[#B42318]/30 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div className="flex items-start gap-2.5 text-xs text-[#8D0D00]">
+        <div className="p-4 rounded-[16px] bg-[#FDECEB] border border-[#E7B9B2] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="flex items-start gap-2.5 text-xs text-[#A30D15]">
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
             <div>
               <span className="font-bold">
@@ -311,14 +311,14 @@ export default function AdminChatbotPage() {
               setStatusFilter("escalated");
               setIntentFilter("all");
             }}
-            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#8D0D00] hover:bg-[#6B0A00] text-white text-xs font-semibold shrink-0 transition"
+            className="admin-pill-gradient min-h-[44px] px-4 py-2 rounded-[11px] text-white text-xs font-semibold shrink-0 transition-opacity hover:opacity-95"
           >
             Lihat Eskalasi Aktif
           </button>
         </div>
       )}
 
-      <div className="flex w-full gap-1 overflow-x-auto rounded-[12px] border border-[#DED8D1] bg-white p-1 sm:w-fit">
+      <div className="flex w-full gap-1 overflow-x-auto rounded-[14px] border border-[#DED8D1] bg-white p-1.5 sm:w-fit shadow-[0_4px_14px_rgba(46,31,21,0.03)]">
         {([
           { id: "logs", label: `Log percakapan (${totalLogCount})`, icon: Clock },
           { id: "autoreply", label: "Saat warung tutup", icon: MessageSquare },
@@ -331,13 +331,13 @@ export default function AdminChatbotPage() {
               type="button"
               aria-pressed={activeTab === tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`flex min-h-10 shrink-0 items-center gap-2 rounded-[9px] px-4 text-xs font-semibold transition-colors ${
+              className={`flex min-h-10 shrink-0 items-center gap-2 rounded-[10px] px-4 text-xs font-semibold transition-colors ${
                 activeTab === tab.id
-                  ? "bg-[#251C17] text-white"
-                  : "text-[#71645B] hover:bg-[#F5F2EE] hover:text-[#251C17]"
+                  ? "admin-pill-gradient text-white shadow-xs"
+                  : "text-[#635552] hover:bg-[#FAF7F5] hover:text-[#1F1514]"
               }`}
             >
-              <Icon className="w-4 h-4" />
+              <Icon className="w-4 h-4" aria-hidden="true" />
               <span>{tab.label}</span>
             </button>
           );
@@ -348,8 +348,8 @@ export default function AdminChatbotPage() {
       {activeTab === "logs" && (
         <div className="space-y-4">
           {/* Filter Controls */}
-          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 rounded-[16px] border border-[#DED8D1] bg-white p-3.5 shadow-[0_4px_14px_rgba(46,31,21,0.03)]">
+            <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
                   { id: "all", label: "Semua" },
@@ -362,10 +362,10 @@ export default function AdminChatbotPage() {
                   key={item.id}
                   type="button"
                   onClick={() => setStatusFilter(item.id)}
-                  className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold border transition ${
+                  className={`min-h-[40px] px-3.5 py-2 rounded-[10px] text-xs font-semibold border transition ${
                     statusFilter === item.id
-                      ? "bg-[#8D0D00] text-white border-[#8D0D00]"
-                      : "bg-white text-[#3B2416] border-[#3B2416]/15 hover:bg-[#FAF8F5]"
+                      ? "bg-[#2A0709] text-white border-[#2A0709]"
+                      : "bg-[#FAF7F5] text-[#51463E] border-[#E5DFD8] hover:border-[#C8101A]/40 hover:text-[#1F1514]"
                   }`}
                 >
                   {item.label}
@@ -374,14 +374,14 @@ export default function AdminChatbotPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <label htmlFor="intent-filter" className="text-xs font-semibold text-[#6B5240]">
+              <label htmlFor="intent-filter" className="text-xs font-semibold text-[#635552]">
                 Intent:
               </label>
               <select
                 id="intent-filter"
                 value={intentFilter}
                 onChange={(e) => setIntentFilter(e.target.value as IntentFilter)}
-                className="min-h-[44px] rounded-xl border border-[#3B2416]/15 bg-white px-3 text-xs font-semibold text-[#3B2416]"
+                className="min-h-[40px] rounded-[10px] border border-[#CFC7BF] bg-white px-3 text-xs font-semibold text-[#1F1514] focus:border-[#C8101A] focus:outline-none focus:ring-2 focus:ring-[#C8101A]/15"
               >
                 <option value="all">Semua Intent</option>
                 <option value="keluhan">Keluhan</option>
@@ -449,19 +449,20 @@ export default function AdminChatbotPage() {
               )}
             </div>
           ) : (
-            <div className="overflow-hidden rounded-2xl border border-[#3B2416]/10 bg-white shadow-xs">
-              <table className="w-full text-left text-sm hidden md:table">
-                <thead>
-                  <tr className="bg-[#FAF8F5] border-b border-[#3B2416]/10 text-xs font-bold uppercase text-[#3B2416]">
-                    <th className="py-3 px-4">Waktu</th>
-                    <th className="py-3 px-4">Pengirim</th>
-                    <th className="py-3 px-4">Pesan Pelanggan</th>
-                    <th className="py-3 px-4">Intent</th>
-                    <th className="py-3 px-4">Status</th>
-                    <th className="py-3 px-4 text-right">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#3B2416]/10">
+            <div className="overflow-hidden rounded-[18px] border border-[#DED8D1] bg-white shadow-[0_6px_18px_rgba(46,31,21,0.03)]">
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full min-w-[860px] text-left text-sm border-collapse">
+                  <thead>
+                    <tr className="bg-[#F5F2EE] border-b border-[#DED8D1] text-[11px] font-semibold text-[#51463E]">
+                      <th className="py-3.5 px-4 whitespace-nowrap">Waktu</th>
+                      <th className="py-3.5 px-4 whitespace-nowrap">Pengirim</th>
+                      <th className="py-3.5 px-4">Pesan Pelanggan</th>
+                      <th className="py-3.5 px-4 whitespace-nowrap">Intent</th>
+                      <th className="py-3.5 px-4 whitespace-nowrap">Status</th>
+                      <th className="py-3.5 px-4 text-right whitespace-nowrap">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#ECE7E1]">
                   {logs.map((log) => {
                     const intentInfo = INTENT_LABELS[log.detectedIntent] || {
                       label: log.detectedIntent,
@@ -525,7 +526,7 @@ export default function AdminChatbotPage() {
                           <button
                             type="button"
                             onClick={() => setSelectedLog(log)}
-                            className="min-h-[44px] px-3 py-1.5 rounded-xl border border-[#3B2416]/15 text-xs font-semibold text-[#3B2416] hover:bg-white"
+                            className="min-h-10 px-3 rounded-[10px] border border-[#D4CBC2] text-xs font-semibold text-[#1F1514] hover:border-[#C8101A] hover:bg-[#FAF7F5]"
                           >
                             Detail
                           </button>
@@ -534,7 +535,7 @@ export default function AdminChatbotPage() {
                               type="button"
                               onClick={() => void handleMarkResolved(log.id)}
                               disabled={resolvingId === log.id}
-                              className="min-h-[44px] px-3 py-1.5 rounded-xl bg-[#8D0D00] hover:bg-[#6B0A00] text-white text-xs font-semibold disabled:opacity-50"
+                              className="admin-pill-gradient min-h-10 px-3 rounded-[10px] text-white text-xs font-semibold disabled:opacity-50"
                             >
                               {resolvingId === log.id ? "Menyimpan..." : "Tandai Selesai"}
                             </button>
@@ -543,8 +544,9 @@ export default function AdminChatbotPage() {
                       </tr>
                     );
                   })}
-                </tbody>
-              </table>
+                  </tbody>
+                </table>
+              </div>
 
               {/* Mobile Cards */}
               <div className="md:hidden divide-y divide-[#3B2416]/10">
@@ -634,14 +636,14 @@ export default function AdminChatbotPage() {
                 <button
                   type="button"
                   onClick={() => handleInsertVariable("{jam_buka_kembali}")}
-                  className="min-h-11 rounded-[8px] border border-[#D8D1C9] bg-[#F7F4F0] px-2.5 text-xs font-semibold text-[#8D0D00] hover:bg-[#F8E8E4]"
+                  className="min-h-10 rounded-[9px] border border-[#D8D1C9] bg-[#FAF7F5] px-3 text-xs font-semibold text-[#A30D15] hover:bg-[#FDECEB]"
                 >
                   + Waktu buka kembali
                 </button>
                 <button
                   type="button"
                   onClick={() => handleInsertVariable("{alasan}")}
-                  className="min-h-11 rounded-[8px] border border-[#D8D1C9] bg-[#F7F4F0] px-2.5 text-xs font-semibold text-[#8D0D00] hover:bg-[#F8E8E4]"
+                  className="min-h-10 rounded-[9px] border border-[#D8D1C9] bg-[#FAF7F5] px-3 text-xs font-semibold text-[#A30D15] hover:bg-[#FDECEB]"
                 >
                   + Alasan tutup
                 </button>
@@ -664,13 +666,13 @@ export default function AdminChatbotPage() {
             <button
               type="submit"
               disabled={isSavingAutoReply || !autoReply.message.trim()}
-              className="inline-flex min-h-11 items-center gap-2 self-start rounded-[11px] bg-[#8D0D00] px-5 text-xs font-semibold text-white transition-colors hover:bg-[#6B0A00] disabled:opacity-60"
+              className="admin-pill-gradient inline-flex min-h-11 items-center gap-2 self-start rounded-[11px] px-5 text-xs font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-60"
             >
               <Save className="w-4 h-4" />
               <span>{isSavingAutoReply ? "Menyimpan..." : "Simpan pesan"}</span>
             </button>
           </form>
-          <aside className="min-w-0 border-t border-[#DDD7D0] bg-[#F6F3EE] p-5 sm:p-7 lg:border-l lg:border-t-0">
+          <aside className="min-w-0 border-t border-[#DDD7D0] bg-[#FAF7F5] p-5 sm:p-7 lg:border-l lg:border-t-0">
             <h2 className="mb-4 text-lg font-semibold">Pratinjau WhatsApp</h2>
             <WhatsAppPreview message={samplePreviewText || "Balasan akan muncul di sini."} />
           </aside>
@@ -680,14 +682,14 @@ export default function AdminChatbotPage() {
       {/* Tab 2: FAQ */}
       {activeTab === "faq" && (
         <div className="space-y-4">
-          <div className="flex justify-between items-center">
-            <p className="text-xs text-[#6B5240]">
+          <div className="flex flex-wrap justify-between items-center gap-3">
+            <p className="text-xs text-[#635552]">
               Jawaban yang dipakai ketika pesan pelanggan cocok dengan pertanyaan berikut.
             </p>
             <button
               type="button"
               onClick={openCreateFaq}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#8D0D00] hover:bg-[#6B0A00] text-white text-xs font-semibold transition"
+              className="admin-pill-gradient inline-flex min-h-11 items-center gap-1.5 px-4 rounded-[11px] text-white text-xs font-semibold transition-opacity hover:opacity-95"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Tambah jawaban</span>
@@ -781,7 +783,7 @@ export default function AdminChatbotPage() {
             </button>
             <button
               type="submit"
-              className="min-h-[44px] px-5 py-2 rounded-xl bg-[#8D0D00] hover:bg-[#6B0A00] text-white text-xs font-semibold transition"
+              className="admin-pill-gradient min-h-[44px] px-5 py-2 rounded-[11px] text-white text-xs font-semibold transition-opacity hover:opacity-95"
             >
               Simpan FAQ
             </button>
@@ -917,7 +919,7 @@ export default function AdminChatbotPage() {
                     type="button"
                     onClick={() => void handleMarkResolved(selectedLog.id)}
                     disabled={resolvingId === selectedLog.id}
-                    className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-[#8D0D00] hover:bg-[#6B0A00] px-4 py-2 text-xs font-semibold text-white transition disabled:opacity-50"
+                    className="admin-pill-gradient min-h-[44px] inline-flex items-center gap-1.5 rounded-[11px] px-4 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-50"
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>{resolvingId === selectedLog.id ? "Menyimpan..." : "Tandai Selesai"}</span>

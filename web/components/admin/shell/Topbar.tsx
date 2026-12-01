@@ -15,7 +15,7 @@ export function Topbar({
       <button
         type="button"
         onClick={onOpenMobileMenu}
-        className="flex h-11 min-w-11 items-center justify-center rounded-[11px] border border-[#D5CEC5] bg-white text-[#251C17] transition-colors hover:border-[#8D0D00] hover:text-[#8D0D00]"
+        className="flex h-11 min-w-11 items-center justify-center rounded-[11px] border border-[#D5CEC5] bg-white text-[#1F1514] transition-colors hover:border-[#C8101A] hover:text-[#C8101A]"
         aria-label="Buka menu navigasi"
       >
         <Menu className="h-5 w-5" strokeWidth={1.8} aria-hidden="true" />

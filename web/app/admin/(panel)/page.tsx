@@ -212,7 +212,7 @@ export default function AdminDashboardPage() {
         </div>
         <Link
           href="/admin/pesanan/baru"
-          className="inline-flex min-h-12 items-center justify-center gap-2 self-start rounded-[14px] bg-[#8D0D00] px-5 text-sm font-semibold text-white shadow-[0_8px_20px_rgba(141,13,0,0.18)] transition-colors hover:bg-[#6F0A00] sm:self-auto"
+          className="admin-pill-gradient inline-flex min-h-12 items-center justify-center gap-2 self-start rounded-[14px] px-5 text-sm font-semibold text-white shadow-[0_10px_24px_-8px_rgba(200,16,26,0.48)] transition-opacity hover:opacity-95 sm:self-auto"
         >
           <Camera className="h-4 w-4" strokeWidth={1.8} aria-hidden="true" />
           Catat pesanan
@@ -223,23 +223,23 @@ export default function AdminDashboardPage() {
         aria-labelledby="store-status-heading"
         className="grid overflow-hidden rounded-[22px] border border-[#D7CEC4] bg-[#FFF9F0] shadow-[0_14px_40px_rgba(57,38,26,0.07)] md:grid-cols-[minmax(0,1.55fr)_minmax(280px,.72fr)]"
       >
-        <div className="relative overflow-hidden bg-[#7B1007] p-5 text-white sm:p-7">
-          <div className="pointer-events-none absolute hidden sm:block -right-14 top-8 h-56 w-72 rotate-[-12deg] opacity-70" aria-hidden="true">
-            <span className="absolute left-0 top-2 h-20 w-72 rounded-[50%] border-t-2 border-[#D6AC58]" />
-            <span className="absolute left-5 top-12 h-20 w-72 rounded-[50%] border-t-2 border-[#D6AC58]" />
-            <span className="absolute left-10 top-[88px] h-20 w-72 rounded-[50%] border-t-2 border-[#D6AC58]" />
+        <div className="admin-hero-gradient relative overflow-hidden p-5 text-white sm:p-7">
+          <div className="pointer-events-none absolute hidden sm:block -right-14 top-8 h-56 w-72 rotate-[-12deg] opacity-65" aria-hidden="true">
+            <span className="absolute left-0 top-2 h-20 w-72 rounded-[50%] border-t-2 border-[#F5B53C]" />
+            <span className="absolute left-5 top-12 h-20 w-72 rounded-[50%] border-t-2 border-[#F5B53C]" />
+            <span className="absolute left-10 top-[88px] h-20 w-72 rounded-[50%] border-t-2 border-[#F5B53C]" />
           </div>
 
           <div className="relative flex h-full max-w-2xl flex-col justify-between">
             <div>
-              <div className="flex items-center gap-2 text-sm font-medium text-[#F2D7C4]">
-                <span className="h-2.5 w-2.5 rounded-full bg-[#F0C87D]" aria-hidden="true" />
+              <div className="flex items-center gap-2 text-sm font-medium text-[#FDECEB]">
+                <span className={`h-2.5 w-2.5 rounded-full ${storeStatus.isOpen ? "bg-[#4EE38A]" : "bg-[#C9BCBC]"}`} aria-hidden="true" />
                 Status warung saat ini
               </div>
               <h2 id="store-status-heading" className="mt-2 text-[clamp(2.5rem,5vw,4.5rem)] font-semibold uppercase leading-[.86] tracking-[-0.06em]">
                 {storeStatus.isOpen ? "Buka" : "Tutup"}
               </h2>
-              <p className="mt-2 max-w-lg text-sm leading-6 text-[#F2D7C4] sm:text-base">
+              <p className="mt-2 max-w-lg text-sm leading-6 text-[#FDECEB] sm:text-base">
                 {storeStatus.statusNote ||
                   (storeStatus.isOpen
                     ? "Warung siap menerima pelanggan dan pesanan baru."
@@ -249,11 +249,11 @@ export default function AdminDashboardPage() {
             <button
               type="button"
               onClick={() => setPendingStatus(!storeStatus.isOpen)}
-              className="mt-4 min-h-11 self-start rounded-[14px] bg-[#FFF9F0] px-5 text-sm font-semibold text-[#731208] transition-colors hover:bg-[#F0C87D]"
+              className="mt-4 min-h-11 self-start rounded-[14px] bg-[#FFF9F0] px-5 text-sm font-semibold text-[#A30D15] transition-colors hover:bg-[#FFF0D4]"
             >
               {storeStatus.isOpen ? "Tutup warung sementara" : "Buka warung sekarang"}
             </button>
-            <p className="mt-3 text-xs leading-5 text-[#F2D7C4]">
+            <p className="mt-3 text-xs leading-5 text-[#FDECEB]/90">
               {statusLogs[0]
                 ? `Status terakhir diubah ${orderTime(statusLogs[0].timestamp)}.`
                 : "Belum ada perubahan status yang tercatat."}
@@ -265,18 +265,18 @@ export default function AdminDashboardPage() {
           <h2 className="text-xl font-semibold tracking-[-0.025em]">Nota dan pesan</h2>
           <div className="mt-3 flex-1 divide-y divide-[#DED5CB] border-y border-[#DED5CB]">
             <div className="flex min-h-14 items-center gap-3 py-2">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#F3E4DE] text-[#8D0D00]">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#FDECEB] text-[#C8101A]">
                 <ClipboardCheck className="h-5 w-5" strokeWidth={1.8} aria-hidden="true" />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-[#251C17]">
+                <p className="text-sm font-semibold text-[#1F1514]">
                   {pendingJobs.length ? `${pendingJobs.length} nota perlu diperiksa` : "Semua nota sudah diperiksa"}
                 </p>
               </div>
               {pendingJobs.length > 0 ? (
                 <Link
                   href={`/admin/pesanan/${pendingJobs[0].id}/review`}
-                  className="min-h-11 shrink-0 px-2 py-3 text-xs font-semibold text-[#8D0D00] hover:underline"
+                  className="min-h-11 shrink-0 px-2 py-3 text-xs font-semibold text-[#A30D15] hover:underline"
                 >
                   Periksa nota
                 </Link>
@@ -286,12 +286,12 @@ export default function AdminDashboardPage() {
             </div>
 
             <div className="flex min-h-14 items-center gap-3 py-2">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#F3E4DE] text-[#8D0D00]">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#FDECEB] text-[#C8101A]">
                 <MessageSquareText className="h-5 w-5" strokeWidth={1.8} aria-hidden="true" />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-[#251C17]">Pesan saat tutup</p>
-                <p className="mt-1 text-xs text-[#6E6259]">
+                <p className="text-sm font-semibold text-[#1F1514]">Pesan saat tutup</p>
+                <p className="mt-1 text-xs text-[#635552]">
                   {closedChats.length > 0
                     ? `${closedChats.length} pesan dalam 7 hari terakhir`
                     : "Tidak ada pesan dalam 7 hari terakhir"}
@@ -299,7 +299,7 @@ export default function AdminDashboardPage() {
               </div>
               <Link
                 href="/admin/chatbot"
-                className="min-h-11 shrink-0 px-2 py-3 text-xs font-semibold text-[#8D0D00] hover:underline"
+                className="min-h-11 shrink-0 px-2 py-3 text-xs font-semibold text-[#A30D15] hover:underline"
               >
                 Atur balasan
               </Link>
@@ -312,13 +312,13 @@ export default function AdminDashboardPage() {
         <section className="rounded-[22px] border border-[#D7D0C8] bg-white p-5 sm:p-7" aria-labelledby="sales-today-heading">
           <h2 id="sales-today-heading" className="text-lg font-semibold">Penjualan hari ini</h2>
           <p className="mt-2 break-words text-4xl font-semibold tracking-tight tabular-nums">{rupiah(todayRevenue)}</p>
-          <p className="mt-2 text-sm text-[#6E6259]">
+          <p className="mt-2 text-sm text-[#635552]">
             {todayOrders.length ? `${todayOrders.length} pesanan, ${todayItems} item` : "Belum ada pesanan hari ini"}
           </p>
           <div className="mt-5 border-t border-[#E5DFD8] pt-4">
             <h3 className="text-sm font-semibold">30 hari terakhir</h3>
-            <p className="mt-1 text-sm text-[#6E6259]">{periodOrders.length} pesanan, {rupiah(periodRevenue)}</p>
-            <Link href="/admin/laporan" className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-[#8D0D00] hover:underline">
+            <p className="mt-1 text-sm text-[#635552]">{periodOrders.length} pesanan, {rupiah(periodRevenue)}</p>
+            <Link href="/admin/laporan" className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-[#A30D15] hover:underline">
               Lihat laporan penjualan
             </Link>
           </div>
@@ -329,16 +329,16 @@ export default function AdminDashboardPage() {
         >
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div>
-              <h2 id="order-chart-heading" className="max-w-xl text-xl font-semibold tracking-[-0.025em] text-[#251C17] sm:text-2xl">
+              <h2 id="order-chart-heading" className="max-w-xl text-xl font-semibold tracking-[-0.025em] text-[#1F1514] sm:text-2xl">
                 Kapan pesanan paling ramai?
               </h2>
-              <p className="mt-2 text-sm text-[#6E6259]">
+              <p className="mt-2 text-sm text-[#635552]">
                 {shortDate(firstDay)} sampai {shortDate(today)}, berdasarkan pesanan tercatat.
               </p>
             </div>
             <div className="sm:text-right">
-              <p className="text-xs text-[#6E6259]">Hari terpadat</p>
-              <p className="mt-1 text-sm font-semibold text-[#251C17]">
+              <p className="text-xs text-[#635552]">Hari terpadat</p>
+              <p className="mt-1 text-sm font-semibold text-[#1F1514]">
                 {busiestDay.orders > 0
                   ? `${shortDate(busiestDay.date)}, ${busiestDay.orders} pesanan`
                   : "Belum ada data"}
@@ -348,9 +348,9 @@ export default function AdminDashboardPage() {
 
           {chartData.every((day) => day.orders === 0) ? (
             <div className="mt-8 flex h-56 flex-col items-center justify-center border-t border-[#E5DED7] text-center">
-              <ReceiptText className="h-7 w-7 text-[#8D0D00]" strokeWidth={1.6} aria-hidden="true" />
-              <p className="mt-3 text-sm font-semibold text-[#251C17]">Belum ada pesanan dalam periode ini</p>
-              <p className="mt-1 max-w-sm text-xs leading-5 text-[#6E6259]">Catat pesanan pertama untuk mulai melihat pola penjualan.</p>
+              <ReceiptText className="h-7 w-7 text-[#C8101A]" strokeWidth={1.6} aria-hidden="true" />
+              <p className="mt-3 text-sm font-semibold text-[#1F1514]">Belum ada pesanan dalam periode ini</p>
+              <p className="mt-1 max-w-sm text-xs leading-5 text-[#635552]">Catat pesanan pertama untuk mulai melihat pola penjualan.</p>
             </div>
           ) : (
             <div className="mt-7 h-64 w-full" aria-hidden="true">
@@ -358,8 +358,8 @@ export default function AdminDashboardPage() {
                 <AreaChart data={chartData} margin={{ top: 8, right: 4, left: -28, bottom: 0 }}>
                   <defs>
                     <linearGradient id="orderFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#8D0D00" stopOpacity={0.26} />
-                      <stop offset="100%" stopColor="#8D0D00" stopOpacity={0.02} />
+                      <stop offset="0%" stopColor="#C8101A" stopOpacity={0.28} />
+                      <stop offset="100%" stopColor="#C8101A" stopOpacity={0.02} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid vertical={false} stroke="#EEE8E1" />
@@ -390,10 +390,10 @@ export default function AdminDashboardPage() {
                   <Area
                     type="monotone"
                     dataKey="orders"
-                    stroke="#8D0D00"
+                    stroke="#C8101A"
                     strokeWidth={2.5}
                     fill="url(#orderFill)"
-                    activeDot={{ r: 5, fill: "#D6AC58", stroke: "#731208", strokeWidth: 2 }}
+                    activeDot={{ r: 5, fill: "#F5B53C", stroke: "#A30D15", strokeWidth: 2 }}
                   />
                 </AreaChart>
               </ResponsiveContainer>
@@ -424,7 +424,7 @@ export default function AdminDashboardPage() {
                 <h2 id="recent-orders-heading" className="text-xl font-semibold tracking-[-0.025em] text-[#251C17]">Pesanan terakhir</h2>
                 <p className="mt-1 text-sm text-[#6E6259]">Riwayat terbaru dari semua sumber pencatatan.</p>
               </div>
-              <Link href="/admin/pesanan" className="min-h-11 shrink-0 px-2 py-3 text-xs font-semibold text-[#8D0D00] hover:underline">
+              <Link href="/admin/pesanan" className="min-h-11 shrink-0 px-2 py-3 text-xs font-semibold text-[#A30D15] hover:underline">
                 Lihat riwayat
               </Link>
             </div>
@@ -473,7 +473,7 @@ export default function AdminDashboardPage() {
                     {index < Math.min(statusLogs.length, 3) - 1 && (
                       <span className="absolute left-[5px] top-4 h-[calc(100%+12px)] w-px bg-[#D8CFC6]" aria-hidden="true" />
                     )}
-                    <span className="absolute left-0 top-1.5 h-[11px] w-[11px] rounded-full border-2 border-[#FBF8F4] bg-[#8D0D00] ring-1 ring-[#8D0D00]" aria-hidden="true" />
+                    <span className="absolute left-0 top-1.5 h-[11px] w-[11px] rounded-full border-2 border-[#FBF8F4] bg-[#C8101A] ring-1 ring-[#C8101A]" aria-hidden="true" />
                     <p className="text-sm font-semibold text-[#251C17]">{log.action}</p>
                     <p className="mt-1 text-xs leading-5 text-[#6E6259]">{log.actorName}, {orderTime(log.timestamp)}</p>
                   </li>

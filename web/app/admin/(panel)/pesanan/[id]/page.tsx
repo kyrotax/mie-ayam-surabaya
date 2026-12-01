@@ -116,8 +116,8 @@ export default function PesananDetailPage() {
         {order.photoUrl && (
           <div className="md:col-span-5 p-4 rounded-2xl bg-white border border-[#3B2416]/10 shadow-xs space-y-3">
             <div className="flex items-center gap-2 pb-2 border-b border-[#3B2416]/10">
-              <Camera className="w-4 h-4 text-[#8D0D00]" />
-              <span className="text-xs font-semibold text-[#251C17]">
+              <Camera className="w-4 h-4 text-[#C8101A]" />
+              <span className="text-xs font-semibold text-[#1F1514]">
                 Foto Catatan Asli
               </span>
             </div>
@@ -135,52 +135,52 @@ export default function PesananDetailPage() {
         {/* Rincian Transaksi */}
         <div className={order.photoUrl ? "md:col-span-7 space-y-4" : "md:col-span-12 space-y-4"}>
           {/* Metadata Card */}
-          <div className="p-5 rounded-2xl bg-white border border-[#3B2416]/10 shadow-xs space-y-3">
-            <div className="flex items-center justify-between pb-3 border-b border-[#3B2416]/10">
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] px-2.5 py-0.5 rounded-full font-bold bg-[#E4F2E5] text-[#276B2B]">
+          <div className="p-5 rounded-2xl bg-white border border-[#DED8D1] shadow-[0_4px_14px_rgba(46,31,21,0.03)] space-y-3">
+            <div className="flex items-center justify-between pb-3 border-b border-[#ECE6DF]">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] px-2.5 py-0.5 rounded-full font-semibold bg-[#E4F2E5] text-[#276B2B]">
                   Terkonfirmasi
                 </span>
-                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6B5240]">
-                  {order.source === "foto" ? <Camera className="h-3.5 w-3.5" aria-hidden="true" /> : <PenLine className="h-3.5 w-3.5" aria-hidden="true" />}
-                  Sumber: {order.source === "foto" ? "Foto Catatan AI" : "Input Manual"}
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#635552]">
+                  {order.source === "foto" ? <Camera className="h-3.5 w-3.5 text-[#C8101A]" aria-hidden="true" /> : <PenLine className="h-3.5 w-3.5" aria-hidden="true" />}
+                  Sumber: {order.source === "foto" ? "Foto Catatan" : "Input Manual"}
                 </span>
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-4 text-xs">
               <div>
-                <span className="text-[#6B5240] block">Waktu Transaksi</span>
-                <span className="font-bold text-[#3B2416]">
-                  {new Date(order.createdAt).toLocaleString("id-ID")}
+                <span className="text-[#635552] block">Waktu Transaksi</span>
+                <span className="font-semibold text-[#1F1514]">
+                  {new Date(order.createdAt).toLocaleString("id-ID", { timeZone: "Asia/Jakarta" })} WIB
                 </span>
               </div>
               <div>
-                <span className="text-[#6B5240] block">Petugas Kasir</span>
-                <span className="font-bold text-[#3B2416]">{order.createdBy}</span>
+                <span className="text-[#635552] block">Petugas Kasir</span>
+                <span className="font-semibold text-[#1F1514]">{order.createdBy}</span>
               </div>
             </div>
           </div>
 
           {/* Rincian Item */}
-          <div className="p-5 rounded-2xl bg-white border border-[#3B2416]/10 shadow-xs space-y-4">
-            <h4 className="text-sm font-semibold text-[#251C17]">Daftar item pesanan</h4>
-            <div className="divide-y divide-[#3B2416]/10">
+          <div className="p-5 rounded-2xl bg-white border border-[#DED8D1] shadow-[0_4px_14px_rgba(46,31,21,0.03)] space-y-4">
+            <h4 className="text-sm font-semibold text-[#1F1514]">Daftar item pesanan</h4>
+            <div className="divide-y divide-[#ECE6DF]">
               {order.items.map((item, idx) => (
                 <div key={idx} className="py-2.5 flex items-start justify-between text-xs">
                   <div>
-                    <div className="font-bold text-[#3B2416]">
-                      {item.name} <span className="text-[#8D0D00]">x{item.qty}</span>
+                    <div className="font-semibold text-[#1F1514]">
+                      {item.name} <span className="text-[#A30D15]">×{item.qty}</span>
                     </div>
                     {item.note && (
                       <div className="text-[11px] text-[#8A5A00] italic">{item.note}</div>
                     )}
                   </div>
                   <div className="text-right">
-                    <div className="font-bold text-[#3B2416]">
+                    <div className="font-semibold text-[#1F1514] tabular-nums">
                       Rp {(item.price * item.qty).toLocaleString("id-ID")}
                     </div>
-                    <div className="text-[10px] text-[#6B5240]">
+                    <div className="text-[10px] text-[#635552] tabular-nums">
                       @ Rp {item.price.toLocaleString("id-ID")}
                     </div>
                   </div>
@@ -189,9 +189,9 @@ export default function PesananDetailPage() {
             </div>
 
             {/* Total Pembayaran */}
-            <div className="pt-3 border-t-2 border-[#3B2416]/10 flex items-center justify-between">
-              <span className="font-bold text-sm text-[#3B2416]">Total Pembayaran</span>
-              <span className="text-xl font-semibold tracking-[-0.025em] text-[#8D0D00]">
+            <div className="pt-3 border-t border-[#DED8D1] flex items-center justify-between">
+              <span className="font-semibold text-sm text-[#1F1514]">Total Pembayaran</span>
+              <span className="text-xl font-semibold tracking-[-0.025em] text-[#A30D15] tabular-nums">
                 Rp {order.total.toLocaleString("id-ID")}
               </span>
             </div>
