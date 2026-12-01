@@ -211,7 +211,7 @@ export async function callMlService<T = unknown>(
   return parsedBody as T;
 }
 
-export type ChatIntent = "tanya_produk" | "operasional" | "keluhan" | "oot";
+export type ChatIntent = "tanya_produk" | "pemesanan" | "operasional" | "keluhan" | "oot";
 
 export interface ChatIntentPrediction {
   intent: ChatIntent;
@@ -238,7 +238,7 @@ function mapMlIntent(predictedIntent: string, escalateToOwner?: boolean): ChatIn
     return "operasional";
   }
   if (predictedIntent === "tanya_produk" || predictedIntent === "pemesanan") {
-    return "tanya_produk";
+    return predictedIntent;
   }
   return "oot";
 }

@@ -47,10 +47,11 @@ interface RealChatLog {
 }
 
 type LogStatusFilter = "all" | "escalated" | "unresolved" | "resolved";
-type IntentFilter = "all" | "tanya_produk" | "operasional" | "keluhan" | "oot";
+type IntentFilter = "all" | "tanya_produk" | "pemesanan" | "operasional" | "keluhan" | "oot";
 
 const INTENT_LABELS: Record<string, { label: string; style: string }> = {
   tanya_produk: { label: "Tanya Produk", style: "bg-[#E4F2E5] text-[#276B2B]" },
+  pemesanan: { label: "Pemesanan", style: "bg-[#EEF2FF] text-[#3730A3]" },
   operasional: { label: "Operasional", style: "bg-[#FFF4E0] text-[#8A5A00]" },
   keluhan: { label: "Keluhan", style: "bg-[#FBE4E1] text-[#B42318]" },
   oot: { label: "Di Luar Topik", style: "bg-stone-100 text-stone-700" },
@@ -381,6 +382,7 @@ export default function AdminChatbotPage() {
                 <option value="keluhan">Keluhan</option>
                 <option value="operasional">Operasional</option>
                 <option value="tanya_produk">Tanya Produk</option>
+                <option value="pemesanan">Pemesanan</option>
                 <option value="oot">Di Luar Topik</option>
               </select>
 
