@@ -60,7 +60,7 @@ PORT=8000
 ```
 - Jika `REQUIRE_API_KEY=false` dan `ML_API_KEY` masih berupa placeholder (`your_ml_service_secret_key`), endpoint ML dapat diakses lokal tanpa header `X-API-Key`.
 - Jika `REQUIRE_API_KEY=true` (atau `ML_API_KEY` diubah ke kunci rahasia asli), nilai `ML_API_KEY` di `ml/.env` **harus sama persis** dengan `ML_API_KEY` di `web/.env`.
-- **Opsional — Gemini Confidence Fallback** (sudah tercantum di `ml/.env.example`): isi `GEMINI_API_KEY` bila ingin mengaktifkan fallback otomatis untuk nota dengan confidence rendah (`ENABLE_GEMINI_FALLBACK=true`, default `GEMINI_MODEL=gemini-3.5-flash`, `GEMINI_CONFIDENCE_THRESHOLD=0.80`, `GEMINI_DAILY_MAX_CALLS=20`, `GEMINI_TIMEOUT_SECONDS=15.0`). Jika `GEMINI_API_KEY` dikosongkan, service tetap berjalan 100% lokal dengan Custom OCR.
+- **Opsional — Gemini Confidence Fallback** (sudah tercantum di `ml/.env.example`): isi `GEMINI_API_KEY` bila ingin mengaktifkan fallback otomatis untuk nota dengan confidence rendah (`ENABLE_GEMINI_FALLBACK=true`, default `GEMINI_MODEL=gemini-3.5-flash-lite`, `GEMINI_CONFIDENCE_THRESHOLD=0.80`, `GEMINI_DAILY_MAX_CALLS=20`, `GEMINI_TIMEOUT_SECONDS=15.0`). Jika `GEMINI_API_KEY` dikosongkan, service tetap berjalan 100% lokal dengan Custom OCR.
 
 #### C. Install Dependencies & Konfigurasi `web/.env`
 ```bash
@@ -187,7 +187,7 @@ Panduan lengkap konfigurasi serverless Modal, container Docker CPU-only, dan int
 > **Rekomendasi Deploy Gratis (`Modal.com`):** Karena Hugging Face Spaces kini mewajibkan paket PRO untuk Docker/Gradio dan sign-up Leapcell sedang bermasalah, jalur deploy gratis yang direkomendasikan untuk backend ML (`ml/`) adalah **Modal (`https://modal.com`)** menggunakan free tier **$0 / $1 kredit starter per bulan tanpa kartu kredit** melalui [`ml/modal_app.py`](ml/modal_app.py). `ml/Dockerfile` tetap dipertahankan untuk opsi container/PaaS berbayar (seperti **Railway**, **Koyeb**, atau **VPS** dengan `Root Directory = ml`).
 
 - **Backend ML (`ml/`) di Modal (Serverless, Gratis $0 / $1 kredit starter)**:
-  1. Di Modal web (**Secrets -> Create new secret -> Custom**), buat secret bernama **`mie-ayam-ml-secrets`** dengan isi: `ML_API_KEY`, `REQUIRE_API_KEY=true`, `GEMINI_API_KEY`, `ENABLE_GEMINI_FALLBACK=true`, `GEMINI_MODEL=gemini-3.5-flash`, `GEMINI_CONFIDENCE_THRESHOLD=0.80`, `GEMINI_DAILY_MAX_CALLS=20`, `GEMINI_TIMEOUT_SECONDS=30.0`, `FEEDBACK_STAGING_DIR=/data/feedback_staging`.
+  1. Di Modal web (**Secrets -> Create new secret -> Custom**), buat secret bernama **`mie-ayam-ml-secrets`** dengan isi: `ML_API_KEY`, `REQUIRE_API_KEY=true`, `GEMINI_API_KEY`, `ENABLE_GEMINI_FALLBACK=true`, `GEMINI_MODEL=gemini-3.5-flash-lite`, `GEMINI_CONFIDENCE_THRESHOLD=0.80`, `GEMINI_DAILY_MAX_CALLS=20`, `GEMINI_TIMEOUT_SECONDS=30.0`, `FEEDBACK_STAGING_DIR=/data/feedback_staging`.
   2. Jalankan dari folder `ml/`:
      ```bash
      cd ml

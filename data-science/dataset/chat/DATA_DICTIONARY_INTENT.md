@@ -2,7 +2,7 @@
 
 ## 1. Ringkasan & Sumber Data
 - **Nama Dataset:** `intent_dataset.csv`
-- **Jumlah Sampel Unik:** 921 baris (gabungan bersih dari dataset `data-science/dataset/chat/` dan `ml-chatbot/dataset/` serta perluasan *hard negatives* WhatsApp/IG/TikTok, telah melalui deduplikasi exact/near-duplicate setelah normalisasi spasi, tanda baca, singkatan chat, dan dialek Suroboyoan, serta penyelarasan 5 kelas kanonik).
+- **Jumlah Sampel Unik:** 981 baris (gabungan bersih dari dataset `data-science/dataset/chat/` dan `ml-chatbot/dataset/` serta perluasan *hard negatives* WhatsApp/IG/TikTok, telah melalui deduplikasi exact/near-duplicate setelah normalisasi spasi, tanda baca, singkatan chat, dan dialek Suroboyoan, serta penyelarasan 5 kelas kanonik).
 - **Tujuan:** Pelatihan model klasifikasi intent chatbot layanan otomatis WhatsApp & Web UMKM Mie Ayam Surabaya.
 - **Karakteristik Sumber:** Data percakapan pelanggan warung makan lokal di Surabaya/Sidoarjo yang memuat Bahasa Indonesia informal, pesan singkat 1–3 kata, *typo* ringan WhatsApp, singkatan chat (`mak`, `mp`, `mb`, `brp`, `skrg`, `dmn`, `bgt`, `psn`, `tf`, `norek`), dan dialek Suroboyoan (`bukak`, `prei`, `piro`, `rego`/`regane`, `suwe`/`suwi`, `pol`, `nang ndi`, `onok`, `isok`, `wes`, `rek`, `cak`, `piye`, `tuku`, `atos`, `blas`).
 - **Keterbatasan (Data Limitations):** Data tidak mencakup *typo* ekstrem multi-karakter atau percakapan multi-kalimat panjang dengan dua intent dominan sekaligus dalam satu pesan.
@@ -34,11 +34,11 @@
 
 | Kelas Intent | Jumlah Sampel Unik | Persentase |
 | :--- | :---: | :---: |
-| `tanya_produk` | 188 | 20.41% |
-| `oot` | 186 | 20.20% |
-| `keluhan` | 183 | 19.87% |
-| `operasional` | 183 | 19.87% |
-| `pemesanan` | 181 | 19.65% |
-| **Total** | **921** | **100.00%** |
+| `oot` | 206 | 21.00% |
+| `pemesanan` | 199 | 20.29% |
+| `operasional` | 194 | 19.78% |
+| `tanya_produk` | 193 | 19.67% |
+| `keluhan` | 189 | 19.27% |
+| **Total** | **981** | **100.00%** |
 
 Ketimpangan kelas minor yang tersisa ditangani dengan `class_weight="balanced"`, fitur gabungan `FeatureUnion` (`word` n-gram `1–2` + `char_wb` n-gram `3–5`), serta evaluasi berbasis **Macro F1-Score**, **Stratified 5-Fold CV**, dan **80/20 Stratified Holdout Test Split** tanpa kebocoran fitur (`TfidfVectorizer` / `FeatureUnion` hanya di-fit pada data latih).
