@@ -1,6 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { resolveUserRole } from "./lib/admin/auth/supabase-user";
+import { resolveAccountRoleFromDb } from "./lib/admin/auth/supabase-user";
 import { canAccess } from "./lib/admin/permissions";
 
 const publicAdminRoutes = new Set([
@@ -11,7 +11,9 @@ const publicAdminRoutes = new Set([
 
 export async function proxy(request: NextRequest) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabasePublishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  const supabasePublishableKey =
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   if (!supabaseUrl || !supabasePublishableKey) {
     return NextResponse.next({ request });
@@ -51,8 +53,11 @@ export async function proxy(request: NextRequest) {
   }
 
   if (user && !isPublicAdminRoute) {
-    const role = resolveUserRole(user);
-    if (!role || !canAccess(role, pathname)) {
+    const { role, isActive } = await resolveAccountRoleFromDb(supabase, user);
+    if (!isActive && role) {
+      return NextResponse.redirect(new URL("/admin/akses-ditolak?reason=inactive", request.url));
+    }
+    if (!role || !isActive || !canAccess(role, pathname)) {
       return NextResponse.redirect(new URL("/admin/akses-ditolak", request.url));
     }
   }

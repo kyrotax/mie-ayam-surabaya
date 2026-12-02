@@ -37,15 +37,15 @@ export const rolePermissions: Record<Role, Record<Action, boolean>> = {
     view_dashboard: true,
     edit_store_status: true,
     edit_store_hours: true,
-    edit_content: true,
+    edit_content: false,
     edit_contact_location: false,
-    manage_menu: true,
+    manage_menu: false,
     delete_menu: false,
     manage_chatbot: true,
     create_order: true,
     view_orders: true,
-    manage_confirmed_order: false,
-    view_reports: true,
+    manage_confirmed_order: true,
+    view_reports: false,
     manage_users: false,
     reset_dummy_data: false,
   },
@@ -55,10 +55,18 @@ export function can(role: Role, action: Action): boolean {
   return !!rolePermissions[role]?.[action];
 }
 
+const OWNER_ONLY_PREFIXES = [
+  "/admin/laporan",
+  "/admin/pengaturan",
+  "/admin/konten",
+  "/admin/kurasi-ocr",
+  "/admin/pengguna",
+];
+
 export function canAccess(role: Role, pathname: string): boolean {
-  if (pathname.startsWith("/admin/akun/")) {
-    return role === "owner";
-  }
-  return true;
+  if (role === "owner") return true;
+  return !OWNER_ONLY_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
 }
 

@@ -12,6 +12,7 @@ import {
   Mail,
 } from "lucide-react";
 import { supabase } from "@/src/supabaseClient";
+import { resolveAccountRoleFromDb } from "@/lib/admin/auth/supabase-user";
 
 function LoginForm() {
   const router = useRouter();
@@ -74,22 +75,18 @@ function LoginForm() {
         return;
       }
 
-      // Check role: Sign in itself only available for owner and admin
+      // Check role & active status from user_profiles (with fallback before SQL migration)
       const user = data.user;
-      const role = (
-        user?.user_metadata?.role ||
-        user?.app_metadata?.role ||
-        ""
-      ).toLowerCase();
-      const userEmail = (user?.email || "").toLowerCase();
+      const { role, isActive } = await resolveAccountRoleFromDb(supabase, user);
 
-      const isAllowed =
-        role === "owner" ||
-        role === "admin" ||
-        userEmail.includes("owner") ||
-        userEmail.includes("admin");
+      if (!isActive && role) {
+        await supabase.auth.signOut();
+        setErrorMsg("Akun Anda sedang dinonaktifkan oleh Owner. Hubungi Owner untuk mengaktifkan kembali.");
+        setIsLoading(false);
+        return;
+      }
 
-      if (!isAllowed) {
+      if (!role || !isActive) {
         await supabase.auth.signOut();
         setErrorMsg("Akses ditolak: Login hanya tersedia untuk Owner dan Admin.");
         setIsLoading(false);

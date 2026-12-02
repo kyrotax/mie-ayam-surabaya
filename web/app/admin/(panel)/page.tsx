@@ -35,6 +35,8 @@ import {
   updateStoreStatusService,
 } from "@/lib/admin/services/status-service";
 import { getChatLogsService } from "@/lib/admin/services/chatbot-service";
+import { can } from "@/lib/admin/permissions";
+import { usePanelUser } from "@/components/admin/shell/PanelShell";
 import { ConfirmDialog } from "@/components/admin/ui/ConfirmDialog";
 import { ErrorState } from "@/components/admin/ui/ErrorState";
 import { Skeleton } from "@/components/admin/ui/Skeleton";
@@ -85,6 +87,8 @@ const orderTime = (date: string) =>
 const rupiah = (amount: number) => `Rp ${amount.toLocaleString("id-ID")}`;
 
 export default function AdminDashboardPage() {
+  const panelUser = usePanelUser();
+  const canViewReports = panelUser ? can(panelUser.role, "view_reports") : false;
   const { sukses, bahaya } = useToast();
   const [data, setData] = useState<DashboardData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -318,9 +322,11 @@ export default function AdminDashboardPage() {
           <div className="mt-5 border-t border-[#E5DFD8] pt-4">
             <h3 className="text-sm font-semibold">30 hari terakhir</h3>
             <p className="mt-1 text-sm text-[#635552]">{periodOrders.length} pesanan, {rupiah(periodRevenue)}</p>
-            <Link href="/admin/laporan" className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-[#A30D15] hover:underline">
-              Lihat laporan penjualan
-            </Link>
+            {canViewReports && (
+              <Link href="/admin/laporan" className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-[#A30D15] hover:underline">
+                Lihat laporan penjualan
+              </Link>
+            )}
           </div>
         </section>
         <section

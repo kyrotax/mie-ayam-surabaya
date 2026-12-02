@@ -30,7 +30,6 @@ export default function HomePage() {
   const [swapping, setSwapping] = useState(false);
   const [reviewIdx, setReviewIdx] = useState(0);
   const [galSlide, setGalSlide] = useState(0);
-  const [isWibOpen, setIsWibOpen] = useState<boolean>(siteData.statusBuka);
 
   const allMenus = useMemo<Array<MenuItem & { catGroup: "mie" | "minum" }>>(() => {
     const mie = siteData.menuMakanan.map((m) => ({ ...m, catGroup: "mie" as const }));
@@ -50,19 +49,6 @@ export default function HomePage() {
   }, [allMenus]);
 
   const minPriceLabel = minPrice >= 1000 ? `Rp${Math.round(minPrice / 1000)}rb` : formatRp(minPrice);
-
-  // Compute WIB operating status on client, respecting admin store_status
-  useEffect(() => {
-    try {
-      const wibNow = new Date(
-        new Date().toLocaleString("en-US", { timeZone: "Asia/Jakarta" })
-      );
-      const openByClock = wibNow.getDay() !== 1 && wibNow.getHours() >= 13;
-      setIsWibOpen(Boolean(siteData.statusBuka) && openByClock);
-    } catch {
-      setIsWibOpen(Boolean(siteData.statusBuka));
-    }
-  }, [siteData.statusBuka]);
 
   // Scroll-reveal, count-up, and bowl scroll rotation
   useEffect(() => {
@@ -311,10 +297,12 @@ export default function HomePage() {
             <br />
             23 ulasan Google Maps
           </p>
-          <p className={`hero__r ${isWibOpen ? "" : "is-off"}`}>
-            <b>{isWibOpen ? "Buka" : "Tutup"}</b>
+          <p className={`hero__r ${siteData.statusBuka ? "" : "is-off"}`}>
+            <b>{siteData.statusBuka ? "Buka" : "Tutup"}</b>
             <br />
-            Selasa–Minggu, 13.00–habis
+            {siteData.statusBuka
+              ? "Selasa–Minggu, 13.00–habis"
+              : siteData.statusBukaNote || "Tutup sementara"}
           </p>
         </div>
         <div className="hero__foot">
