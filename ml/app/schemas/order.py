@@ -263,6 +263,7 @@ class ChatResponse(BaseModel):
     status: str = "success"
     predicted_intent: str
     confidence: float = Field(default=0.0, ge=0.0, le=1.0)
+    normalized_text: str = ""
     reply: str
     escalate_to_owner: bool = False
     sources: List[str] = Field(default_factory=list)

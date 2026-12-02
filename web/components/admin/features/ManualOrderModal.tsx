@@ -234,7 +234,7 @@ export function ManualOrderModal({
               type="button"
               onClick={handleSave}
               disabled={!canSave || isSaving}
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-[10px] bg-[#8D0D00] px-5 text-sm font-semibold text-white hover:bg-[#6B0A00] disabled:cursor-not-allowed disabled:bg-[#BDAFA4]"
+              className="admin-pill-gradient inline-flex min-h-11 items-center justify-center gap-2 rounded-[10px] px-5 text-sm font-semibold text-white hover:opacity-95 disabled:cursor-not-allowed disabled:bg-none disabled:bg-[#BDAFA4]"
             >
               <Save className="h-4 w-4" aria-hidden="true" />
               {isSaving ? "Menyimpan..." : "Simpan pesanan"}

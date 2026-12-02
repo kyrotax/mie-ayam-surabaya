@@ -39,7 +39,7 @@ import {
   FileEdit,
   Save,
   ArrowLeft,
-  Sparkles,
+  ScanLine,
 } from "lucide-react";
 
 const CONFIDENCE_REVIEW_THRESHOLD = 0.80;
@@ -481,14 +481,14 @@ export default function PesananReviewPage() {
         <div className="flex justify-center gap-3">
           <Link
             href="/admin/pesanan/baru"
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#8D0D00] text-white text-xs font-semibold hover:bg-[#6B0A00]"
+            className="admin-pill-gradient inline-flex min-h-11 items-center gap-2 rounded-[11px] px-5 text-xs font-semibold text-white hover:opacity-95"
           >
             <Camera className="w-4 h-4" />
             <span>Foto Ulang</span>
           </Link>
           <Link
             href="/admin/pesanan/manual/review"
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-[#3B2416]/20 bg-white text-[#3B2416] text-xs font-semibold hover:bg-[#FAF8F5]"
+            className="inline-flex min-h-11 items-center gap-2 rounded-[11px] border border-[#D4CBC2] bg-white px-5 text-xs font-semibold text-[#1F1514] hover:bg-[#FAF7F5]"
           >
             <FileEdit className="w-4 h-4" />
             <span>Input Manual</span>
@@ -558,49 +558,55 @@ export default function PesananReviewPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {!isManual && displayPhotoUrl && (
-          <div className="lg:col-span-5 lg:sticky lg:top-24 space-y-3">
-            <div className="p-4 rounded-2xl bg-white border border-[#3B2416]/10 shadow-xs">
-              <div className="flex items-center justify-between pb-3 border-b border-[#3B2416]/10">
+          <div className="lg:col-span-5 lg:sticky lg:top-6 space-y-3">
+            <div className="p-4 rounded-[20px] bg-white border border-[#DED8D1] shadow-[0_6px_18px_rgba(46,31,21,0.04)]">
+              <div className="flex items-center justify-between pb-3 border-b border-[#ECE6DF]">
                 <div className="flex items-center gap-2">
-                  <Camera className="w-4 h-4 text-[#8D0D00]" />
-                  <span className="text-xs font-semibold text-[#251C17]">
+                  <Camera className="w-4 h-4 text-[#C8101A]" aria-hidden="true" />
+                  <span className="text-xs font-semibold text-[#1F1514]">
                     Foto Catatan Asli
+                  </span>
+                  <span className="rounded-md bg-[#FAF7F5] px-2 py-0.5 text-[10px] font-semibold text-[#635552] tabular-nums">
+                    {Math.round(photoZoom * 100)}%
                   </span>
                 </div>
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
-                    onClick={() => setPhotoZoom((z) => Math.min(2, z + 0.25))}
-                    className="p-1 rounded hover:bg-black/5 text-[#3B2416]"
-                    title="Perbesar"
+                    onClick={() => setPhotoZoom((z) => Math.min(2.25, z + 0.25))}
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-lg hover:bg-[#FAF7F5] text-[#1F1514]"
+                    title="Perbesar foto"
+                    aria-label="Perbesar foto"
                   >
-                    <ZoomIn className="w-4 h-4" />
+                    <ZoomIn className="w-4 h-4" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
                     onClick={() => setPhotoZoom((z) => Math.max(1, z - 0.25))}
-                    className="p-1 rounded hover:bg-black/5 text-[#3B2416]"
-                    title="Perkecil"
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-lg hover:bg-[#FAF7F5] text-[#1F1514]"
+                    title="Perkecil foto"
+                    aria-label="Perkecil foto"
                   >
-                    <ZoomOut className="w-4 h-4" />
+                    <ZoomOut className="w-4 h-4" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
                     onClick={() => setIsPhotoCollapsed(!isPhotoCollapsed)}
-                    className="lg:hidden p-1 rounded hover:bg-black/5 text-[#3B2416]"
+                    className="lg:hidden inline-flex h-9 w-9 items-center justify-center rounded-lg hover:bg-[#FAF7F5] text-[#1F1514]"
                     title={isPhotoCollapsed ? "Buka foto" : "Lipat foto"}
+                    aria-label={isPhotoCollapsed ? "Buka foto" : "Lipat foto"}
                   >
                     {isPhotoCollapsed ? (
-                      <ChevronDown className="w-4 h-4" />
+                      <ChevronDown className="w-4 h-4" aria-hidden="true" />
                     ) : (
-                      <ChevronUp className="w-4 h-4" />
+                      <ChevronUp className="w-4 h-4" aria-hidden="true" />
                     )}
                   </button>
                 </div>
               </div>
 
               {!isPhotoCollapsed && (
-                <div className="mt-3 relative w-full h-[280px] sm:h-[380px] bg-stone-900 rounded-xl overflow-hidden flex items-center justify-center">
+                <div className="mt-3 relative w-full h-[300px] sm:h-[460px] bg-[#1F1514] rounded-[14px] overflow-auto flex items-center justify-center">
                   <div
                     style={{ transform: `scale(${photoZoom})` }}
                     className="relative w-full h-full transition-transform duration-150"
@@ -619,20 +625,20 @@ export default function PesananReviewPage() {
         )}
 
         <div className={isManual || !displayPhotoUrl ? "lg:col-span-12 space-y-4" : "lg:col-span-7 space-y-4"}>
-          <div className="flex flex-col justify-between gap-3 rounded-[14px] border border-[#DED8D1] bg-white p-4 sm:flex-row sm:items-center">
+          <div className="flex flex-col justify-between gap-3 rounded-[18px] border border-[#DED8D1] bg-white p-4 sm:flex-row sm:items-center shadow-[0_4px_14px_rgba(46,31,21,0.03)]">
             <div>
-              <div className="text-xs font-semibold text-[#251C17] flex items-center gap-2 flex-wrap">
+              <div className="text-xs font-semibold text-[#1F1514] flex items-center gap-2 flex-wrap">
                 <span>
                   {rows.length} {isManual ? "item pesanan" : "baris terbaca"}
                 </span>
                 {!isManual && job?.result?.engineUsed && (
-                  <span className="rounded bg-[#F5F2EE] px-2 py-0.5 text-[10px] font-medium text-[#71645B]">
+                  <span className="rounded-md bg-[#FAF7F5] px-2 py-0.5 text-[10px] font-medium text-[#635552] ring-1 ring-[#ECE6DF]">
                     {job.result.engineUsed}
                   </span>
                 )}
                 {!isManual && job?.result?.geminiFallbackUsed && (
-                  <span className="inline-flex items-center gap-1 rounded bg-[#F3ECFF] px-2 py-0.5 text-[10px] font-semibold text-[#6D28D9]">
-                    <Sparkles className="h-3 w-3" aria-hidden="true" />
+                  <span className="inline-flex items-center gap-1 rounded-md bg-[#FDECEB] px-2 py-0.5 text-[10px] font-semibold text-[#A30D15]">
+                    <ScanLine className="h-3 w-3" aria-hidden="true" />
                     <span>{job.result.geminiCached ? "Cache Gemini" : "Dibantu Gemini"}</span>
                   </span>
                 )}
@@ -640,11 +646,11 @@ export default function PesananReviewPage() {
                   job?.result?.geminiQuotaRemaining !== null &&
                   job?.result?.geminiQuotaRemaining !== undefined && (
                     <span
-                      className={`rounded px-2 py-0.5 text-[10px] font-medium ${
+                      className={`rounded-md px-2 py-0.5 text-[10px] font-medium ${
                         job.result.geminiFallbackReason === "daily_quota_reached" ||
                         job.result.geminiQuotaRemaining === 0
                           ? "bg-[#FBEBC8] text-[#8A5A00]"
-                          : "bg-[#F5F2EE] text-[#71645B]"
+                          : "bg-[#FAF7F5] text-[#635552]"
                       }`}
                     >
                       Kuota Gemini: {job.result.geminiQuotaRemaining}
@@ -654,7 +660,7 @@ export default function PesananReviewPage() {
               </div>
               {!isManual && job?.result?.geminiFallbackReason === "daily_quota_reached" && (
                 <div className="text-[11px] font-medium text-[#8A5A00] mt-1">
-                  Batas panggilan Gemini harian tercapai — menampilkan hasil OCR lokal.
+                  Batas panggilan Gemini harian tercapai. Menampilkan hasil OCR lokal.
                 </div>
               )}
               {!isManual &&
@@ -662,17 +668,17 @@ export default function PesananReviewPage() {
                 !["daily_quota_reached", "cache_hit", "low_confidence", "unmatched_item", "unknown_or_missing_code", "empty_local_items", "manual_force_gemini", "blank_or_solid_image"].includes(
                   job.result.geminiFallbackReason
                 ) && (
-                  <div className="text-[11px] text-[#71645B] mt-1">
-                    Gemini fallback tidak aktif ({job.result.geminiFallbackReason}) — menggunakan hasil lokal.
+                  <div className="text-[11px] text-[#635552] mt-1">
+                    Gemini fallback tidak aktif ({job.result.geminiFallbackReason}). Menggunakan hasil lokal.
                   </div>
                 )}
-              <div className="text-[11px] text-[#6B5240]">
+              <div className="text-[11px] text-[#635552]">
                 {hasManualReviewFlag && !isManual ? (
                   <span className="text-[#8A5A00] font-semibold flex items-center gap-1 mt-0.5">
-                    <AlertTriangle className="w-3.5 h-3.5" />
+                    <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>
                       {rows.length === 0
-                        ? "Belum ada item valid — silakan tambah item manual"
+                        ? "Belum ada item valid. Silakan tambah item manual"
                         : needsCheckCount > 0
                         ? `${needsCheckCount} perlu diperiksa ulang`
                         : "Perlu pemeriksaan ulang dengan foto asli"}
@@ -680,7 +686,7 @@ export default function PesananReviewPage() {
                   </span>
                 ) : (
                   <span className="text-[#276B2B] font-semibold flex items-center gap-1 mt-0.5">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Semua item cocok dengan menu resmi</span>
                   </span>
                 )}
@@ -694,10 +700,10 @@ export default function PesananReviewPage() {
                     type="button"
                     disabled={isRetranscribing || isRetranscribingGemini}
                     onClick={handleRetranscribe}
-                    className="inline-flex min-h-10 items-center gap-1.5 rounded-[9px] border border-[#D8D1C9] px-3 text-[11px] font-semibold text-[#3F352E] hover:bg-[#F5F2EE] disabled:opacity-50"
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-[10px] border border-[#D4CBC2] bg-white px-3 text-[11px] font-semibold text-[#1F1514] hover:border-[#C8101A] hover:bg-[#FAF7F5] disabled:opacity-50"
                   >
                     <RefreshCw
-                      className={`h-3.5 w-3.5 text-[#8D0D00] ${isRetranscribing ? "animate-spin" : ""}`}
+                      className={`h-3.5 w-3.5 text-[#C8101A] ${isRetranscribing ? "animate-spin" : ""}`}
                       aria-hidden="true"
                     />
                     <span>{isRetranscribing ? "Membaca..." : "Baca ulang"}</span>
@@ -706,9 +712,9 @@ export default function PesananReviewPage() {
                     type="button"
                     disabled={isRetranscribing || isRetranscribingGemini}
                     onClick={handleRetranscribeWithGemini}
-                    className="inline-flex min-h-10 items-center gap-1.5 rounded-[9px] border border-[#D4C5F9] bg-[#F6F2FF] px-3 text-[11px] font-semibold text-[#5B21B6] hover:bg-[#EDE5FF] disabled:opacity-50"
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-[10px] border border-[#DFC79A] bg-[#FFF9F0] px-3 text-[11px] font-semibold text-[#8A5A00] hover:bg-[#FFF0D4] disabled:opacity-50"
                   >
-                    <Sparkles
+                    <ScanLine
                       className={`h-3.5 w-3.5 ${isRetranscribingGemini ? "animate-pulse" : ""}`}
                       aria-hidden="true"
                     />
@@ -721,21 +727,21 @@ export default function PesananReviewPage() {
               <button
                 type="button"
                 onClick={handleAddRow}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-[9px] border border-[#D9B0A8] bg-[#F8E8E4] px-3 text-[11px] font-semibold text-[#8D0D00] hover:bg-[#F2D8D2]"
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-[10px] border border-[#E7B9B2] bg-[#FDECEB] px-3 text-[11px] font-semibold text-[#A30D15] hover:bg-[#F9D8D6]"
               >
-                <Plus className="w-3 h-3" />
+                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Tambah Item</span>
               </button>
             </div>
           </div>
 
           {rows.length === 0 && (
-            <div className="rounded-[14px] border border-dashed border-[#D8D1C9] bg-white p-8 text-center space-y-3">
-              <AlertCircle className="w-8 h-8 text-[#B42318] mx-auto" />
-              <div className="text-sm font-semibold text-[#251C17]">
+            <div className="rounded-[18px] border border-dashed border-[#CFC6BC] bg-white p-8 text-center space-y-3">
+              <AlertCircle className="w-8 h-8 text-[#C8101A] mx-auto" aria-hidden="true" />
+              <div className="text-sm font-semibold text-[#1F1514]">
                 Tidak ada baris item yang terbaca jelas
               </div>
-              <p className="text-xs text-[#6B5240] max-w-md mx-auto">
+              <p className="text-xs text-[#635552] max-w-md mx-auto">
                 {job?.result?.summary ||
                   "Foto mungkin kosong, terlalu buram, atau tidak memuat singkatan menu resmi. Gunakan tombol Tambah Item atau Foto Ulang."}
               </p>
@@ -743,16 +749,16 @@ export default function PesananReviewPage() {
                 <button
                   type="button"
                   onClick={handleAddRow}
-                  className="inline-flex items-center gap-1.5 rounded-[10px] bg-[#8D0D00] px-4 py-2 text-xs font-semibold text-white hover:bg-[#6B0A00]"
+                  className="admin-pill-gradient inline-flex min-h-10 items-center gap-1.5 rounded-[10px] px-4 text-xs font-semibold text-white hover:opacity-95"
                 >
-                  <Plus className="w-3.5 h-3.5" />
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Tambah Item Manual</span>
                 </button>
                 <Link
                   href="/admin/pesanan/baru"
-                  className="inline-flex items-center gap-1.5 rounded-[10px] border border-[#CFC7BF] bg-white px-4 py-2 text-xs font-semibold text-[#3F352E] hover:bg-[#F5F2EE]"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-[10px] border border-[#CFC7BF] bg-white px-4 text-xs font-semibold text-[#1F1514] hover:bg-[#FAF7F5]"
                 >
-                  <Camera className="w-3.5 h-3.5" />
+                  <Camera className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Foto Ulang</span>
                 </Link>
               </div>
@@ -767,44 +773,44 @@ export default function PesananReviewPage() {
               return (
                 <div
                   key={idx}
-                  className={`rounded-[14px] border p-4 transition-colors ${
+                  className={`rounded-[18px] border p-5 transition-colors ${
                     isInvalid
-                      ? "bg-[#FBE4E1]/40 border-[#F4BEB7]"
+                      ? "bg-[#FDECEB]/45 border-[#E7B9B2]"
                       : isWarning
-                      ? "bg-[#FBEBC8]/30 border-[#E8D19F]"
-                      : "border-[#DED8D1] bg-white"
+                      ? "bg-[#FFF8EB] border-[#E8D19F]"
+                      : "border-[#DED8D1] bg-white shadow-[0_4px_14px_rgba(46,31,21,0.03)]"
                   }`}
                 >
-                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                     {!isManual && (
                       <div className="sm:w-1/3">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#6B5240] block mb-1">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#635552] block mb-1.5">
                           Teks Asli Catatan
                         </span>
-                        <div className="font-mono text-xs font-semibold text-[#3B2416] bg-[#FAF8F5] px-2.5 py-1.5 rounded-lg border border-[#3B2416]/10 inline-block">
+                        <div className="font-mono text-xs font-semibold text-[#1F1514] bg-[#FAF7F5] px-2.5 py-1.5 rounded-lg border border-[#E7E0D8] inline-block">
                           {row.rawText}
                         </div>
 
                         <div className="mt-2 flex flex-wrap items-center gap-1.5">
                           {isInvalid ? (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#B42318] bg-[#FBE4E1] px-2 py-0.5 rounded-md">
-                              <AlertCircle className="w-3 h-3" />
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#A30D15] bg-[#FDECEB] px-2 py-0.5 rounded-md">
+                              <AlertCircle className="w-3 h-3" aria-hidden="true" />
                               <span>Tertolak / Tidak cocok</span>
                             </span>
                           ) : row.confidence >= CONFIDENCE_REVIEW_THRESHOLD ? (
                             <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#276B2B] bg-[#E4F2E5] px-2 py-0.5 rounded-md">
-                              <CheckCircle2 className="w-3 h-3" />
+                              <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
                               <span>Yakin ({(row.confidence * 100).toFixed(0)}%)</span>
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#8A5A00] bg-[#FBEBC8] px-2 py-0.5 rounded-md">
-                              <AlertTriangle className="w-3 h-3" />
+                              <AlertTriangle className="w-3 h-3" aria-hidden="true" />
                               <span>Kurang yakin ({(row.confidence * 100).toFixed(0)}%)</span>
                             </span>
                           )}
                           {row.assistedByGemini && (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#5B21B6] bg-[#F3ECFF] px-2 py-0.5 rounded-md">
-                              <Sparkles className="w-3 h-3" />
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#A30D15] bg-[#FDECEB] px-2 py-0.5 rounded-md">
+                              <ScanLine className="w-3 h-3" aria-hidden="true" />
                               <span>Dibantu Gemini · Cek ulang</span>
                             </span>
                           )}
@@ -812,16 +818,16 @@ export default function PesananReviewPage() {
                       </div>
                     )}
 
-                    <div className="flex-1 space-y-2.5">
+                    <div className="flex-1 space-y-3">
                       <div>
-                        <label className="mb-1 block text-xs font-semibold text-[#3F352E]">
+                        <label className="mb-1.5 block text-xs font-semibold text-[#1F1514]">
                           Pilih menu
                         </label>
                         <select
                           value={row.menuItemId ?? ""}
                           onChange={(e) => handleMenuChange(idx, e.target.value)}
-                          className={`h-11 w-full rounded-[10px] border bg-white px-3 text-sm font-medium focus:border-[#8D0D00] focus:outline-none focus:ring-2 focus:ring-[#8D0D00]/15 ${
-                            isInvalid ? "border-[#B42318]" : "border-[#CFC7BF]"
+                          className={`h-11 w-full rounded-[11px] border bg-white px-3 text-sm font-medium text-[#1F1514] focus:border-[#C8101A] focus:outline-none focus:ring-2 focus:ring-[#C8101A]/15 ${
+                            isInvalid ? "border-[#C8101A]" : "border-[#CFC7BF]"
                           }`}
                         >
                           <option value="">-- Pilih Menu Resmi --</option>
@@ -835,7 +841,7 @@ export default function PesananReviewPage() {
 
                       <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                         <div className="flex items-center gap-2">
-                          <span className="text-xs font-semibold text-[#3F352E]">Porsi</span>
+                          <span className="text-xs font-semibold text-[#1F1514]">Porsi</span>
                           <StepperField
                             value={row.qty}
                             onChange={(q) => handleQtyChange(idx, q)}
@@ -844,8 +850,8 @@ export default function PesananReviewPage() {
                         </div>
 
                         <div className="text-right">
-                          <span className="text-[10px] text-[#6B5240] block">Subtotal</span>
-                          <span className="font-bold text-xs text-[#8D0D00]">
+                          <span className="text-[10px] text-[#635552] block">Subtotal</span>
+                          <span className="font-bold text-sm text-[#A30D15] tabular-nums">
                             Rp {(row.price * row.qty).toLocaleString("id-ID")}
                           </span>
                         </div>
@@ -857,7 +863,7 @@ export default function PesananReviewPage() {
                           value={row.note}
                           onChange={(e) => handleNoteChange(idx, e.target.value)}
                           placeholder="Catatan porsi (mis. tanpa sawi, pedas)..."
-                          className="h-10 w-full rounded-[9px] border border-[#CFC7BF] bg-white px-3 text-xs placeholder:text-[#93877E] focus:border-[#8D0D00] focus:outline-none focus:ring-2 focus:ring-[#8D0D00]/15"
+                          className="h-10 w-full rounded-[10px] border border-[#CFC7BF] bg-white px-3 text-xs text-[#1F1514] placeholder:text-[#8A7E75] focus:border-[#C8101A] focus:outline-none focus:ring-2 focus:ring-[#C8101A]/15"
                         />
                       </div>
                     </div>
@@ -865,10 +871,11 @@ export default function PesananReviewPage() {
                     <button
                       type="button"
                       onClick={() => handleDeleteRow(idx)}
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[9px] text-[#B42318] transition-colors hover:bg-[#FBE4E1]"
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] text-[#A30D15] transition-colors hover:bg-[#FDECEB]"
                       title="Hapus baris item"
+                      aria-label={`Hapus baris item ${idx + 1}`}
                     >
-                      <Trash2 className="w-4 h-4" />
+                      <Trash2 className="w-4 h-4" aria-hidden="true" />
                     </button>
                   </div>
                 </div>
@@ -878,11 +885,11 @@ export default function PesananReviewPage() {
         </div>
       </div>
 
-      <div className="sticky bottom-4 z-30 rounded-[16px] border border-[#D8D1C9] bg-white p-4 shadow-[0_16px_50px_rgba(37,28,23,0.16)]">
+      <div className="sticky bottom-4 z-30 rounded-[18px] border border-[#DED8D1] bg-white p-4 shadow-[0_16px_50px_rgba(31,21,20,0.14)]">
         <div className="mx-auto flex max-w-[1280px] items-center justify-between gap-4">
           <div>
-            <div className="text-[11px] text-[#6B5240]">Total Estimasi Pembayaran</div>
-            <div className="text-xl font-semibold tracking-[-0.03em] text-[#8D0D00] sm:text-2xl">
+            <div className="text-[11px] text-[#635552]">Total Estimasi Pembayaran</div>
+            <div className="text-xl font-semibold tracking-[-0.03em] text-[#A30D15] sm:text-2xl tabular-nums">
               Rp {totalAmount.toLocaleString("id-ID")}
             </div>
           </div>
@@ -892,9 +899,9 @@ export default function PesananReviewPage() {
               type="button"
               disabled={isSaving || invalidRowsCount > 0 || rows.length === 0}
               onClick={handleSaveOrder}
-              className="inline-flex min-h-12 items-center gap-2 rounded-[11px] bg-[#8D0D00] px-6 text-xs font-semibold text-white transition-colors hover:bg-[#6B0A00] disabled:bg-[#BDAFA4] sm:text-sm"
+              className="admin-pill-gradient inline-flex min-h-12 items-center gap-2 rounded-[12px] px-6 text-xs font-semibold text-white shadow-[0_10px_24px_-8px_rgba(200,16,26,0.48)] transition-opacity hover:opacity-95 disabled:cursor-not-allowed disabled:bg-none disabled:bg-[#BDAFA4] disabled:shadow-none sm:text-sm"
             >
-              <Save className="w-4 h-4" />
+              <Save className="w-4 h-4" aria-hidden="true" />
               <span>{isSaving ? "Menyimpan..." : "Simpan pesanan"}</span>
             </button>
           </div>

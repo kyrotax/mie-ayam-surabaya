@@ -20,8 +20,12 @@ import random
 import time
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 import numpy as np
 import torch
 import torch.nn as nn
@@ -307,7 +311,35 @@ def evaluate_predictions(
     return all_preds, all_targets
 
 
-def train_and_evaluate(
+def evaluate_with_loss(
+    model: nn.Module,
+    loader: DataLoader,
+    device: torch.device,
+    criterion: nn.Module,
+) -> Tuple[List[int], List[int], float]:
+    """Jalankan evaluasi pada loader sekaligus menghitung rata-rata loss per sampel."""
+    model.eval()
+    all_preds: List[int] = []
+    all_targets: List[int] = []
+    running_loss = 0.0
+    total_samples = 0
+    with torch.no_grad():
+        for images, labels in loader:
+            images = images.to(device)
+            labels_dev = labels.to(device)
+            outputs = model(images)
+            loss = criterion(outputs, labels_dev)
+            batch_n = int(labels.size(0))
+            running_loss += float(loss.item()) * batch_n
+            total_samples += batch_n
+            _, preds = torch.max(outputs, 1)
+            all_preds.extend(preds.cpu().numpy().tolist())
+            all_targets.extend(labels.numpy().tolist())
+    avg_loss = running_loss / max(1, total_samples)
+    return all_preds, all_targets, avg_loss
+
+
+def train_and_evaluate_with_history(
     model: nn.Module,
     train_loader: DataLoader,
     val_loader: DataLoader,
@@ -316,7 +348,10 @@ def train_and_evaluate(
     lr: float = 0.0008,
     device: torch.device = torch.device("cpu"),
     model_name: str = "Model",
-) -> Tuple[nn.Module, float, float, List[int], List[int]]:
+    val_dataset: Optional[Any] = None,
+    val_indices: Optional[List[int]] = None,
+) -> Tuple[nn.Module, float, float, List[int], List[int], List[Dict[str, Any]], int]:
+    """Melatih model, mencatat metrik lengkap per epoch, dan mengembalikan checkpoint val terbaik."""
     weight_t = class_weights.to(device) if class_weights is not None else None
     criterion = nn.CrossEntropyLoss(weight=weight_t, label_smoothing=0.05)
     optimizer = optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
@@ -327,13 +362,18 @@ def train_and_evaluate(
     best_score = -1.0
     best_macro_f1 = 0.0
     best_acc = 0.0
+    best_epoch = 1
     best_preds: List[int] = []
     best_targets: List[int] = []
+    history: List[Dict[str, Any]] = []
 
     for epoch in range(epochs):
         t0 = time.perf_counter()
+        current_lr = float(optimizer.param_groups[0]["lr"])
         model.train()
         running_loss = 0.0
+        train_correct = 0
+        train_total = 0
         for images, labels in train_loader:
             images, labels = images.to(device), labels.to(device)
             optimizer.zero_grad()
@@ -341,31 +381,359 @@ def train_and_evaluate(
             loss = criterion(outputs, labels)
             loss.backward()
             optimizer.step()
-            running_loss += loss.item()
+            batch_n = int(labels.size(0))
+            running_loss += float(loss.item()) * batch_n
+            train_correct += int((outputs.argmax(dim=1) == labels).sum().item())
+            train_total += batch_n
         scheduler.step()
 
-        preds, targets = evaluate_predictions(model, val_loader, device)
+        train_loss = running_loss / max(1, train_total)
+        train_acc = train_correct / max(1, train_total)
+
+        preds, targets, val_loss = evaluate_with_loss(model, val_loader, device, criterion)
         acc = float(accuracy_score(targets, preds))
         macro_f1 = float(f1_score(targets, preds, average="macro", zero_division=0))
         sel_score = 0.5 * macro_f1 + 0.5 * acc
-        train_loss = running_loss / max(1, len(train_loader))
+        val_real_acc: Optional[float] = None
+        if val_dataset is not None:
+            real_m = compute_subset_metrics(
+                val_dataset, preds, targets, "real__", indices_subset=val_indices
+            )
+            if real_m["count"] > 0:
+                val_real_acc = float(real_m["accuracy"])
+
         elapsed = time.perf_counter() - t0
+        real_str = f" | val_real_acc={val_real_acc * 100:.2f}%" if val_real_acc is not None else ""
         print(
             f"[{model_name}] Epoch {epoch + 1:02d}/{epochs:02d} | train_loss={train_loss:.4f} | "
-            f"val_acc={acc * 100:.2f}% | val_macro_f1={macro_f1:.4f} | elapsed={elapsed:.1f}s",
+            f"val_loss={val_loss:.4f} | train_acc={train_acc * 100:.2f}% | "
+            f"val_acc={acc * 100:.2f}% | val_macro_f1={macro_f1:.4f}{real_str} | elapsed={elapsed:.1f}s",
             flush=True,
+        )
+
+        history.append(
+            {
+                "epoch": epoch + 1,
+                "lr": round(current_lr, 8),
+                "train_loss": round(float(train_loss), 6),
+                "val_loss": round(float(val_loss), 6),
+                "train_acc": round(float(train_acc), 6),
+                "val_acc": round(float(acc), 6),
+                "val_macro_f1": round(float(macro_f1), 6),
+                "val_real_acc": round(float(val_real_acc), 6) if val_real_acc is not None else None,
+                "selection_score": round(float(sel_score), 6),
+                "elapsed_sec": round(float(elapsed), 3),
+            }
         )
 
         if sel_score >= best_score:
             best_score = sel_score
             best_macro_f1 = macro_f1
             best_acc = acc
+            best_epoch = epoch + 1
             best_preds = preds
             best_targets = targets
             best_state = copy.deepcopy(model.state_dict())
 
     model.load_state_dict(best_state)
+    return model, best_acc, best_macro_f1, best_preds, best_targets, history, best_epoch
+
+
+def train_and_evaluate(
+    model: nn.Module,
+    train_loader: DataLoader,
+    val_loader: DataLoader,
+    class_weights: Optional[torch.Tensor] = None,
+    epochs: int = 10,
+    lr: float = 0.0008,
+    device: torch.device = torch.device("cpu"),
+    model_name: str = "Model",
+) -> Tuple[nn.Module, float, float, List[int], List[int]]:
+    model, best_acc, best_macro_f1, best_preds, best_targets, _, _ = train_and_evaluate_with_history(
+        model=model,
+        train_loader=train_loader,
+        val_loader=val_loader,
+        class_weights=class_weights,
+        epochs=epochs,
+        lr=lr,
+        device=device,
+        model_name=model_name,
+    )
     return model, best_acc, best_macro_f1, best_preds, best_targets
+
+
+def plot_training_curves(
+    history_payload: Dict[str, Any],
+    out_path: Path,
+    extra_note: Optional[str] = None,
+) -> None:
+    """Membuat grafik 300 DPI Loss & Accuracy/Macro-F1 per epoch dengan penanda Best Val Epoch."""
+    selected_arch = history_payload["selected_model"]
+    selected_name = history_payload["selected_model_name"]
+    hp = history_payload["hyperparameters"]
+    models_meta = hp["models"]
+    sel_meta = models_meta[selected_arch]
+    sel_hist = history_payload["history"][selected_arch]
+    other_arch = "resnet18" if selected_arch == "mobilenet_v2" else "mobilenet_v2"
+    other_hist = history_payload["history"].get(other_arch, [])
+    other_label = "ResNet18" if other_arch == "resnet18" else "MobileNetV2"
+
+    epochs_x = [int(row["epoch"]) for row in sel_hist]
+    train_loss = [float(row["train_loss"]) for row in sel_hist]
+    val_loss = [float(row["val_loss"]) for row in sel_hist]
+    train_acc = [float(row["train_acc"]) * 100.0 for row in sel_hist]
+    val_acc = [float(row["val_acc"]) * 100.0 for row in sel_hist]
+    val_f1_pct = [float(row["val_macro_f1"]) * 100.0 for row in sel_hist]
+    has_val_real = all(row.get("val_real_acc") is not None for row in sel_hist)
+    val_real_pct = [float(row["val_real_acc"]) * 100.0 for row in sel_hist] if has_val_real else []
+
+    best_epoch = int(sel_meta["best_epoch"])
+    best_row = next((r for r in sel_hist if int(r["epoch"]) == best_epoch), sel_hist[-1])
+
+    plt.rcParams.update(
+        {
+            "font.family": "DejaVu Sans",
+            "axes.edgecolor": "#CBD5E1",
+            "axes.linewidth": 0.9,
+            "xtick.color": "#1E293B",
+            "ytick.color": "#1E293B",
+            "text.color": "#0F172A",
+            "figure.facecolor": "white",
+            "axes.facecolor": "white",
+            "savefig.facecolor": "white",
+            "savefig.dpi": 300,
+        }
+    )
+
+    navy = "#1E3A5F"
+    blue = "#2563EB"
+    teal = "#0D9488"
+    amber = "#D97706"
+    purple = "#7C3AED"
+    slate = "#94A3B8"
+    bg_panel = "#F8FAFC"
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15.0, 6.6))
+
+    # Panel 1: Train vs Val Loss per Epoch
+    ax1.plot(
+        epochs_x,
+        train_loss,
+        color=navy,
+        linewidth=2.2,
+        marker="o",
+        markersize=5.2,
+        label=f"Train Loss ({selected_arch})",
+        zorder=4,
+    )
+    ax1.plot(
+        epochs_x,
+        val_loss,
+        color=blue,
+        linewidth=2.2,
+        marker="s",
+        markersize=5.2,
+        label=f"Val Loss ({selected_arch})",
+        zorder=4,
+    )
+    if other_hist:
+        other_x = [int(r["epoch"]) for r in other_hist]
+        other_vloss = [float(r["val_loss"]) for r in other_hist]
+        ax1.plot(
+            other_x,
+            other_vloss,
+            color=slate,
+            linewidth=1.4,
+            linestyle=":",
+            label=f"Val Loss Pembanding ({other_label})",
+            zorder=2,
+        )
+
+    ax1.axvline(
+        best_epoch,
+        color=amber,
+        linestyle="--",
+        linewidth=1.8,
+        label=f"Best Val Epoch = {best_epoch}",
+        zorder=3,
+    )
+    ax1.scatter(
+        [best_epoch],
+        [float(best_row["val_loss"])],
+        color=amber,
+        edgecolor="#0F172A",
+        linewidth=0.9,
+        s=115,
+        marker="*",
+        zorder=6,
+    )
+    ax1.set_title("Train vs Validation Loss per Epoch", fontsize=11.4, fontweight="bold", pad=10)
+    ax1.set_xlabel("Epoch", fontsize=10.5, fontweight="bold")
+    ax1.set_ylabel("Cross-Entropy Loss (label_smoothing=0.05)", fontsize=10.2, fontweight="bold")
+    ax1.set_xticks(epochs_x)
+    loss_max = max(train_loss + val_loss + ([float(r["val_loss"]) for r in other_hist] if other_hist else [0.0]))
+    ax1.set_ylim(0.0, max(0.5, loss_max * 1.12))
+    ax1.grid(True, linestyle=":", color="#CBD5E1", alpha=0.85, zorder=0)
+    ax1.spines["top"].set_visible(False)
+    ax1.spines["right"].set_visible(False)
+    ax1.legend(loc="upper right", frameon=True, facecolor="white", edgecolor="#CBD5E1", fontsize=8.6)
+
+    # Panel 2: Train vs Val Accuracy & Val Macro-F1 per Epoch
+    ax2.plot(
+        epochs_x,
+        train_acc,
+        color=navy,
+        linewidth=2.2,
+        marker="o",
+        markersize=5.0,
+        label="Train Accuracy (%)",
+        zorder=4,
+    )
+    ax2.plot(
+        epochs_x,
+        val_acc,
+        color=blue,
+        linewidth=2.2,
+        marker="s",
+        markersize=5.0,
+        label="Val Accuracy (%)",
+        zorder=5,
+    )
+    ax2.plot(
+        epochs_x,
+        val_f1_pct,
+        color=teal,
+        linewidth=2.0,
+        linestyle="--",
+        marker="D",
+        markersize=4.5,
+        label="Val Macro-F1 (×100%)",
+        zorder=4,
+    )
+    if has_val_real:
+        ax2.plot(
+            epochs_x,
+            val_real_pct,
+            color=purple,
+            linewidth=1.6,
+            linestyle="-.",
+            marker="^",
+            markersize=4.2,
+            alpha=0.9,
+            label="Real UMKM Val Acc (%)",
+            zorder=3,
+        )
+
+    ax2.axvline(
+        best_epoch,
+        color=amber,
+        linestyle="--",
+        linewidth=1.8,
+        label=f"Best Val Epoch = {best_epoch}",
+        zorder=3,
+    )
+    ax2.scatter(
+        [best_epoch],
+        [float(best_row["val_acc"]) * 100.0],
+        color=amber,
+        edgecolor="#0F172A",
+        linewidth=0.9,
+        s=115,
+        marker="*",
+        zorder=6,
+    )
+
+    all_acc_vals = train_acc + val_acc + val_f1_pct + val_real_pct
+    y_min = max(0.0, min(all_acc_vals) - 4.0)
+    y_min = min(y_min, 85.0) if max(all_acc_vals) > 90.0 else y_min
+    ax2.set_ylim(y_min, 101.2)
+    ax2.set_title("Train vs Val Accuracy & Val Macro-F1 per Epoch", fontsize=11.4, fontweight="bold", pad=10)
+    ax2.set_xlabel("Epoch", fontsize=10.5, fontweight="bold")
+    ax2.set_ylabel("Skor (%)", fontsize=10.5, fontweight="bold")
+    ax2.set_xticks(epochs_x)
+    ax2.grid(True, linestyle=":", color="#CBD5E1", alpha=0.85, zorder=0)
+    ax2.spines["top"].set_visible(False)
+    ax2.spines["right"].set_visible(False)
+    ax2.legend(
+        loc="lower center",
+        bbox_to_anchor=(0.40, 0.03),
+        frameon=True,
+        facecolor="white",
+        edgecolor="#CBD5E1",
+        fontsize=8.4,
+    )
+
+    real_best_line = (
+        f"\nReal UMKM Val : {float(best_row['val_real_acc']) * 100:.2f}%"
+        if best_row.get("val_real_acc") is not None
+        else ""
+    )
+    summary_text = (
+        f"Best Val Checkpoint (Epoch {best_epoch})\n"
+        "──────────────────────────────\n"
+        f"Val Loss      : {float(best_row['val_loss']):.4f}\n"
+        f"Val Accuracy  : {float(best_row['val_acc']) * 100:.2f}%\n"
+        f"Val Macro-F1  : {float(best_row['val_macro_f1']):.4f}"
+        f"{real_best_line}"
+    )
+    ax2.text(
+        0.985,
+        0.04,
+        summary_text,
+        transform=ax2.transAxes,
+        ha="right",
+        va="bottom",
+        fontsize=8.3,
+        family="DejaVu Sans Mono",
+        bbox=dict(boxstyle="round,pad=0.50", facecolor=bg_panel, edgecolor="#94A3B8", linewidth=1.0),
+        zorder=6,
+    )
+
+    sel_lr = sel_meta["lr"]
+    subtitle_line1 = (
+        f"Arsitektur Terpilih: {selected_name} ({selected_arch})  |  Best Val Epoch: {best_epoch}/{hp['epochs']}  |  "
+        f"AdamW (lr={sel_lr}, wd={hp['weight_decay']}) + CosineAnnealingLR  |  "
+        f"batch={hp['batch_size']}, real_share={hp['real_share']:.2f}"
+    )
+    if extra_note:
+        subtitle_text = f"{subtitle_line1}\n{extra_note}"
+        rect_top = 0.865
+    else:
+        test_m = history_payload.get("final_test_metrics") or {}
+        if test_m:
+            subtitle_line2 = (
+                f"Held-Out Test: Overall Acc={test_m['overall_accuracy'] * 100:.2f}%  |  "
+                f"Macro-F1={test_m['macro_f1']:.4f}  |  "
+                f"Real UMKM={test_m['real_umkm_accuracy'] * 100:.2f}% ({test_m['real_umkm_count']})  |  "
+                f"Unseen Fonts={test_m['unseen_fonts_accuracy'] * 100:.2f}% ({test_m['unseen_fonts_count']})"
+            )
+            subtitle_text = f"{subtitle_line1}\n{subtitle_line2}"
+            rect_top = 0.865
+        else:
+            subtitle_text = subtitle_line1
+            rect_top = 0.90
+
+    fig.suptitle(
+        "Custom OCR (14 Kelas) — Kurva Loss & Akurasi per Epoch",
+        fontsize=13.8,
+        fontweight="bold",
+        y=0.98,
+    )
+    fig.text(
+        0.5,
+        0.932,
+        subtitle_text,
+        ha="center",
+        va="top",
+        fontsize=9.6,
+        color="#334155",
+        linespacing=1.35,
+    )
+
+    fig.tight_layout(rect=(0.0, 0.0, 1.0, rect_top))
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_path, dpi=300, bbox_inches="tight")
+    plt.close(fig)
 
 
 def compute_subset_metrics(
@@ -394,15 +762,33 @@ def compute_subset_metrics(
 
 def main():
     parser = argparse.ArgumentParser(description="Train & evaluate Custom OCR (MobileNetV2 vs ResNet18).")
-    parser.add_argument("--train-dir", default="data-science/dataset/ocr/train")
-    parser.add_argument("--val-dir", default="data-science/dataset/ocr/val")
-    parser.add_argument("--test-dir", default="data-science/dataset/ocr/test")
+    parser.add_argument("--data-dir", type=str, default=None, help="Direktori root dataset OCR (opsional, berisi train/, val/, test/).")
+    parser.add_argument("--train-dir", type=str, default=None)
+    parser.add_argument("--val-dir", type=str, default=None)
+    parser.add_argument("--test-dir", type=str, default=None)
     parser.add_argument("--epochs", type=int, default=12)
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--real-share", type=float, default=0.55)
     parser.add_argument("--staging-pth", type=str, default=None, help="Jika diisi, simpan checkpoint ke path staging ini saja sebelum promosi.")
     parser.add_argument("--report-path", type=str, default="data-science/evaluation/reports/ocr_evaluation_report.md")
+    parser.add_argument("--history-path", type=str, default="data-science/evaluation/reports/ocr_training_history.json")
+    parser.add_argument("--curves-path", type=str, default="data-science/evaluation/reports/ocr_training_curves.png")
+    parser.add_argument("--curves-note", type=str, default=None, help="Catatan tambahan opsional pada subtitle grafik kurva epoch.")
+    parser.add_argument("--plot-only-history", type=str, default=None, help="Jika diisi, render ulang grafik kurva dari file JSON history yang sudah ada.")
     args = parser.parse_args()
+
+    if args.plot_only_history:
+        history_src = Path(args.plot_only_history)
+        history_payload = json.loads(history_src.read_text(encoding="utf-8"))
+        curves_out = Path(args.curves_path)
+        plot_training_curves(history_payload, curves_out, extra_note=args.curves_note)
+        print(f"Grafik kurva epoch dirender ulang ke: {curves_out}")
+        return
+
+    base_data_dir = Path(args.data_dir) if args.data_dir else Path("data-science/dataset/ocr")
+    train_dir = args.train_dir or str(base_data_dir / "train")
+    val_dir = args.val_dir or str(base_data_dir / "val")
+    test_dir = args.test_dir or str(base_data_dir / "test")
 
     print("=" * 64)
     print("TRAINING & EVALUASI CUSTOM OCR UMKM (14 KELAS + UNKNOWN)")
@@ -421,9 +807,9 @@ def main():
         sampling_stats,
         used_external_val,
     ) = get_dataloaders(
-        args.train_dir,
-        args.test_dir,
-        val_dir=args.val_dir,
+        train_dir,
+        test_dir,
+        val_dir=val_dir,
         batch_size=args.batch_size,
         val_ratio=0.15,
         real_share=args.real_share,
@@ -436,29 +822,55 @@ def main():
     )
     print(f"Val samples ({'external val/' if used_external_val else 'train split'}): {len(val_indices)} | Held-out Test samples: {len(test_dataset)}")
 
-    device = torch.device("cpu")
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    print(f"Device: {device}")
+
+    lr_mb = 0.001
+    lr_res = 0.0007
 
     print("\n1. Training Model 1: MobileNetV2 (WeightedRandomSampler + Online Augmentation)...", flush=True)
     model_mobilenet = build_mobilenet_v2(num_classes)
-    model_mobilenet, val_acc_mb, val_f1_mb, val_preds_mb, val_targets = train_and_evaluate(
-        model_mobilenet, train_loader, val_loader, class_weights=None, epochs=args.epochs, lr=0.001, device=device, model_name="MobileNetV2"
+    model_mobilenet, val_acc_mb, val_f1_mb, val_preds_mb, val_targets, mb_history, mb_best_epoch = (
+        train_and_evaluate_with_history(
+            model_mobilenet,
+            train_loader,
+            val_loader,
+            class_weights=None,
+            epochs=args.epochs,
+            lr=lr_mb,
+            device=device,
+            model_name="MobileNetV2",
+            val_dataset=val_dataset,
+            val_indices=val_indices,
+        )
     )
     mb_val_real = compute_subset_metrics(val_dataset, val_preds_mb, val_targets, "real__", indices_subset=val_indices)
     print(
         f"   [MobileNetV2 Val] Acc: {val_acc_mb * 100:.2f}% | Macro F1: {val_f1_mb:.4f} | "
-        f"Real Val Acc: {mb_val_real['accuracy'] * 100:.2f}% ({mb_val_real['count']} crops)",
+        f"Real Val Acc: {mb_val_real['accuracy'] * 100:.2f}% ({mb_val_real['count']} crops) | Best Epoch: {mb_best_epoch}",
         flush=True,
     )
 
     print("\n2. Training Model 2: ResNet18 (WeightedRandomSampler + Online Augmentation)...", flush=True)
     model_resnet = build_resnet18(num_classes)
-    model_resnet, val_acc_res, val_f1_res, val_preds_res, _ = train_and_evaluate(
-        model_resnet, train_loader, val_loader, class_weights=None, epochs=args.epochs, lr=0.0007, device=device, model_name="ResNet18"
+    model_resnet, val_acc_res, val_f1_res, val_preds_res, val_targets_res, res_history, res_best_epoch = (
+        train_and_evaluate_with_history(
+            model_resnet,
+            train_loader,
+            val_loader,
+            class_weights=None,
+            epochs=args.epochs,
+            lr=lr_res,
+            device=device,
+            model_name="ResNet18",
+            val_dataset=val_dataset,
+            val_indices=val_indices,
+        )
     )
-    res_val_real = compute_subset_metrics(val_dataset, val_preds_res, val_targets, "real__", indices_subset=val_indices)
+    res_val_real = compute_subset_metrics(val_dataset, val_preds_res, val_targets_res, "real__", indices_subset=val_indices)
     print(
         f"   [ResNet18 Val]    Acc: {val_acc_res * 100:.2f}% | Macro F1: {val_f1_res:.4f} | "
-        f"Real Val Acc: {res_val_real['accuracy'] * 100:.2f}% ({res_val_real['count']} crops)",
+        f"Real Val Acc: {res_val_real['accuracy'] * 100:.2f}% ({res_val_real['count']} crops) | Best Epoch: {res_best_epoch}",
         flush=True,
     )
 
@@ -505,7 +917,7 @@ def main():
         staging_path = Path(args.staging_pth)
         staging_path.parent.mkdir(parents=True, exist_ok=True)
         torch.save(payload, staging_path)
-        print(f"Checkpoint staging tersimpan di: {staging_path}")
+        print(f"Checkpoint staging tersimpan di: {staging_path} (file produksi tidak disentuh)")
     else:
         os.makedirs("data-science/models", exist_ok=True)
         os.makedirs("ml/app/ocr", exist_ok=True)
@@ -513,6 +925,75 @@ def main():
         torch.save(payload, "ml/app/ocr/ocr_handwriting_best.pth")
         with open("ml/app/ocr/ocr_classes.json", "w", encoding="utf-8") as f:
             json.dump({"classes": class_names}, f, indent=2)
+
+    val_real_count = int(mb_val_real["count"])
+    history_payload: Dict[str, Any] = {
+        "selected_model": best_arch,
+        "selected_model_name": best_name,
+        "is_staging_run": bool(args.staging_pth),
+        "hyperparameters": {
+            "epochs": int(args.epochs),
+            "batch_size": int(args.batch_size),
+            "real_share": float(args.real_share),
+            "val_ratio": 0.15,
+            "seed": SEED,
+            "optimizer": "AdamW",
+            "weight_decay": 1e-4,
+            "scheduler": "CosineAnnealingLR",
+            "loss": "CrossEntropyLoss(label_smoothing=0.05)",
+            "device": str(device),
+            "models": {
+                "mobilenet_v2": {
+                    "lr": lr_mb,
+                    "best_epoch": int(mb_best_epoch),
+                    "val_acc": round(float(val_acc_mb), 6),
+                    "val_macro_f1": round(float(val_f1_mb), 6),
+                    "val_real_acc": round(float(mb_val_real["accuracy"]), 6),
+                    "selection_score": round(float(score_mb), 6),
+                },
+                "resnet18": {
+                    "lr": lr_res,
+                    "best_epoch": int(res_best_epoch),
+                    "val_acc": round(float(val_acc_res), 6),
+                    "val_macro_f1": round(float(val_f1_res), 6),
+                    "val_real_acc": round(float(res_val_real["accuracy"]), 6),
+                    "selection_score": round(float(score_res), 6),
+                },
+            },
+        },
+        "dataset": {
+            "num_classes": num_classes,
+            "classes": class_names,
+            "train_samples": len(train_indices),
+            "real_train_crops": int(sampling_stats["real_train_crops"]),
+            "synth_mnist_train_crops": int(sampling_stats["synth_mnist_train_crops"]),
+            "val_samples": len(val_indices),
+            "val_real_crops": val_real_count,
+            "test_samples": len(test_dataset),
+            "used_external_val": bool(used_external_val),
+        },
+        "final_test_metrics": {
+            "overall_accuracy": round(best_acc, 6),
+            "macro_f1": round(best_f1, 6),
+            "real_umkm_accuracy": round(float(best_real["accuracy"]), 6),
+            "real_umkm_count": int(best_real["count"]),
+            "unseen_fonts_accuracy": round(float(best_unseen["accuracy"]), 6),
+            "unseen_fonts_count": int(best_unseen["count"]),
+        },
+        "history": {
+            "mobilenet_v2": mb_history,
+            "resnet18": res_history,
+        },
+    }
+
+    history_out = Path(args.history_path)
+    history_out.parent.mkdir(parents=True, exist_ok=True)
+    history_out.write_text(json.dumps(history_payload, indent=2), encoding="utf-8")
+    print(f"History training per epoch tersimpan di: {history_out}")
+
+    curves_out = Path(args.curves_path)
+    plot_training_curves(history_payload, curves_out, extra_note=args.curves_note)
+    print(f"Grafik kurva training tersimpan di: {curves_out}")
 
     report_dict = classification_report(targets, test_preds, target_names=class_names, output_dict=True, zero_division=0)
     report_md = f"""# Laporan Evaluasi Model Custom OCR — Tahap 2B (14 Kelas + `unknown` + Deskewing)

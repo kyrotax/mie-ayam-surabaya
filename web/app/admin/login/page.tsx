@@ -121,18 +121,18 @@ function LoginForm() {
   return (
     <div className="w-full max-w-[480px]">
       <div className="mb-9">
-        <p className="text-sm font-semibold text-[#8D0D00]">Akses Owner & Admin</p>
-        <h2 className="mt-3 text-[clamp(2.2rem,5vw,3.6rem)] font-semibold leading-[1.02] tracking-[-0.05em] text-[#251C17]">
+        <p className="text-sm font-semibold text-[#C8101A]">Akses Owner & Admin</p>
+        <h2 className="mt-3 text-[clamp(2.2rem,5vw,3.6rem)] font-semibold leading-[1.02] tracking-[-0.05em] text-[#1F1514]">
           Masuk ke ruang kerja
         </h2>
-        <p className="mt-4 max-w-md text-sm leading-6 text-[#6E6259]">
+        <p className="mt-4 max-w-md text-sm leading-6 text-[#635552]">
           Gunakan akun Owner atau Admin untuk mengelola operasional Mie Ayam Surabaya.
         </p>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-5">
         <div>
-          <label htmlFor="email" className="mb-2 block text-sm font-semibold text-[#251C17]">
+          <label htmlFor="email" className="mb-2 block text-sm font-semibold text-[#1F1514]">
             Email
           </label>
           <div className="relative">
@@ -146,13 +146,13 @@ function LoginForm() {
               onChange={(event) => setEmail(event.target.value)}
               placeholder="Email Owner"
               disabled={lockoutSeconds > 0}
-              className="h-14 w-full rounded-[14px] border border-[#CFC6BC] bg-white pl-12 pr-4 text-base text-[#251C17] placeholder:text-[#8A7E75] focus:border-[#8D0D00] focus:ring-2 focus:ring-[#8D0D00]/15 disabled:bg-[#EEE9E4]"
+              className="h-14 w-full rounded-[14px] border border-[#CFC6BC] bg-white pl-12 pr-4 text-base text-[#1F1514] placeholder:text-[#8A7E75] focus:border-[#C8101A] focus:outline-none focus:ring-2 focus:ring-[#C8101A]/20 disabled:bg-[#EEE9E4]"
             />
           </div>
         </div>
 
         <div>
-          <label htmlFor="password" className="mb-2 block text-sm font-semibold text-[#251C17]">
+          <label htmlFor="password" className="mb-2 block text-sm font-semibold text-[#1F1514]">
             Kata sandi
           </label>
           <div className="relative">
@@ -166,13 +166,13 @@ function LoginForm() {
               onChange={(event) => setPassword(event.target.value)}
               placeholder="Masukkan kata sandi"
               disabled={lockoutSeconds > 0}
-              className="h-14 w-full rounded-[14px] border border-[#CFC6BC] bg-white pl-12 pr-14 text-base text-[#251C17] placeholder:text-[#8A7E75] focus:border-[#8D0D00] focus:ring-2 focus:ring-[#8D0D00]/15 disabled:bg-[#EEE9E4]"
+              className="h-14 w-full rounded-[14px] border border-[#CFC6BC] bg-white pl-12 pr-14 text-base text-[#1F1514] placeholder:text-[#8A7E75] focus:border-[#C8101A] focus:outline-none focus:ring-2 focus:ring-[#C8101A]/20 disabled:bg-[#EEE9E4]"
             />
             <button
               type="button"
               onClick={() => setShowPassword((current) => !current)}
               aria-pressed={showPassword}
-              className="absolute right-2 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-[10px] text-[#6E6259] transition-colors hover:bg-[#F2EFEA] hover:text-[#251C17]"
+              className="absolute inset-y-0 right-2 my-auto flex h-11 w-11 items-center justify-center rounded-[10px] text-[#635552] transition-colors hover:bg-[#FAF7F5] hover:text-[#1F1514] focus-visible:outline-2 focus-visible:outline-[#C8101A]"
               aria-label={showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
             >
               {showPassword ? (
@@ -187,7 +187,7 @@ function LoginForm() {
         <button
           type="submit"
           disabled={isLoading || lockoutSeconds > 0}
-          className="flex min-h-14 w-full items-center justify-center gap-2 rounded-[14px] bg-[#7B1007] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#5C0D06] active:bg-[#4B0A04] disabled:bg-[#A99E96]"
+          className="flex min-h-14 w-full items-center justify-center gap-2 rounded-[14px] bg-gradient-to-r from-[#C8101A] to-[#A30D15] px-5 text-sm font-semibold text-white shadow-[0_12px_26px_-10px_rgba(200,16,26,0.55)] transition-all hover:from-[#B50E17] hover:to-[#8A0A11] active:from-[#A30D15] active:to-[#76080D] disabled:bg-none disabled:bg-[#A99E96] disabled:shadow-none"
         >
           {isLoading ? (
             <>
@@ -207,29 +207,29 @@ function LoginForm() {
         <div
           role="alert"
           aria-live="polite"
-          className="mt-4 flex items-start gap-2.5 rounded-[12px] border border-[#E7B9B2] bg-[#F9E8E5] p-3 text-sm font-medium leading-5 text-[#8D0D00]"
+          className="mt-4 flex items-start gap-2.5 rounded-[12px] border border-[#E7B9B2] bg-[#FDECEB] p-3 text-sm font-medium leading-5 text-[#A30D15]"
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.8} aria-hidden="true" />
           <span>{errorMsg}</span>
         </div>
       )}
 
-      <p className="mt-5 text-center text-xs leading-5 text-[#6E6259]">
+      <p className="mt-5 text-center text-xs leading-5 text-[#635552]">
         Akses panel diberikan melalui akun Owner atau Admin yang terdaftar.
       </p>
 
       {showDemo && (
-        <div className="mt-8 border-t border-[#D9D1C9] pt-6">
+        <div className="mt-8 border-t border-[#DED5CC] pt-6">
           <button
             type="button"
             onClick={fillOwnerDemo}
-            className="flex min-h-14 w-full items-center justify-between gap-4 rounded-[14px] border border-[#CFC2AE] bg-[#FFF9F0] px-4 text-left transition-colors hover:border-[#8D0D00] hover:bg-white"
+            className="flex min-h-14 w-full items-center justify-between gap-4 rounded-[14px] border border-[#DFC79A] bg-[#FFF9F0] px-4 text-left transition-colors hover:border-[#C8101A] hover:bg-white"
           >
             <span>
-              <span className="block text-xs font-semibold text-[#8D0D00]">Isi akun demo Owner</span>
-              <span className="mt-1 block text-xs text-[#6E6259]">mieayamsurabaya.owner@gmail.com</span>
+              <span className="block text-xs font-semibold text-[#A30D15]">Isi akun demo Owner</span>
+              <span className="mt-1 block text-xs text-[#635552]">mieayamsurabaya.owner@gmail.com</span>
             </span>
-            <span className="text-xs font-semibold text-[#251C17]">Isi otomatis</span>
+            <span className="text-xs font-semibold text-[#1F1514]">Isi otomatis</span>
           </button>
         </div>
       )}
@@ -239,16 +239,16 @@ function LoginForm() {
 
 export default function AdminLoginPage() {
   return (
-    <main className="min-h-screen bg-[#7B1007] lg:grid lg:grid-cols-[minmax(360px,.82fr)_minmax(560px,1.18fr)]">
+    <main className="admin-hero-gradient min-h-screen lg:grid lg:grid-cols-[minmax(360px,.82fr)_minmax(560px,1.18fr)]">
       <section className="relative flex min-h-[250px] overflow-hidden px-6 py-7 text-white sm:px-10 lg:min-h-screen lg:flex-col lg:justify-between lg:p-12 xl:p-16" aria-labelledby="brand-heading">
-        <div className="pointer-events-none absolute -bottom-16 -left-24 h-80 w-[620px] rotate-[-8deg] opacity-75" aria-hidden="true">
-          <span className="absolute left-0 top-6 h-28 w-[620px] rounded-[50%] border-t-2 border-[#D6AC58]" />
-          <span className="absolute left-8 top-20 h-28 w-[620px] rounded-[50%] border-t-2 border-[#D6AC58]" />
-          <span className="absolute left-16 top-[136px] h-28 w-[620px] rounded-[50%] border-t-2 border-[#D6AC58]" />
+        <div className="pointer-events-none absolute -bottom-16 -left-24 h-80 w-[620px] rotate-[-8deg] opacity-65" aria-hidden="true">
+          <span className="absolute left-0 top-6 h-28 w-[620px] rounded-[50%] border-t-2 border-[#F5B53C]" />
+          <span className="absolute left-8 top-20 h-28 w-[620px] rounded-[50%] border-t-2 border-[#F5B53C]" />
+          <span className="absolute left-16 top-[136px] h-28 w-[620px] rounded-[50%] border-t-2 border-[#F5B53C]" />
         </div>
 
         <div className="relative flex items-center gap-3">
-          <div className="relative h-12 w-12 overflow-hidden rounded-[14px] border border-[#D6AC58] bg-[#FFF9F0]">
+          <div className="relative h-12 w-12 overflow-hidden rounded-[14px] border border-[#F5B53C] bg-[#5A0A0E]">
             <Image
               src="/images/logo-umkm.jpg"
               alt="Logo Mie Ayam Surabaya"
@@ -259,24 +259,24 @@ export default function AdminLoginPage() {
             />
           </div>
           <div>
-            <p className="text-sm font-bold">Mie Ayam Surabaya</p>
-            <p className="mt-0.5 text-xs text-[#F0C87D]">Panel Masuk</p>
+            <p className="text-sm font-bold text-white">Mie Ayam Surabaya</p>
+            <p className="mt-0.5 text-xs font-medium text-[#FFF3D6]">Panel Masuk</p>
           </div>
         </div>
 
         <div className="relative ml-auto max-w-[280px] self-center text-right lg:ml-0 lg:max-w-md lg:self-auto lg:text-left">
-          <h1 id="brand-heading" className="font-display text-[clamp(2.5rem,6vw,5.8rem)] font-semibold uppercase leading-[.9] tracking-[-0.035em]">
+          <h1 id="brand-heading" className="font-display text-[clamp(2.5rem,6vw,5.8rem)] font-semibold uppercase leading-[.9] tracking-[-0.035em] text-white">
             Kendali warung, satu tempat.
           </h1>
-          <p className="mt-5 hidden max-w-sm text-sm leading-6 text-[#F0D8C7] sm:block">
+          <p className="mt-5 hidden max-w-sm text-sm leading-6 text-[#FDECEB] sm:block">
             Kelola status toko, pesanan, menu, dan laporan dari satu panel.
           </p>
         </div>
 
-        <p className="relative hidden text-xs text-[#D9B6A0] lg:block">Mie Ayam Surabaya, Sidoarjo</p>
+        <p className="relative hidden text-xs text-[#FDECEB]/90 lg:block">Mie Ayam Surabaya, Sidoarjo</p>
       </section>
 
-      <section className="relative flex min-h-[calc(100vh-250px)] items-center justify-center rounded-t-[30px] bg-[#F2EFEA] px-6 py-12 sm:px-10 lg:min-h-screen lg:rounded-l-[38px] lg:rounded-tr-none lg:px-14 xl:px-20">
+      <section className="relative flex min-h-[calc(100vh-250px)] items-center justify-center rounded-t-[30px] bg-[#FAF7F5] px-6 py-12 sm:px-10 lg:min-h-screen lg:rounded-l-[38px] lg:rounded-tr-none lg:px-14 xl:px-20">
         <Suspense fallback={<p className="text-sm text-[#6E6259]">Memuat halaman login...</p>}>
           <LoginForm />
         </Suspense>

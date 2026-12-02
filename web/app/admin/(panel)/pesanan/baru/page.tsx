@@ -8,16 +8,27 @@ import { processPhotoExtractionService } from "@/lib/admin/services/order-servic
 import { uploadFileToStorage } from "@/lib/storage";
 import { PageHeader } from "@/components/admin/ui/PageHeader";
 import {
-  Camera,
-  Upload,
-  RotateCw,
-  RotateCcw,
-  RefreshCw,
-  ScanLine,
-  FileEdit,
   AlertCircle,
-  Lightbulb,
+  Camera,
+  Check,
+  FileEdit,
+  RefreshCw,
+  RotateCcw,
+  RotateCw,
+  ScanLine,
+  Upload,
 } from "lucide-react";
+
+const NOTATION_SHORTCUTS = [
+  { code: "MA", name: "Mie Ayam Original" },
+  { code: "MP", name: "Mie Ayam Pangsit" },
+  { code: "MB", name: "Mie Ayam Bakso" },
+  { code: "MK", name: "Mie Ayam Komplit" },
+  { code: "Es Teh", name: "Es Teh Manis" },
+  { code: "Teh Hangat", name: "Teh Hangat" },
+  { code: "Es Teler", name: "Es Teler" },
+  { code: "Air Mineral", name: "Air Mineral" },
+];
 
 export default function AdminPesananBaruPage() {
   const router = useRouter();
@@ -27,6 +38,7 @@ export default function AdminPesananBaruPage() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [rotation, setRotation] = useState<number>(0);
+  const [isDragging, setIsDragging] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [processingStep, setProcessingStep] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -116,7 +128,6 @@ export default function AdminPesananBaruPage() {
       const compressedDataUrl = await compressImage(file);
       setPhotoPreview(compressedDataUrl);
     } catch {
-      // File HEIC di desktop browser bisa gagal dirender canvas; tetap izinkan kirim file mentah ke server OCR
       if (file.name.match(/\.heic$/i) || file.type === "image/heic") {
         setPhotoPreview("/images/fotomie.png");
       } else {
@@ -174,94 +185,105 @@ export default function AdminPesananBaruPage() {
   };
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="mx-auto max-w-6xl space-y-6 pb-8">
       <PageHeader
-        title="Baca catatan foto"
-        description="Ambil atau unggah foto catatan pesanan, lalu periksa hasilnya sebelum disimpan."
+        title="Catat pesanan"
+        description="Unggah atau potret catatan pesanan kasir, periksa hasil pembacaan, lalu simpan ke riwayat."
+        action={
+          <Link
+            href="/admin/pesanan/manual/review"
+            className="inline-flex min-h-11 items-center gap-2 rounded-[12px] border border-[#D4CBC2] bg-white px-4 text-xs font-semibold text-[#1F1514] shadow-[0_2px_8px_rgba(31,21,20,0.04)] transition-colors hover:border-[#C8101A] hover:bg-[#FAF7F5] hover:text-[#A30D15]"
+          >
+            <FileEdit className="h-4 w-4 text-[#635552]" aria-hidden="true" />
+            <span>Input manual tanpa foto</span>
+          </Link>
+        }
       />
 
       {errorMessage && (
         <div
           role="alert"
-          className="p-4 rounded-2xl bg-[#FBE4E1] border border-[#F4BEB7] text-[#B42318] text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 font-semibold"
+          className="flex flex-col justify-between gap-3 rounded-[16px] border border-[#E7B9B2] bg-[#FDECEB] p-4 text-xs font-medium text-[#A30D15] sm:flex-row sm:items-center"
         >
           <div className="flex items-center gap-3">
-            <AlertCircle className="w-5 h-5 shrink-0" />
+            <AlertCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
             <span>{errorMessage}</span>
           </div>
           <Link
             href="/admin/pesanan/manual/review"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-white border border-[#F4BEB7] px-3 py-1.5 text-xs font-semibold text-[#8D0D00] hover:bg-[#FAF8F5] shrink-0"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-[10px] border border-[#E7B9B2] bg-white px-3.5 text-xs font-semibold text-[#A30D15] hover:bg-[#FAF7F5] shrink-0"
           >
-            <FileEdit className="w-3.5 h-3.5" />
+            <FileEdit className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Input Manual</span>
           </Link>
         </div>
       )}
 
-      {/* Panduan Singkat Pengambilan Foto */}
-      <div className="rounded-[14px] border border-[#E8D19F] bg-[#FFF8EB] px-4 py-3 text-xs text-[#51463E] flex items-center gap-2.5">
-        <Camera className="w-4 h-4 text-[#8D0D00] shrink-0" aria-hidden="true" />
-        <span>
-          <strong>Panduan foto:</strong> Foto nota tegak dari jarak sedang agar seluruh baris terlihat utuh dan jelas.
-        </span>
-      </div>
-
-      {/* State Processing Bertahap */}
-      {isProcessing && (
-        <div className="space-y-4 rounded-[16px] border border-[#DED8D1] bg-white p-8 text-center">
-          <div className="mx-auto flex h-14 w-14 animate-spin items-center justify-center rounded-[14px] border border-[#D9B0A8] bg-[#F8E8E4] text-[#8D0D00]">
+      {isProcessing ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="space-y-4 rounded-[22px] border border-[#DED8D1] bg-white p-10 text-center shadow-[0_10px_28px_rgba(46,31,21,0.04)]"
+        >
+          <div className="mx-auto flex h-16 w-16 animate-spin items-center justify-center rounded-2xl border border-[#F6CFCD] bg-[#FDECEB] text-[#C8101A]">
             <RefreshCw className="h-7 w-7" aria-hidden="true" />
           </div>
-          <h3 className="text-lg font-semibold tracking-[-0.025em] text-[#251C17]">
+          <h2 className="text-xl font-semibold tracking-[-0.025em] text-[#1F1514]">
             Membaca catatan pesanan
-          </h3>
-          <p className="text-xs font-medium text-[#71645B]">
+          </h2>
+          <p className="text-xs font-medium text-[#635552]">
             {processingStep}
           </p>
         </div>
-      )}
-
-      {!isProcessing && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Kolom Kiri: Dropzone & Pratinjau */}
+      ) : (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          {/* Kolom Kiri: Area Foto / Drag & Drop Lebih Fokus */}
           <div className="lg:col-span-7 space-y-4">
             {!photoPreview ? (
               <div
-                onDragOver={(e) => e.preventDefault()}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDragging(true);
+                }}
+                onDragLeave={() => setIsDragging(false)}
                 onDrop={(e) => {
                   e.preventDefault();
+                  setIsDragging(false);
                   if (e.dataTransfer.files?.[0]) handleFileChange(e.dataTransfer.files[0]);
                 }}
-                className="flex min-h-[300px] flex-col items-center justify-center rounded-[16px] border border-dashed border-[#BDAFA4] bg-white p-8 text-center transition-colors hover:border-[#8D0D00] hover:bg-[#FCFAF8] sm:p-12"
+                className={`flex min-h-[380px] flex-col items-center justify-center rounded-[22px] border-2 border-dashed p-8 text-center transition-colors sm:p-12 ${
+                  isDragging
+                    ? "border-[#C8101A] bg-[#FDECEB]/45"
+                    : "border-[#CFC6BC] bg-white hover:border-[#C8101A]/70 hover:bg-[#FAF7F5]/60"
+                }`}
               >
-                <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-[14px] border border-[#D9B0A8] bg-[#F8E8E4] text-[#8D0D00]">
-                  <Camera className="w-8 h-8" />
+                <div className="admin-hero-gradient mb-5 flex h-16 w-16 items-center justify-center rounded-[18px] text-white shadow-[0_12px_26px_-8px_rgba(200,16,26,0.5)]">
+                  <Camera className="h-8 w-8" aria-hidden="true" />
                 </div>
-                <h3 className="mb-1 text-base font-semibold tracking-[-0.025em] text-[#251C17] sm:text-lg">
-                  Ambil foto atau tarik file catatan
-                </h3>
-                <p className="text-xs text-[#6B5240] max-w-xs mb-6">
-                  Mendukung foto kamera langsung, JPG, PNG, WebP, atau HEIC (maksimal 10 MB).
+                <h2 className="text-lg font-semibold tracking-[-0.025em] text-[#1F1514] sm:text-xl">
+                  {isDragging ? "Lepaskan foto nota di sini" : "Ambil foto atau tarik file catatan"}
+                </h2>
+                <p className="mt-2 max-w-sm text-xs leading-5 text-[#635552]">
+                  Mendukung foto kamera langsung, JPG, PNG, WebP, atau HEIC dengan ukuran maksimal 10 MB.
                 </p>
 
-                <div className="flex flex-col sm:flex-row gap-3 w-full max-w-xs">
+                <div className="mt-7 flex w-full max-w-sm flex-col gap-3 sm:flex-row">
                   <button
                     type="button"
                     onClick={() => cameraInputRef.current?.click()}
-                    className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[11px] bg-[#8D0D00] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#6B0A00]"
+                    className="admin-pill-gradient inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-[12px] px-4 text-xs font-semibold text-white shadow-[0_10px_24px_-8px_rgba(200,16,26,0.48)] transition-opacity hover:opacity-95"
                   >
-                    <Camera className="w-4 h-4" />
+                    <Camera className="h-4 w-4" aria-hidden="true" />
                     <span>Ambil foto</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[11px] border border-[#CFC7BF] bg-white px-4 text-xs font-semibold text-[#3F352E] transition-colors hover:bg-[#F5F2EE]"
+                    className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-[12px] border border-[#CFC7BF] bg-white px-4 text-xs font-semibold text-[#1F1514] transition-colors hover:border-[#C8101A] hover:bg-[#FAF7F5] hover:text-[#A30D15]"
                   >
-                    <Upload className="w-4 h-4" />
-                    <span>Pilih Berkas</span>
+                    <Upload className="h-4 w-4" aria-hidden="true" />
+                    <span>Pilih berkas</span>
                   </button>
                 </div>
 
@@ -282,43 +304,21 @@ export default function AdminPesananBaruPage() {
                 />
               </div>
             ) : (
-              <div className="p-5 rounded-2xl bg-white border border-[#3B2416]/10 shadow-xs space-y-4">
-                <div className="relative w-full h-[360px] bg-stone-900 rounded-xl overflow-hidden flex items-center justify-center">
-                  <div
-                    style={{ transform: `rotate(${rotation}deg)` }}
-                    className="relative w-full h-full transition-transform duration-200"
-                  >
-                    <Image
-                      src={photoPreview}
-                      alt="Pratinjau catatan"
-                      fill
-                      className="object-contain"
-                    />
+              <div className="space-y-4 rounded-[22px] border border-[#DED8D1] bg-white p-5 shadow-[0_8px_24px_rgba(46,31,21,0.04)]">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ECE6DF] pb-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-semibold text-[#1F1514]">
+                      {selectedFile?.name || "Pratinjau foto nota"}
+                    </p>
+                    {selectedFile && (
+                      <p className="text-[11px] text-[#635552]">
+                        {(selectedFile.size / (1024 * 1024) >= 1
+                          ? `${(selectedFile.size / (1024 * 1024)).toFixed(2)} MB`
+                          : `${Math.round(selectedFile.size / 1024)} KB`)}{" "}
+                        · Rotasi {rotation}°
+                      </p>
+                    )}
                   </div>
-                </div>
-
-                <div className="flex items-center justify-between gap-2 pt-1">
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => handleRotate("left")}
-                      className="p-2 rounded-xl border border-[#3B2416]/15 hover:bg-[#FAF8F5] text-[#3B2416] text-xs font-semibold flex items-center gap-1"
-                      title="Putar Kiri"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">Putar Kiri</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleRotate("right")}
-                      className="p-2 rounded-xl border border-[#3B2416]/15 hover:bg-[#FAF8F5] text-[#3B2416] text-xs font-semibold flex items-center gap-1"
-                      title="Putar Kanan"
-                    >
-                      <RotateCw className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">Putar Kanan</span>
-                    </button>
-                  </div>
-
                   <button
                     type="button"
                     onClick={() => {
@@ -326,78 +326,118 @@ export default function AdminPesananBaruPage() {
                       setPhotoPreview(null);
                       setRotation(0);
                     }}
-                    className="text-xs font-semibold text-[#8D0D00] hover:underline"
+                    className="min-h-9 rounded-lg px-3 text-xs font-semibold text-[#A30D15] hover:bg-[#FDECEB]"
                   >
-                    Ganti Foto
+                    Ganti foto
                   </button>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleProcessAI}
-                  className="flex min-h-12 w-full items-center justify-center gap-2 rounded-[11px] bg-[#8D0D00] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#6B0A00]"
-                >
-                  <ScanLine className="h-4 w-4" aria-hidden="true" />
-                  <span>Baca catatan</span>
-                </button>
+                <div className="relative flex h-[380px] w-full items-center justify-center overflow-hidden rounded-[14px] bg-[#1F1514]">
+                  <div
+                    style={{ transform: `rotate(${rotation}deg)` }}
+                    className="relative h-full w-full transition-transform duration-200"
+                  >
+                    <Image
+                      src={photoPreview}
+                      alt="Pratinjau catatan pesanan"
+                      fill
+                      className="object-contain"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleRotate("left")}
+                      className="inline-flex min-h-10 items-center gap-1.5 rounded-[10px] border border-[#D4CBC2] bg-white px-3 text-xs font-semibold text-[#1F1514] hover:border-[#C8101A] hover:bg-[#FAF7F5]"
+                      title="Putar kiri 90 derajat"
+                    >
+                      <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                      <span>Putar kiri</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRotate("right")}
+                      className="inline-flex min-h-10 items-center gap-1.5 rounded-[10px] border border-[#D4CBC2] bg-white px-3 text-xs font-semibold text-[#1F1514] hover:border-[#C8101A] hover:bg-[#FAF7F5]"
+                      title="Putar kanan 90 derajat"
+                    >
+                      <RotateCw className="h-4 w-4" aria-hidden="true" />
+                      <span>Putar kanan</span>
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleProcessAI}
+                    className="admin-pill-gradient inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-[12px] px-5 text-sm font-semibold text-white shadow-[0_10px_24px_-8px_rgba(200,16,26,0.48)] transition-opacity hover:opacity-95 sm:flex-initial"
+                  >
+                    <ScanLine className="h-4 w-4" aria-hidden="true" />
+                    <span>Baca catatan</span>
+                  </button>
+                </div>
               </div>
             )}
-
-            <div className="text-center pt-2">
-              <Link
-                href="/admin/pesanan/manual/review"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#6B5240] hover:text-[#8D0D00] transition"
-              >
-                <FileEdit className="w-4 h-4" />
-                <span>Input manual tanpa foto</span>
-              </Link>
-            </div>
           </div>
 
-          {/* Kolom Kanan: Panduan Tips Foto Catatan */}
-          <div className="lg:col-span-5 space-y-4">
-            <div className="space-y-4 rounded-[16px] border border-[#DED8D1] bg-white p-6">
-              <div className="flex items-center gap-2 text-[#8D0D00]">
-                <Lightbulb className="w-5 h-5 text-[#CBA857]" />
-                <h3 className="text-base font-semibold tracking-[-0.02em] text-[#251C17]">
-                  Agar catatan mudah dibaca
-                </h3>
+          {/* Kolom Kanan: Panduan Foto & Referensi Singkatan */}
+          <aside className="lg:col-span-5 space-y-4">
+            <div className="space-y-4 rounded-[22px] border border-[#DED8D1] bg-white p-6 shadow-[0_6px_18px_rgba(46,31,21,0.03)]">
+              <div className="border-b border-[#ECE6DF] pb-3">
+                <h2 className="text-base font-semibold tracking-[-0.02em] text-[#1F1514]">
+                  Agar catatan mudah terbaca
+                </h2>
+                <p className="mt-1 text-xs text-[#635552]">
+                  Terapkan tiga hal ini sebelum memotret nota kasir.
+                </p>
               </div>
-              <ul className="space-y-3 text-xs text-[#6B5240] leading-relaxed">
+              <ul className="space-y-3 text-xs leading-relaxed text-[#51463E]">
                 <li className="flex items-start gap-2.5">
-                  <span className="w-5 h-5 rounded-full bg-[#FFF4E0] text-[#8D0D00] font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">
-                    1
-                  </span>
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#C8101A]" aria-hidden="true" />
                   <span>
-                    <strong>Jarak &amp; posisi pas:</strong> Foto nota tegak dari jarak sedang agar seluruh baris terlihat utuh dan jelas.
+                    <strong className="text-[#1F1514]">Posisi tegak lurus:</strong> foto seluruh kertas secara utuh dari jarak sedang agar baris tidak terpotong.
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
-                  <span className="w-5 h-5 rounded-full bg-[#FFF4E0] text-[#8D0D00] font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">
-                    2
-                  </span>
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#C8101A]" aria-hidden="true" />
                   <span>
-                    <strong>Pencahayaan terang:</strong> Pastikan kertas catatan tidak tertutup bayangan badan atau ponsel.
+                    <strong className="text-[#1F1514]">Cahaya merata:</strong> hindari bayangan tangan atau ponsel menutupi tulisan tinta pada nota.
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
-                  <span className="w-5 h-5 rounded-full bg-[#FFF4E0] text-[#8D0D00] font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">
-                    3
-                  </span>
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#C8101A]" aria-hidden="true" />
                   <span>
-                    <strong>Gunakan singkatan standar:</strong> Tulis <em>MA</em> (Mie Ayam), <em>MP</em> (Pangsit), <em>MB</em> (Bakso), <em>MK</em> (Komplit), <em>Es Teh</em>, <em>Teh Hangat</em>, <em>Es Teler</em>, atau <em>Air Mineral</em>.
+                    <strong className="text-[#1F1514]">Tulis kode resmi:</strong> sertakan angka porsi yang jelas di samping singkatan menu.
                   </span>
                 </li>
               </ul>
+
+              <div className="border-t border-[#ECE6DF] pt-4">
+                <p className="mb-2.5 text-xs font-semibold text-[#1F1514]">Singkatan nota yang dikenali</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {NOTATION_SHORTCUTS.map((item) => (
+                    <div
+                      key={item.code}
+                      className="flex items-center gap-2 rounded-[10px] border border-[#ECE6DF] bg-[#FAF7F5] px-2.5 py-2 text-[11px]"
+                    >
+                      <code className="rounded bg-[#FDECEB] px-1.5 py-0.5 font-mono font-bold text-[#A30D15]">
+                        {item.code}
+                      </code>
+                      <span className="truncate text-[#51463E]">{item.name}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
 
-            <div className="space-y-1 rounded-[12px] border border-[#DED8D1] bg-[#F7F4F0] p-4 text-xs text-[#71645B]">
-              <div className="font-semibold text-[#8D0D00]">Pemrosesan OCR Lokal</div>
+            <div className="space-y-1.5 rounded-[16px] border border-[#DED8D1] bg-[#FAF7F5] p-4 text-xs leading-5 text-[#635552]">
+              <p className="font-semibold text-[#A30D15]">Pemrosesan OCR Lokal</p>
               <p>
-                Foto dikirim langsung ke layanan Custom OCR lokal. Bila ada baris yang ragu atau layanan OCR tidak aktif, Anda tetap dapat mengoreksi atau mengisi pesanan secara manual di halaman review.
+                Foto diproses ke layanan Custom OCR lokal. Bila ada baris yang meragukan, Anda bisa mengoreksi atau menambah item di halaman review berikutnya.
               </p>
             </div>
-          </div>
+          </aside>
         </div>
       )}
     </div>

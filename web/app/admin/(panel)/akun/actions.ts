@@ -47,3 +47,31 @@ export async function saveAccountProfile(accountId: string, form: FormData) {
   if (uploaded && previous) await supabase.storage.from(previous.bucket).remove([previous.path]).catch(() => {});
   return { name };
 }
+
+export async function updateAccountPassword(accountId: string, form: FormData) {
+  const newPassword = String(form.get("newPassword") || "");
+  const confirmPassword = String(form.get("confirmPassword") || "");
+
+  if (newPassword.length < 8) {
+    return { error: "Kata sandi baru minimal harus 8 karakter." };
+  }
+  if (newPassword !== confirmPassword) {
+    return { error: "Konfirmasi kata sandi tidak cocok." };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user || user.id !== accountId || !resolveUserRole(user)) {
+    return { error: "Sesi akun berubah. Muat ulang halaman sebelum menyimpan." };
+  }
+
+  const { error } = await supabase.auth.updateUser({ password: newPassword });
+  if (error) {
+    return { error: error.message || "Kata sandi gagal diperbarui. Coba lagi." };
+  }
+
+  return { ok: true };
+}

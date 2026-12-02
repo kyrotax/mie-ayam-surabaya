@@ -1,779 +1,865 @@
 "use client";
 
-import Image from "next/image";
-import Link from "next/link";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useLiveData } from "@/lib/public/LiveDataContext";
-import SectionHeading from "@/components/public/SectionHeading";
-import StatusBadge from "@/components/public/StatusBadge";
-import MenuCard from "@/components/public/MenuCard";
-import TestimonialCard from "@/components/public/TestimonialCard";
-import HoursTable from "@/components/public/HoursTable";
-import GalleryCarousel from "@/components/public/GalleryCarousel";
-import ScrollReveal from "@/components/public/ScrollReveal";
-import Parallax from "@/components/public/Parallax";
-import StampBadge from "@/components/public/StampBadge";
+import { useCart, formatRp } from "@/lib/public/CartContext";
 import ChatWidget from "@/components/public/ChatWidget";
-import {
-  MapPin,
-  Clock,
-  MessageCircle,
-  ExternalLink,
-  UtensilsCrossed,
-  Soup,
-  ShieldCheck,
-  Wallet,
-  ArrowRight,
-  Star,
-} from "lucide-react";
+import type { MenuItem } from "@/types/site";
 
-const FEATURES = [
-  {
-    icon: UtensilsCrossed,
-    title: "Mie segar tiap pagi",
-    desc: "Digiling sendiri tanpa pengawet agar kenyal alami.",
-  },
-  {
-    icon: Soup,
-    title: "Kaldu sapi murni",
-    desc: "Rebusan tulang sapi dan rempah menghasilkan kuah gurih.",
-  },
-  {
-    icon: ShieldCheck,
-    title: "100% halal & bersih",
-    desc: "Bahan terjamin halal dan diolah di dapur terbuka yang bersih.",
-  },
-  {
-    icon: Wallet,
-    title: "Harga terjangkau",
-    desc: "Porsi pas mengenyangkan dengan harga ramah di kantong.",
-  },
-];
+type CategoryFilter = "all" | "mie" | "minum";
 
-const ORDER_CHANNELS = [
-  {
-    number: "1",
-    title: "Chat WhatsApp",
-    badge: "Makan di Tempat & Bungkus (Takeaway)",
-    desc: "Pesan langsung untuk makan di warung atau bungkus bawa pulang (ambil di tempat) tanpa perlu antre lama.",
-    buttonText: "Pesan via WhatsApp",
-    isWa: true,
-  },
-  {
-    number: "2",
-    title: "GoFood",
-    badge: "Pesan Online (Kurir Gojek)",
-    desc: "Pesan online praktis dari rumah atau kantor, pesanan diantar kurir Gojek langsung ke depan pintu Anda.",
-    buttonText: "Order di GoFood",
-    isGoFood: true,
-  },
+const STORY_TOKENS: Array<{ type: "text"; text: string } | { type: "pic"; src: string }> = [
+  { type: "text", text: "Setiap pagi kami menggiling mie " },
+  { type: "pic", src: "/images/galeri-warung/1.jpg" },
+  { type: "text", text: " sendiri tanpa pengawet, merebus kuah sapi " },
+  { type: "pic", src: "/images/mie-ayam-pangsit.png" },
+  { type: "text", text: " perlahan, lalu menyajikannya hangat " },
+  { type: "pic", src: "/images/mie-ayam-komplit.png" },
+  { type: "text", text: " di Taman Pinang Indah." },
 ];
 
 export default function HomePage() {
   const { siteData } = useLiveData();
-  const {
-    kontak,
-    menuMakanan,
-    menuMinuman,
-    testimoni,
-    statusBuka,
-    statusBukaNote,
-    brandName,
-    tahunBerdiri,
-    galeri,
-  } = siteData;
+  const { cart, changeQty } = useCart();
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const bowlRef = useRef<HTMLImageElement | null>(null);
+  const galTrackRef = useRef<HTMLDivElement | null>(null);
 
-  const waLink = `https://wa.me/${kontak.wa}?text=${encodeURIComponent(
-    `Halo ${brandName}, saya ingin memesan.`
+  const [catFilter, setCatFilter] = useState<CategoryFilter>("all");
+  const [previewSrc, setPreviewSrc] = useState<string>("/images/mie-ayam-komplit.png");
+  const [swapping, setSwapping] = useState(false);
+  const [reviewIdx, setReviewIdx] = useState(0);
+  const [galSlide, setGalSlide] = useState(0);
+  const [isWibOpen, setIsWibOpen] = useState<boolean>(siteData.statusBuka);
+
+  const allMenus = useMemo<Array<MenuItem & { catGroup: "mie" | "minum" }>>(() => {
+    const mie = siteData.menuMakanan.map((m) => ({ ...m, catGroup: "mie" as const }));
+    const minum = siteData.menuMinuman.map((m) => ({ ...m, catGroup: "minum" as const }));
+    return [...mie, ...minum];
+  }, [siteData.menuMakanan, siteData.menuMinuman]);
+
+  const visibleMenus = useMemo(() => {
+    if (catFilter === "all") return allMenus;
+    return allMenus.filter((m) => m.catGroup === catFilter);
+  }, [allMenus, catFilter]);
+
+  const totalMenuCount = allMenus.length || 7;
+  const minPrice = useMemo(() => {
+    if (allMenus.length === 0) return 5000;
+    return Math.min(...allMenus.map((m) => m.harga));
+  }, [allMenus]);
+
+  const minPriceLabel = minPrice >= 1000 ? `Rp${Math.round(minPrice / 1000)}rb` : formatRp(minPrice);
+
+  // Compute WIB operating status on client, respecting admin store_status
+  useEffect(() => {
+    try {
+      const wibNow = new Date(
+        new Date().toLocaleString("en-US", { timeZone: "Asia/Jakarta" })
+      );
+      const openByClock = wibNow.getDay() !== 1 && wibNow.getHours() >= 13;
+      setIsWibOpen(Boolean(siteData.statusBuka) && openByClock);
+    } catch {
+      setIsWibOpen(Boolean(siteData.statusBuka));
+    }
+  }, [siteData.statusBuka]);
+
+  // Scroll-reveal, count-up, and bowl scroll rotation
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+
+    const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (prefersReduced) return;
+
+    root.classList.add("js-anim");
+
+    // Stagger children delays
+    root.querySelectorAll<HTMLElement>("[data-stagger]").forEach((parent) => {
+      Array.from(parent.children).forEach((child, idx) => {
+        (child as HTMLElement).style.setProperty("--d", `${idx * 90}ms`);
+      });
+    });
+
+    const countUp = (el: HTMLElement) => {
+      if (el.dataset.counted === "1") return;
+      el.dataset.counted = "1";
+      const to = Number(el.dataset.n || 0);
+      const from = Number(el.dataset.from || 0);
+      const suffix = el.dataset.s || "";
+      const t0 = performance.now();
+      const dur = 1400;
+      const tick = (now: number) => {
+        const p = Math.min((now - t0) / dur, 1);
+        const eased = 1 - Math.pow(1 - p, 3);
+        el.textContent = `${Math.round(from + (to - from) * eased)}${suffix}`;
+        if (p < 1) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    };
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          const target = entry.target as HTMLElement;
+          target.classList.add("in");
+          io.unobserve(target);
+          target.querySelectorAll<HTMLElement>("[data-n]").forEach(countUp);
+        });
+      },
+      { threshold: 0.14, rootMargin: "0px 0px -4% 0px" }
+    );
+
+    root.querySelectorAll("[data-r], #statement").forEach((el) => io.observe(el));
+
+    // Smooth bowl rotation on scroll
+    let ticking = false;
+    const onScroll = () => {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        const bowl = bowlRef.current;
+        if (bowl) {
+          const y = Math.min(window.scrollY, 900);
+          bowl.style.setProperty("--rot", `${(y * 0.06).toFixed(2)}deg`);
+          bowl.style.setProperty("--ty", `${(y * 0.12).toFixed(2)}px`);
+        }
+        ticking = false;
+      });
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+
+    return () => {
+      io.disconnect();
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, []);
+
+  // Ensure menu rows are revealed whenever category filter or async menu data changes
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    root.querySelectorAll<HTMLElement>(".menu__list li[data-r]").forEach((li, idx) => {
+      li.style.setProperty("--d", `${Math.min(idx, 8) * 55}ms`);
+      li.classList.add("in");
+    });
+  }, [catFilter, visibleMenus]);
+
+  const handlePreview = (img: string) => {
+    if (!img || img === previewSrc) return;
+    setSwapping(true);
+    window.setTimeout(() => {
+      setPreviewSrc(img);
+      setSwapping(false);
+    }, 150);
+  };
+
+  // Pre-build story word spans with deterministic stagger indices
+  let wordIndex = 0;
+  const renderedStory = STORY_TOKENS.map((tok, tIdx) => {
+    if (tok.type === "pic") {
+      const idx = wordIndex++;
+      return (
+        <span
+          key={`pic-${tIdx}`}
+          className="pic wd"
+          style={{ "--i": idx } as React.CSSProperties}
+        >
+          <img src={tok.src} alt="" width={120} height={60} />
+        </span>
+      );
+    }
+    return tok.text.split(/(\s+)/).map((part, pIdx) => {
+      if (!part) return null;
+      if (/^\s+$/.test(part)) return " ";
+      const idx = wordIndex++;
+      return (
+        <span
+          key={`w-${tIdx}-${pIdx}`}
+          className="wd"
+          style={{ "--i": idx } as React.CSSProperties}
+        >
+          {part}
+        </span>
+      );
+    });
+  });
+
+  const reviews = siteData.testimoni;
+  const activeReview = reviews[reviewIdx] || reviews[0];
+  const goReview = (dir: number) => {
+    if (reviews.length === 0) return;
+    setReviewIdx((prev) => (prev + dir + reviews.length) % reviews.length);
+  };
+
+  const waDirectUrl = `https://wa.me/${siteData.kontak.wa}?text=${encodeURIComponent(
+    `Halo ${siteData.brandName}, saya ingin memesan.`
   )}`;
 
-  const featuredMenus = [...menuMakanan, ...menuMinuman].slice(0, 6);
-  const totalMenuCount = menuMakanan.length + menuMinuman.length;
+  const igHighlightUrl = "https://www.instagram.com/stories/highlights/18547028014076242/";
+
+  const gallerySlides = useMemo(() => {
+    const fallback = [
+      {
+        src: "/images/galeri-warung/1.jpg",
+        alt: "Gerai Mie Ayam Surabaya di Taman Pinang Indah",
+        caption: "Suasana warung hangat",
+      },
+      {
+        src: "/images/galeri-warung/3.jpg",
+        alt: "Mie ayam komplit dengan bakso dan pangsit kuah",
+        caption: "Komplit spesial",
+      },
+      {
+        src: "/images/galeri-warung/2.png",
+        alt: "Daftar harga dan jam buka di gerai",
+        caption: "Daftar harga jelas",
+      },
+      {
+        src: "/images/galeri-warung/4.jpg",
+        alt: "Dua porsi mie ayam pangsit hangat di meja",
+        caption: "Porsi hangat di meja",
+      },
+      {
+        src: "/images/galeri-warung/5.jpg",
+        alt: "Pelanggan menikmati mie ayam di warung",
+        caption: "Ramai & nyaman",
+      },
+      {
+        src: "/images/galeri-warung/6.jpg",
+        alt: "Mie ayam bakso dengan Es Teler segar",
+        caption: "Mie ayam & Es Teler",
+      },
+      {
+        src: "/images/galeri-warung/7.jpg",
+        alt: "Mie ayam dengan sambal dan Es Teh",
+        caption: "Sajian lengkap",
+      },
+      {
+        src: "/images/mie-ayam-bakso.png",
+        alt: "Mie ayam bakso sapi kenyal",
+        caption: "Bakso sapi kenyal",
+      },
+    ];
+    const items = siteData.galeri.length >= 4 ? siteData.galeri : fallback;
+    const tileClasses = ["g1", "g2", "g3", "g4"];
+    const slides: Array<Array<{ cls: string; src: string; alt: string; caption: string }>> = [];
+    for (let i = 0; i < items.length; i += 4) {
+      const chunk = items.slice(i, i + 4);
+      while (chunk.length < 4 && fallback[chunk.length]) {
+        chunk.push(fallback[(i + chunk.length) % fallback.length]);
+      }
+      slides.push(
+        chunk.map((item, idx) => ({
+          cls: tileClasses[idx],
+          src: item.src,
+          alt: item.alt,
+          caption: item.caption || "Foto warung",
+        }))
+      );
+    }
+    return slides;
+  }, [siteData.galeri]);
+
+  const goGalSlide = (nextIdx: number) => {
+    const total = gallerySlides.length;
+    if (total === 0) return;
+    const target = ((nextIdx % total) + total) % total;
+    setGalSlide(target);
+    const track = galTrackRef.current;
+    if (track) {
+      track.scrollTo({ left: target * track.clientWidth, behavior: "smooth" });
+    }
+  };
+
+  const handleGalScroll = () => {
+    const track = galTrackRef.current;
+    if (!track || track.clientWidth === 0) return;
+    const idx = Math.round(track.scrollLeft / track.clientWidth);
+    if (idx !== galSlide && idx >= 0 && idx < gallerySlides.length) {
+      setGalSlide(idx);
+    }
+  };
 
   return (
-    <div className="bg-[#FAF9F7] text-[#1F1916] overflow-x-hidden">
-      {/* ── 1. HERO (2 kolom desktop: teks 5/12 kiri, foto 7/12 kanan) ── */}
-      <section id="beranda" className="relative py-12 md:py-20 bg-gradient-to-b from-[#FFFDFB] via-[#FAF6F2] to-[#FAF9F7] overflow-hidden">
-        {/* Ambient red circular glow in background (Foodie reference style) */}
-        <div className="absolute -top-24 -right-24 w-96 h-96 rounded-full bg-gradient-to-br from-[#D10B0C]/12 via-[#FF5252]/8 to-transparent blur-3xl pointer-events-none -z-10" />
-        <div className="absolute top-1/2 -left-24 w-80 h-80 rounded-full bg-gradient-to-tr from-[#D10B0C]/8 via-[#FFA8A8]/5 to-transparent blur-3xl pointer-events-none -z-10" />
+    <div ref={rootRef}>
+      {/* ── HERO ── */}
+      <section className="hero">
+        <h1 className="hero__word">
+          <span>Mie</span>
+          <span>Ayam</span>
+        </h1>
+        <div className="hero__visual">
+          <div className="hero__glow" aria-hidden="true" />
+          <img
+            ref={bowlRef}
+            className="hero__bowl"
+            src="/images/mangkokmi.png"
+            alt="Semangkuk mie ayam dengan pangsit goreng, sawi, dan timun"
+            width={640}
+            height={640}
+            fetchPriority="high"
+          />
+        </div>
+        <div className="hero__sides">
+          <p className="hero__l">
+            <b>5.0</b>{" "}
+            <span className="hero__stars" aria-hidden="true">
+              ★★★★★
+            </span>
+            <br />
+            23 ulasan Google Maps
+          </p>
+          <p className={`hero__r ${isWibOpen ? "" : "is-off"}`}>
+            <b>{isWibOpen ? "Buka" : "Tutup"}</b>
+            <br />
+            Selasa–Minggu, 13.00–habis
+          </p>
+        </div>
+        <div className="hero__foot">
+          <p>
+            Mie ayam oriental khas Sidoarjo. Mie digiling segar tiap pagi, kuah kaldu sapi gurih murni.
+          </p>
+          <div className="row-flex">
+            <a className="pill pill--white" href="#menu">
+              Lihat menu
+            </a>
+            <a
+              className="pill pill--ghost"
+              href={waDirectUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Pesan via WhatsApp
+            </a>
+          </div>
+        </div>
+      </section>
 
-        <div className="mx-auto max-w-6xl px-5">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-            {/* Teks kiri (5/12) */}
-            <ScrollReveal animation="slideUp" delay={100} className="lg:col-span-5 space-y-5">
-              {/* Status buka/tutup di posisi atas: dengan border dan aksen lokasi */}
-              <div
-                role="status"
-                className="inline-flex items-center gap-2.5 rounded-full border border-[#FFD9D9] bg-[#FFF5F5] px-4 py-1.5 text-xs sm:text-sm font-semibold text-[#D10B0C] shadow-xs"
-              >
-                <span
-                  className={`inline-block h-2.5 w-2.5 rounded-full shrink-0 ${statusBuka ? "bg-[#2F7D4F]" : "bg-[#D10B0C]"
-                    }`}
+      {/* ── TENTANG ── */}
+      <section className="sec story" id="tentang">
+        <div className="wrap">
+          <p className="story__text" id="statement">
+            {renderedStory}
+          </p>
+
+          <dl className="nums" data-stagger>
+            <div data-r="">
+              <dt>
+                <span data-n={siteData.tahunBerdiri || "2024"} data-from="2000">
+                  {siteData.tahunBerdiri || "2024"}
+                </span>
+              </dt>
+              <dd>Tahun berdiri</dd>
+            </div>
+            <div data-r="">
+              <dt>
+                <span data-n={String(totalMenuCount)}>{totalMenuCount}</span>
+              </dt>
+              <dd>Pilihan menu</dd>
+            </div>
+            <div data-r="">
+              <dt>
+                <span data-n="100" data-s="%">
+                  100%
+                </span>
+              </dt>
+              <dd>Halal dan segar</dd>
+            </div>
+            <div data-r="">
+              <dt>{minPriceLabel}</dt>
+              <dd>Harga termurah</dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
+      {/* ── KEUNGGULAN ── */}
+      <section className="sec perks" id="keunggulan">
+        <div className="wrap perks__grid">
+          <div className="perks__head" data-r="">
+            <h2>Kenapa memilih mie kami</h2>
+            <p>Bahan segar, dapur terbuka yang bersih, dan harga yang ramah di kantong.</p>
+          </div>
+
+          <ul className="perks__list" data-stagger>
+            <li data-r="">
+              <span className="ic">
+                <svg
+                  viewBox="0 0 24 24"
+                  width="26"
+                  height="26"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
                   aria-hidden="true"
-                />
-                <span className="font-bold text-[#1F1916]">
-                  {statusBuka
-                    ? "Buka · Sedang melayani pesanan"
-                    : "Tutup · Buka besok jam 13.00"}
-                </span>
-                <span className="text-[#E8D0CE]" aria-hidden="true">·</span>
-                <span className="text-[#D10B0C] font-semibold">Taman Pinang Indah</span>
-              </div>
-
-              <h1 className="text-4xl md:text-6xl font-extrabold tracking-[-0.04em] leading-[1.05] text-[#1F1916]">
-                Mie Ayam Oriental{" "}
-                <span className="bg-gradient-to-r from-[#D10B0C] via-[#E52D2E] to-[#D10B0C] bg-clip-text text-transparent">
-                  Khas Sidoarjo
-                </span>
-              </h1>
-
-              <p className="text-sm md:text-base text-[#6B5E55] leading-relaxed">
-                Mie kenyal giling segar tiap pagi, kuah kaldu sapi gurih murni, dan topping ayam rempah melimpah.
-              </p>
-
-              {/* Daftar menu andalan: satu baris teks polos dipisah tanda '·', tanpa container/chip */}
-              <p className="text-xs text-[#8C7E74] pt-0.5">
-                <span className="font-bold text-[#1F1916]">Pilihan menu:</span>{" "}
-                Mie Ayam Original · Mie Pangsit · Mie Bakso · Mie Komplit
-              </p>
-
-              {/* Tombol Aksi & Petunjuk Arah */}
-              <div className="flex flex-wrap items-center gap-3 pt-1">
-                <a
-                  href="#menu"
-                  className="inline-flex items-center justify-center gap-2 rounded-[14px] bg-gradient-to-r from-[#D10B0C] to-[#E52D2E] px-6 py-3.5 text-sm font-semibold text-white shadow-md shadow-[#D10B0C]/25 hover:from-[#B80809] hover:to-[#CF1718] hover:shadow-lg hover:shadow-[#D10B0C]/35 transition-all min-h-[46px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D10B0C] focus-visible:ring-offset-2"
                 >
-                  <span>Lihat Menu</span>
-                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                </a>
+                  <path d="M3 11h18a9 9 0 0 1-18 0z" />
+                  <path d="M8 7c0-2 2-2 2-4M14 7c0-2 2-2 2-4" />
+                </svg>
+              </span>
+              <h3>Mie giling segar</h3>
+              <p>Dibuat sendiri setiap pagi tanpa pengawet, jadi kenyal alami.</p>
+            </li>
 
-                <a
-                  href={waLink}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="Pesan via WhatsApp (buka di tab baru)"
-                  className="inline-flex items-center justify-center gap-2 rounded-[14px] bg-white border border-[#E8E2DC] px-5 py-3.5 text-sm font-semibold text-[#1F1916] hover:border-[#D10B0C] hover:text-[#D10B0C] hover:bg-[#FFF8F8] transition-all min-h-[46px] shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D10B0C] focus-visible:ring-offset-2"
+            <li data-r="">
+              <span className="ic">
+                <svg
+                  viewBox="0 0 24 24"
+                  width="26"
+                  height="26"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
                 >
-                  <MessageCircle className="w-4 h-4 text-[#D10B0C]" aria-hidden="true" />
-                  <span>Pesan via WhatsApp</span>
-                </a>
+                  <path d="M12 3s6 6.2 6 10.5a6 6 0 0 1-12 0C6 9.2 12 3 12 3z" />
+                </svg>
+              </span>
+              <h3>Kuah kaldu gurih</h3>
+              <p>Kaldu sapi murni dimasak perlahan bersama rempah.</p>
+            </li>
 
-                {kontak.gofoodUrl && (
-                  <a
-                    href={kontak.gofoodUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label="Pesan via GoFood (buka di tab baru)"
-                    className="inline-flex items-center justify-center gap-2 rounded-[14px] bg-white border border-[#E8E2DC] px-4 py-2 hover:border-[#D10B0C]/40 hover:bg-[#FFF9F9] transition-all min-h-[46px] shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D10B0C] focus-visible:ring-offset-2"
+            <li data-r="">
+              <span className="ic">
+                <svg
+                  viewBox="0 0 24 24"
+                  width="26"
+                  height="26"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M12 3l9 5-9 5-9-5z" />
+                  <path d="M3 13l9 5 9-5" />
+                </svg>
+              </span>
+              <h3>Topping melimpah</h3>
+              <p>Ayam berbumbu rempah dengan cita rasa khas oriental.</p>
+            </li>
+
+            <li data-r="">
+              <span className="ic">
+                <svg
+                  viewBox="0 0 24 24"
+                  width="26"
+                  height="26"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" />
+                  <path d="M8.5 12l2.5 2.5 5-5" />
+                </svg>
+              </span>
+              <h3>Halal dan terjangkau</h3>
+              <p>Bahan terjamin halal, diolah di dapur terbuka. Mulai Rp5.000.</p>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      {/* ── MENU ── */}
+      <section className="sec menu" id="menu">
+        <div className="wrap">
+          <div className="sh" data-r="">
+            <h2>Menu favorit</h2>
+            <p>Dibuat segar tiap pagi. Tambahkan ke pesanan, lalu kirim lewat WhatsApp.</p>
+          </div>
+
+          <div className="tabs" role="tablist" aria-label="Kategori menu" data-r="">
+            <button
+              type="button"
+              className={`tab ${catFilter === "all" ? "on" : ""}`}
+              role="tab"
+              aria-selected={catFilter === "all"}
+              onClick={() => setCatFilter("all")}
+            >
+              Semua
+            </button>
+            <button
+              type="button"
+              className={`tab ${catFilter === "mie" ? "on" : ""}`}
+              role="tab"
+              aria-selected={catFilter === "mie"}
+              onClick={() => setCatFilter("mie")}
+            >
+              Mie ayam
+            </button>
+            <button
+              type="button"
+              className={`tab ${catFilter === "minum" ? "on" : ""}`}
+              role="tab"
+              aria-selected={catFilter === "minum"}
+              onClick={() => setCatFilter("minum")}
+            >
+              Minuman
+            </button>
+          </div>
+
+          <div className="menu__grid">
+            <ul className="menu__list" data-stagger>
+              {visibleMenus.map((item) => {
+                const qty = cart[item.id] || 0;
+                const available = item.isAvailable ?? true;
+                return (
+                  <li
+                    key={item.id}
+                    data-r=""
+                    className={qty > 0 ? "is-in" : ""}
+                    onMouseEnter={() => handlePreview(item.foto)}
+                    onFocus={() => handlePreview(item.foto)}
                   >
-                    <span className="text-xs font-bold text-[#1F1916]">Order di</span>
-                    <div className="relative h-6 w-20">
-                      <Image
-                        src="/images/gofood-logo.png"
-                        alt="GoFood"
-                        fill
-                        className="object-contain"
-                        sizes="80px"
-                      />
+                    <img
+                      className="th"
+                      src={item.foto}
+                      alt=""
+                      width={72}
+                      height={72}
+                      onError={(e) => {
+                        e.currentTarget.src = "/images/mie-ayam-komplit.png";
+                      }}
+                    />
+                    <div className="nm">
+                      <h3>{item.nama}</h3>
+                      {item.deskripsi && <small>{item.deskripsi}</small>}
+                      {item.badge && available && <em>{item.badge}</em>}
+                      {!available && <em className="is-off">Stok habis</em>}
                     </div>
-                  </a>
-                )}
-
-                <a
-                  href={kontak.mapsLink}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#D10B0C] hover:text-[#9A0708] hover:underline transition-colors px-2 py-2"
-                >
-                  <span>Petunjuk arah</span>
-                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                </a>
-              </div>
-
-              {/* Baris fakta singkat di bawah CTA: data Google Maps nyata */}
-              <div className="flex flex-wrap items-center gap-2.5 pt-3.5 text-xs text-[#6B5E55] border-t border-[#E8E2DC]">
-                <a
-                  href={kontak.mapsLink}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 hover:text-[#D10B0C] transition-colors"
-                >
-                  <div className="flex items-center text-[#F59E0B]">
-                    {[...Array(5)].map((_, i) => (
-                      <Star key={i} className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
-                    ))}
-                  </div>
-                  <span className="font-bold text-[#1F1916]">5.0</span>
-                  <span>(23 ulasan Google Maps)</span>
-                </a>
-
-                <span className="text-[#DCD5CD]" aria-hidden="true">·</span>
-
-                <span>
-                  Rentang harga <strong className="font-bold text-[#D10B0C]">Rp 25–50 rb</strong>
-                </span>
-
-                <span className="text-[#DCD5CD]" aria-hidden="true">·</span>
-
-                <span className="inline-flex items-center gap-1">
-                  <MapPin className="w-3.5 h-3.5 text-[#D10B0C] shrink-0" aria-hidden="true" />
-                  <span className="font-medium text-[#1F1916]">Taman Pinang Indah, Sidoarjo</span>
-                </span>
-
-                <span className="text-[#DCD5CD]" aria-hidden="true">·</span>
-
-                <a
-                  href={siteData.sosmed.tiktokUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 font-semibold text-[#1F1916] hover:text-[#D10B0C] transition-colors"
-                  aria-label="Lihat akun TikTok resmi"
-                >
-                  <svg className="w-3.5 h-3.5 shrink-0 fill-current" viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64c.298-.002.595.042.88.13V9.4a6.33 6.33 0 0 0-1-.08A6.34 6.34 0 0 0 3 15.66a6.34 6.34 0 0 0 10.82 4.47 6.27 6.27 0 0 0 1.88-4.47V8.76a8.28 8.28 0 0 0 4.89 1.57V6.89a4.84 4.84 0 0 1-1-.2z" />
-                  </svg>
-                  <span>{siteData.sosmed.tiktok}</span>
-                </a>
-              </div>
-            </ScrollReveal>
-
-            {/* Foto kanan (7/12): Gambar mangkok utuh (tanpa crop) dengan ambient halo & drop shadow */}
-            <div className="lg:col-span-7 flex flex-col items-center justify-center">
-              <ScrollReveal animation="slideUp" delay={200} className="w-full flex flex-col items-center">
-                <div className="relative w-full max-w-[460px] md:max-w-[500px] aspect-[1337/1562] flex items-center justify-center">
-                  <Parallax speed={0.06} className="w-full h-full overflow-visible flex items-center justify-center relative">
-                    {/* Ambient warm oriental vermilion glow halo */}
-                    <div className="absolute inset-0 max-w-[390px] max-h-[390px] m-auto rounded-full bg-gradient-to-tr from-[#D10B0C]/15 via-[#FF6B6B]/8 to-transparent blur-3xl -z-10 pointer-events-none" />
-
-                    {/* Circular traditional lattice pattern watermark */}
-                    <div className="absolute inset-0 m-auto w-[340px] sm:w-[440px] h-[340px] sm:h-[440px] opacity-[0.06] pointer-events-none select-none -z-10">
-                      <Image
-                        src="/assets/oriental/pattern-disc.svg"
-                        alt=""
-                        fill
-                        className="object-contain"
-                      />
+                    <span className="price">{formatRp(item.harga)}</span>
+                    <div className="add">
+                      {qty > 0 ? (
+                        <div className="step">
+                          <button
+                            type="button"
+                            onClick={() => changeQty(item.id, -1)}
+                            aria-label={`Kurangi ${item.nama}`}
+                          >
+                            −
+                          </button>
+                          <output aria-live="polite">{qty}</output>
+                          <button
+                            type="button"
+                            onClick={() => changeQty(item.id, 1)}
+                            aria-label={`Tambah ${item.nama}`}
+                          >
+                            +
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="addbtn"
+                          disabled={!available}
+                          onClick={() => changeQty(item.id, 1)}
+                          aria-label={
+                            available
+                              ? `Tambah ${item.nama} ke pesanan`
+                              : `${item.nama} stok habis`
+                          }
+                        >
+                          {available ? "Tambah" : "Habis"}
+                        </button>
+                      )}
                     </div>
+                  </li>
+                );
+              })}
+            </ul>
 
-                    <div className="relative w-full h-full">
-                      <Image
-                        src="/images/mangkokmi.png"
-                        alt="Semangkuk Mie Ayam Spesial Mie Ayam Surabaya"
-                        fill
-                        className="object-contain drop-shadow-[0_20px_35px_rgba(31,25,22,0.14)]"
-                        priority
-                        sizes="(max-width: 1024px) 100vw, 500px"
-                      />
-                    </div>
-                  </Parallax>
-                </div>
-              </ScrollReveal>
+            <div className="menu__pv" data-r="clip" aria-hidden="true">
+              <img
+                src={previewSrc}
+                alt=""
+                width={480}
+                height={600}
+                className={swapping ? "swap" : ""}
+                onError={(e) => {
+                  e.currentTarget.src = "/images/mie-ayam-komplit.png";
+                }}
+              />
             </div>
           </div>
         </div>
       </section>
 
-      {/* ── 2. TENTANG (2 kolom: foto kiri dengan stamp seal oriental, teks + 3 kartu fakta kanan) ── */}
-      <section id="tentang" className="py-16 md:py-20 bg-white border-t border-[#E8E2DC]">
-        <div className="mx-auto max-w-6xl px-5">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
-            <ScrollReveal animation="slideUp" delay={150} className="lg:col-span-6">
-              <Parallax speed={0.05} className="relative rounded-[28px] border border-[#E8E2DC] bg-[#FAF7F4] shadow-sm">
-                <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[28px]">
-                  <Image
-                    src="/images/1.png"
-                    alt={`Suasana dapur dan warung ${brandName}`}
-                    fill
-                    loading="lazy"
-                    className="object-cover"
-                    sizes="(max-width: 1024px) 100vw, 50vw"
+      {/* ── GALERI ── */}
+      <section className="gal" id="galeri" aria-label="Galeri foto warung">
+        <div
+          ref={galTrackRef}
+          className="gal__track"
+          onScroll={handleGalScroll}
+          tabIndex={0}
+          aria-label="Geser galeri foto warung"
+        >
+          {gallerySlides.map((slide, sIdx) => (
+            <div key={sIdx} className="gal__slide">
+              {slide.map((tile) => (
+                <figure key={`${sIdx}-${tile.cls}`} className={tile.cls}>
+                  <img
+                    src={tile.src}
+                    alt={tile.alt}
+                    width={600}
+                    height={480}
+                    loading={sIdx === 0 ? "eager" : "lazy"}
                   />
-                </div>
-              </Parallax>
-            </ScrollReveal>
-
-            <ScrollReveal animation="slideUp" delay={250} className="lg:col-span-6 space-y-6">
-              <SectionHeading
-                eyebrow="Tentang Kami"
-                heading="Cerita di Balik"
-                headingAccent="Semangkuk Mie"
-                align="left"
-              />
-
-              <p className="text-sm md:text-base text-[#4B3E36] leading-relaxed">
-                Setiap pagi kami menggiling adonan mie sendiri tanpa bahan pengawet agar tekstur kenyal alaminya selalu terjaga. Dipadu potongan ayam berbumbu rempah dan kuah kaldu sapi hangat yang direbus perlahan.
-              </p>
-
-              {/* 3 Metric Cards inspired by Foodie Reference */}
-              <div className="grid grid-cols-3 gap-3 sm:gap-4 pt-5 border-t border-[#E8E2DC]">
-                <div className="rounded-2xl bg-[#FFF5F5] border border-[#FFD9D9] p-4 text-center">
-                  <p className="text-2xl sm:text-3xl font-extrabold tracking-[-0.03em] text-[#D10B0C]">
-                    {tahunBerdiri}
-                  </p>
-                  <p className="text-xs sm:text-sm font-medium text-[#7D6B60] mt-1">Tahun berdiri</p>
-                </div>
-                <div className="rounded-2xl bg-white border border-[#E8E2DC] p-4 text-center shadow-xs">
-                  <p className="text-2xl sm:text-3xl font-extrabold tracking-[-0.03em] text-[#1F1916]">
-                    {totalMenuCount}
-                  </p>
-                  <p className="text-xs sm:text-sm font-medium text-[#7D6B60] mt-1">Pilihan menu</p>
-                </div>
-                <div className="rounded-2xl bg-gradient-to-br from-[#D10B0C] to-[#E52D2E] p-4 text-center text-white shadow-sm shadow-[#D10B0C]/25">
-                  <p className="text-2xl sm:text-3xl font-extrabold tracking-[-0.03em] text-white">
-                    100%
-                  </p>
-                  <p className="text-xs sm:text-sm font-medium text-white/90 mt-1">Halal & segar</p>
-                </div>
-              </div>
-
-              <div>
-                <Link
-                  href="/tentang"
-                  className="inline-flex items-center gap-2 text-sm font-bold text-[#D10B0C] hover:underline"
-                >
-                  <span>Baca cerita selengkapnya</span>
-                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                </Link>
-              </div>
-            </ScrollReveal>
-          </div>
-        </div>
-      </section>
-
-      {/* ── 3. MENU UNGGULAN (Grid md:grid-cols-3) ── */}
-      <section id="menu" className="py-16 md:py-20 bg-[#FAF9F7] border-t border-[#E8E2DC]">
-        <div className="mx-auto max-w-6xl px-5">
-          <ScrollReveal animation="slideUp" delay={100} className="mb-10 md:mb-12">
-            <SectionHeading
-              eyebrow="Menu Unggulan"
-              heading="Sajian Favorit"
-              headingAccent="Warung Kami"
-              subheading="Dibuat segar tiap pagi dengan mie kenyal alami dan kuah kaldu sapi gurih."
-              align="left"
-            />
-          </ScrollReveal>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {featuredMenus.map((item, idx) => (
-              <ScrollReveal key={item.id} animation="slideUp" delay={150 + idx * 80}>
-                <MenuCard
-                  name={item.nama}
-                  description={item.deskripsi}
-                  price={item.harga}
-                  imageUrl={item.foto}
-                  badge={idx === 0 ? item.badge || "Terlaris" : item.badge}
-                  isAvailable={item.isAvailable ?? true}
-                  waNumber={kontak.wa}
-                />
-              </ScrollReveal>
-            ))}
-          </div>
-
-          <ScrollReveal animation="fadeIn" delay={300} className="mt-10 text-center">
-            <Link
-              href="/menu"
-              className="inline-flex items-center justify-center gap-2 rounded-[14px] bg-white border border-[#E8E2DC] px-6 py-3.5 text-sm font-bold text-[#1F1916] hover:bg-[#FFF5F5] hover:text-[#D10B0C] hover:border-[#D10B0C]/40 shadow-xs transition-all min-h-[46px]"
-            >
-              <span>Lihat menu lengkap</span>
-              <ArrowRight className="w-4 h-4 text-[#D10B0C]" aria-hidden="true" />
-            </Link>
-          </ScrollReveal>
-        </div>
-      </section>
-
-      {/* ── 4. KENAPA PILIH KAMI (Grid 4 kartu) ── */}
-      <section id="keunggulan" className="py-16 md:py-20 bg-white border-t border-[#E8E2DC]">
-        <div className="mx-auto max-w-6xl px-5">
-          <ScrollReveal animation="slideUp" delay={100} className="mb-10 md:mb-12">
-            <SectionHeading
-              eyebrow="Kualitas Dapur"
-              heading="Kenapa Memilih"
-              headingAccent="Mie Kami?"
-              align="left"
-            />
-          </ScrollReveal>
-
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6">
-            {FEATURES.map((feat, idx) => {
-              const Icon = feat.icon;
-              return (
-                <ScrollReveal key={feat.title} animation="slideUp" delay={150 + idx * 60}>
-                  <div className="rounded-[22px] border border-[#E8E2DC] bg-[#FAF9F7] p-5 md:p-6 shadow-[0_4px_16px_rgba(31,25,22,0.03)] space-y-4 h-full hover:border-[#D10B0C]/40 hover:bg-white hover:shadow-md transition-all">
-                    <div className="h-11 w-11 rounded-[14px] bg-[#FFF5F5] border border-[#FFD9D9] text-[#D10B0C] grid place-items-center">
-                      <Icon className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
-                    </div>
-                    <div>
-                      <h3 className="text-base md:text-lg font-bold tracking-[-0.02em] text-[#1F1916]">
-                        {feat.title}
-                      </h3>
-                      <p className="text-xs md:text-sm text-[#6B5E55] mt-1 leading-relaxed">
-                        {feat.desc}
-                      </p>
-                    </div>
-                  </div>
-                </ScrollReveal>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* ── 5. GALERI SLIDER RAPI (Carousel rapi + Google Maps link) ── */}
-      <section id="galeri" className="py-16 md:py-20 bg-[#FAF9F7] border-t border-[#E8E2DC]">
-        <div className="mx-auto max-w-6xl px-5">
-          <ScrollReveal animation="slideUp" delay={100} className="mb-8 md:mb-10">
-            <SectionHeading
-              eyebrow="Galeri Warung"
-              heading="Porsi Asli &"
-              headingAccent="Suasana Warung"
-              subheading="Dokumentasi asli sajian dan area makan kami di Taman Pinang Indah."
-              align="left"
-            />
-          </ScrollReveal>
-
-          <ScrollReveal animation="slideUp" delay={150}>
-            <GalleryCarousel items={galeri} mapsGalleryUrl={kontak.mapsLink} />
-          </ScrollReveal>
-        </div>
-      </section>
-
-      {/* ── 6. CARA PESAN (2 Opsi Pemesanan: Chat WA & GoFood) ── */}
-      <section id="cara-pesan" className="py-16 md:py-20 bg-white border-t border-[#E8E2DC]">
-        <div className="mx-auto max-w-6xl px-5">
-          <ScrollReveal animation="slideUp" delay={100} className="mb-10 md:mb-12">
-            <SectionHeading
-              eyebrow="Cara Pemesanan"
-              heading="Pesan Mudah Lewat"
-              headingAccent="2 Pilihan Praktis"
-              subheading="Nikmati sajian langsung di warung atau diantar kurir ke rumah Anda."
-              align="left"
-            />
-          </ScrollReveal>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
-            {/* Opsi 1: Chat WA */}
-            <ScrollReveal animation="slideUp" delay={150}>
-              <div className="h-full rounded-[24px] border border-[#E8E2DC] bg-[#FAF9F7] p-6 sm:p-8 flex flex-col justify-between hover:border-[#D10B0C]/40 hover:shadow-md transition-all">
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="inline-flex items-center gap-2 rounded-full bg-[#E8F8EE] border border-[#C2ECCF] px-3 py-1 text-xs font-bold text-[#1E7E34]">
-                      <span className="flex h-2 w-2 rounded-full bg-[#25D366]" />
-                      <span>Makan di Tempat & Bungkus (Takeaway)</span>
-                    </div>
-                    <span className="text-2xl font-black text-[#D10B0C]/30">01</span>
-                  </div>
-
-                  <h3 className="text-xl sm:text-2xl font-extrabold text-[#1F1916]">
-                    1. Chat via WhatsApp
-                  </h3>
-
-                  <p className="text-sm text-[#6B5E55] leading-relaxed">
-                    Cocok untuk Anda yang ingin <strong>makan langsung di warung</strong> atau <strong>bungkus bawa pulang (ambil sendiri)</strong>. Pesan lebih awal agar hidangan hangat siap saat Anda tiba tanpa perlu menunggu lama.
-                  </p>
-
-                  <ul className="space-y-2 text-xs sm:text-sm text-[#4B3E36] pt-1">
-                    <li className="flex items-center gap-2">
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#D10B0C]" />
-                      <span>Tulis menu pilihan dan jumlah porsi</span>
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#D10B0C]" />
-                      <span>Sebutkan perkiraan jam kedatangan Anda</span>
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#D10B0C]" />
-                      <span>Pesanan dibuat fresh sesaat sebelum disajikan</span>
-                    </li>
-                  </ul>
-                </div>
-
-                <div className="pt-6 mt-4 border-t border-[#E8E2DC]">
-                  <a
-                    href={waLink}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-[14px] bg-[#25D366] hover:bg-[#1EBE5D] text-white px-5 py-3.5 text-sm font-bold shadow-md shadow-[#25D366]/25 transition-all min-h-[46px]"
-                  >
-                    <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span>Pesan Lewat WhatsApp</span>
-                  </a>
-                </div>
-              </div>
-            </ScrollReveal>
-
-            {/* Opsi 2: GoFood */}
-            <ScrollReveal animation="slideUp" delay={250}>
-              <div className="h-full rounded-[24px] border border-[#E8E2DC] bg-white p-6 sm:p-8 flex flex-col justify-between hover:border-[#EE2737]/40 hover:shadow-md transition-all shadow-xs">
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="inline-flex items-center gap-2 rounded-full bg-[#FFF0F1] border border-[#FFD0D4] px-3 py-1 text-xs font-bold text-[#EE2737]">
-                      <span className="flex h-2 w-2 rounded-full bg-[#EE2737]" />
-                      <span>Pesan Antar Online (Kurir Gojek)</span>
-                    </div>
-                    <span className="text-2xl font-black text-[#EE2737]/30">02</span>
-                  </div>
-
-                  <div className="flex items-center gap-3">
-                    <h3 className="text-xl sm:text-2xl font-extrabold text-[#1F1916]">
-                      2. Order di
-                    </h3>
-                    <div className="relative h-7 w-24">
-                      <Image
-                        src="/images/gofood-logo.png"
-                        alt="GoFood Official"
-                        fill
-                        className="object-contain"
-                        sizes="96px"
-                      />
-                    </div>
-                  </div>
-
-                  <p className="text-sm text-[#6B5E55] leading-relaxed">
-                    Mau santap mie ayam hangat tanpa keluar rumah? Pesan online langsung melalui <strong>GoFood</strong>, kurir Gojek siap mengantar pesanan langsung ke lokasi Anda.
-                  </p>
-
-                  <ul className="space-y-2 text-xs sm:text-sm text-[#4B3E36] pt-1">
-                    <li className="flex items-center gap-2">
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#EE2737]" />
-                      <span>Buka merchant <em>Mie Ayam Surabaya, Taman Pinang</em></span>
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#EE2737]" />
-                      <span>Pilih varian menu & aneka minuman segar</span>
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#EE2737]" />
-                      <span>Pantau status pengantaran secara real-time</span>
-                    </li>
-                  </ul>
-                </div>
-
-                <div className="pt-6 mt-4 border-t border-[#E8E2DC]">
-                  <a
-                    href={kontak.gofoodUrl || "https://gofood.co.id/surabaya/restaurant/mie-ayam-surabaya-taman-pinang-sidoarjo-26ae8787-58a9-4a86-bb97-cc99132ddb0e"}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-[14px] bg-[#EE2737] hover:bg-[#D41C2C] text-white px-5 py-3.5 text-sm font-bold shadow-md shadow-[#EE2737]/25 transition-all min-h-[46px]"
-                  >
-                    <div className="relative h-5 w-5 shrink-0">
-                      <Image
-                        src="/images/gofood-icon.png"
-                        alt="GoFood Icon"
-                        fill
-                        className="object-contain"
-                        sizes="20px"
-                      />
-                    </div>
-                    <span>Buka Menu di GoFood</span>
-                  </a>
-                </div>
-              </div>
-            </ScrollReveal>
-          </div>
-        </div>
-      </section>
-
-      {/* ── 7. TESTIMONI (Ulasan Google Maps + Tombol Buka Semua Ulasan) ── */}
-      {testimoni.length > 0 && (
-        <section id="testimoni" className="py-16 md:py-20 bg-[#FAF9F7] border-t border-[#E8E2DC]">
-          <div className="mx-auto max-w-6xl px-5">
-            <ScrollReveal animation="slideUp" delay={100} className="mb-10 md:mb-12">
-              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-                <SectionHeading
-                  eyebrow="Ulasan Pelanggan"
-                  heading="Kata Mereka yang"
-                  headingAccent="Sudah Mampir"
-                  subheading="Ulasan jujur dan asli pelanggan langsung dari Google Maps."
-                  align="left"
-                />
-
-                <div className="inline-flex items-center gap-2 rounded-full border border-[#FFD9D9] bg-[#FFF5F5] px-4 py-1.5 text-xs font-bold text-[#D10B0C] shadow-xs shrink-0 self-start sm:self-auto">
-                  <div className="flex items-center gap-0.5 text-[#F59E0B]">
-                    {[...Array(5)].map((_, i) => (
-                      <Star key={i} className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
-                    ))}
-                  </div>
-                  <span>5.0 di Google Maps</span>
-                </div>
-              </div>
-            </ScrollReveal>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {testimoni.map((t, idx) => (
-                <ScrollReveal key={t.nama} animation="slideUp" delay={150 + idx * 70}>
-                  <TestimonialCard
-                    nama={t.nama}
-                    teks={t.teks}
-                    rating={t.rating}
-                    mapsUrl={kontak.mapsLink}
-                    highlighted={idx === 1}
-                  />
-                </ScrollReveal>
+                  <figcaption>{tile.caption}</figcaption>
+                </figure>
               ))}
             </div>
+          ))}
+        </div>
 
-            <ScrollReveal animation="fadeIn" delay={300} className="mt-10 text-center">
-              <a
-                href={kontak.mapsLink}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-2 rounded-[14px] bg-white border border-[#E8E2DC] px-6 py-3.5 text-sm font-bold text-[#1F1916] hover:bg-[#FFF5F5] hover:text-[#D10B0C] hover:border-[#D10B0C]/40 transition-all shadow-xs"
-              >
-                <span>Buka Semua Ulasan di Google Maps</span>
-                <ExternalLink className="w-4 h-4 text-[#D10B0C]" aria-hidden="true" />
-              </a>
-            </ScrollReveal>
+        <div className="gal__ctl">
+          <div className="gal__dots" role="tablist" aria-label="Halaman galeri">
+            {gallerySlides.map((_, idx) => (
+              <button
+                key={idx}
+                type="button"
+                role="tab"
+                aria-selected={galSlide === idx}
+                aria-label={`Tampilkan galeri bagian ${idx + 1}`}
+                className={`gal__dot ${galSlide === idx ? "on" : ""}`}
+                onClick={() => goGalSlide(idx)}
+              />
+            ))}
+            <span className="gal__count" aria-live="polite">
+              {galSlide + 1} / {gallerySlides.length}
+            </span>
+          </div>
+
+          <div className="row-flex">
+            <button
+              type="button"
+              className="rnd rnd--sm"
+              onClick={() => goGalSlide(galSlide - 1)}
+              aria-label="Slide galeri sebelumnya"
+            >
+              ←
+            </button>
+            <button
+              type="button"
+              className="rnd rnd--sm"
+              onClick={() => goGalSlide(galSlide + 1)}
+              aria-label="Slide galeri berikutnya"
+            >
+              →
+            </button>
+          </div>
+        </div>
+
+        <div className="gal__actions">
+          <a
+            className="g5"
+            data-r=""
+            href={siteData.kontak.mapsLink}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <span>Lihat foto lainnya di Google Maps</span>
+            <span className="g5__arrow" aria-hidden="true">↗</span>
+          </a>
+
+          <a
+            className="g6"
+            data-r=""
+            href={igHighlightUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <span className="g6__play" aria-hidden="true">▶</span>
+            <span>
+              <strong>Highlight Instagram “Shoot”</strong>
+              <small>Tonton video & story {siteData.sosmed.ig}</small>
+            </span>
+            <span className="g5__arrow" aria-hidden="true">↗</span>
+          </a>
+        </div>
+      </section>
+
+      {/* ── CARA PESAN ── */}
+      <section className="order" id="pesan">
+        <a
+          className="order__a order__wa"
+          data-r="left"
+          href={waDirectUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <span className="order__tag">WhatsApp · {siteData.kontak.waDisplay}</span>
+          <h2>Makan di tempat atau bungkus</h2>
+          <p>
+            Chat WhatsApp, sebut menu dan jam datang. Pesananmu dibuat fresh dan siap saat kamu tiba tanpa antre lama.
+          </p>
+          <span className="go">
+            Pesan lewat WhatsApp <i aria-hidden="true">↗</i>
+          </span>
+        </a>
+
+        <a
+          className="order__a order__gf"
+          data-r="right"
+          href={
+            siteData.kontak.gofoodUrl ||
+            "https://gofood.co.id/surabaya/restaurant/mie-ayam-surabaya-taman-pinang-sidoarjo-26ae8787-58a9-4a86-bb97-cc99132ddb0e"
+          }
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <span className="order__tag">
+            <img src="/images/gofood-icon.png" alt="" width={18} height={18} />
+            <span>GoFood · Taman Pinang</span>
+          </span>
+          <h2>Diantar kurir ke rumah</h2>
+          <p>
+            Cari Mie Ayam Surabaya, Taman Pinang di GoFood, lalu pantau pengantarannya real-time sampai depan rumah.
+          </p>
+          <span className="go">
+            Buka menu di GoFood <i aria-hidden="true">↗</i>
+          </span>
+        </a>
+      </section>
+
+      {/* ── ULASAN ── */}
+      {reviews.length > 0 && activeReview && (
+        <section className="sec rev" id="ulasan">
+          <div className="wrap rev__grid">
+            <div className="rev__side" data-r="left">
+              <p className="rev__score">5.0</p>
+              <p className="stars" aria-hidden="true">
+                ★★★★★
+              </p>
+              <p className="rev__src">23 ulasan di Google Maps</p>
+              <div className="row-flex">
+                <button
+                  type="button"
+                  className="rnd"
+                  onClick={() => goReview(-1)}
+                  aria-label="Ulasan sebelumnya"
+                >
+                  ←
+                </button>
+                <button
+                  type="button"
+                  className="rnd"
+                  onClick={() => goReview(1)}
+                  aria-label="Ulasan berikutnya"
+                >
+                  →
+                </button>
+                <span id="cnt" aria-live="polite">
+                  {reviewIdx + 1}/{reviews.length}
+                </span>
+              </div>
+            </div>
+
+            <div className="rev__stage" data-r="" aria-live="polite">
+              <blockquote key={reviewIdx}>
+                <p>“{activeReview.teks}”</p>
+                <footer>
+                  {activeReview.nama}
+                  <span>{activeReview.asal || "Ulasan Google Maps"}</span>
+                </footer>
+              </blockquote>
+            </div>
           </div>
         </section>
       )}
 
-      {/* ── 8. LOKASI & JAM BUKA (Ringkas: Selasa-Minggu jam 13.00, Senin Libur) ── */}
-      <section id="lokasi" className="py-16 md:py-20 bg-white border-t border-[#E8E2DC]">
-        <div className="mx-auto max-w-6xl px-5">
-          <ScrollReveal animation="slideUp" delay={100} className="mb-10 md:mb-12">
-            <SectionHeading
-              eyebrow="Lokasi & Jam Buka"
-              heading="Kunjungi Warung"
-              headingAccent="Kami di Sidoarjo"
-              align="left"
-            />
-          </ScrollReveal>
+      {/* ── LOKASI ── */}
+      <section className="sec loc" id="lokasi">
+        <div className="wrap">
+          <div className="sh" data-r="">
+            <h2>Mampir ke warung kami</h2>
+            <p>{siteData.kontak.alamat}</p>
+          </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            {/* Kiri (5 cols): Status + Alamat + Jam Operasional Ringkas */}
-            <ScrollReveal animation="slideUp" delay={150} className="lg:col-span-5 space-y-5">
-              <div>
-                <StatusBadge
-                  isOpen={statusBuka}
-                  note={statusBukaNote || "Buka tiap Selasa – Minggu jam 13.00 (Senin Libur)"}
-                />
-              </div>
-
-              <div className="rounded-[22px] border border-[#E8E2DC] bg-[#FAF9F7] p-5 space-y-2">
-                <div className="flex items-center gap-2 text-sm font-bold text-[#1F1916]">
-                  <MapPin className="w-4 h-4 text-[#D10B0C] shrink-0" aria-hidden="true" />
-                  <span>Alamat Warung</span>
+          <div className="loc__grid">
+            <div className="loc__info" data-stagger>
+              <div className="card" data-r="">
+                <h3>Jam operasional & layanan</h3>
+                <ul className="hrs">
+                  <li className="on">
+                    <span>Selasa – Minggu</span>
+                    <b>13.00 – habis</b>
+                  </li>
+                  <li>
+                    <span>Senin</span>
+                    <b className="off">Libur</b>
+                  </li>
+                </ul>
+                <div className="svc-list">
+                  <span>Makan di tempat</span>
+                  <span>Bungkus</span>
+                  <span>GoFood</span>
+                  <span>Parkir luas</span>
                 </div>
-                <p className="text-sm text-[#4B3E36] leading-relaxed">
-                  {kontak.alamat}
+                <p className="note">
+                  Datang lebih awal atau pesan via WhatsApp untuk memastikan porsi masih tersedia.
                 </p>
               </div>
 
-              {/* Jam operasional ringkas tanpa daftar per hari */}
-              <HoursTable />
-            </ScrollReveal>
-
-            {/* Kanan (7 cols): Peta Google Maps + tombol link */}
-            <ScrollReveal animation="slideUp" delay={200} className="lg:col-span-7 space-y-4">
-              <div className="overflow-hidden rounded-[26px] border border-[#E8E2DC] bg-[#F8F5F2] h-[360px] md:h-[430px]">
-                <iframe
-                  title="Peta Lokasi Mie Ayam Surabaya di Taman Pinang Indah, Sidoarjo"
-                  src={kontak.mapsEmbedUrl}
-                  width="100%"
-                  height="100%"
-                  style={{ border: 0 }}
-                  loading="lazy"
-                  referrerPolicy="no-referrer-when-downgrade"
-                  className="w-full h-full"
-                />
-              </div>
-
-              <div className="flex justify-end">
+              <div className="card" data-r="">
+                <h3>Hubungi kami</h3>
+                <a href={`tel:+${siteData.kontak.wa}`}>WhatsApp / Telp · {siteData.kontak.waDisplay}</a>
                 <a
-                  href={kontak.mapsLink}
+                  href={siteData.sosmed.igUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 rounded-[14px] bg-white border border-[#E8E2DC] px-5 py-3 text-sm font-bold text-[#1F1916] hover:bg-[#FFF5F5] hover:text-[#D10B0C] hover:border-[#D10B0C]/40 transition-all min-h-[44px] shadow-xs"
                 >
-                  <span>Buka Petunjuk Arah di Google Maps</span>
-                  <ExternalLink className="w-4 h-4 text-[#D10B0C]" aria-hidden="true" />
+                  Instagram {siteData.sosmed.ig}
                 </a>
-              </div>
-            </ScrollReveal>
-          </div>
-        </div>
-      </section>
-
-      {/* ── 9. CTA PENUTUP (Dengan Parallax & Nuansa Merah Elegan) ── */}
-      <section id="kontak" className="py-16 md:py-20 bg-[#FAF9F7] border-t border-[#E8E2DC]">
-        <div className="mx-auto max-w-6xl px-5">
-          <ScrollReveal animation="scale" delay={150}>
-            <div className="rounded-[32px] bg-gradient-to-br from-[#1C0F0E] via-[#2A1110] to-[#1C0F0E] border border-[#D10B0C]/30 p-8 md:p-14 text-white grid grid-cols-1 lg:grid-cols-12 gap-8 items-center relative overflow-hidden shadow-2xl">
-              {/* Subtle oriental circular watermark in background */}
-              <div className="absolute -right-12 -bottom-12 w-80 h-80 opacity-10 pointer-events-none select-none">
-                <Image
-                  src="/assets/oriental/pattern-disc.svg"
-                  alt=""
-                  fill
-                  className="object-contain"
-                />
-              </div>
-
-              <div className="lg:col-span-7 space-y-5 relative z-10">
-                <h2 className="text-3xl md:text-5xl font-extrabold tracking-[-0.03em] leading-[1.12] text-white">
-                  Lapar? Pesan{" "}
-                  <span className="bg-gradient-to-r from-[#FF4D4D] to-[#FFA8A8] bg-clip-text text-transparent">
-                    Mie Ayam
-                  </span>{" "}
-                  Sekarang
-                </h2>
-                <p className="text-sm md:text-base text-[#E5DCD4] max-w-lg leading-relaxed">
-                  Langsung pesan untuk makan di tempat atau bungkus bawa pulang via WhatsApp, atau pesan online diantar kurir melalui GoFood.
-                </p>
-
-                <div className="pt-2 flex flex-wrap items-center gap-3">
+                <a
+                  href={siteData.sosmed.tiktokUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  TikTok {siteData.sosmed.tiktok}
+                </a>
+                {siteData.kontak.gofoodUrl && (
                   <a
-                    href={waLink}
+                    href={siteData.kontak.gofoodUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center gap-2 rounded-[14px] bg-gradient-to-r from-[#D10B0C] to-[#E52D2E] px-6 py-3.5 text-sm font-bold text-white shadow-lg shadow-[#D10B0C]/40 hover:from-[#B80809] hover:to-[#CF1718] transition-all min-h-[46px]"
                   >
-                    <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span>Pesan via WhatsApp</span>
+                    GoFood · Mie Ayam Surabaya, Taman Pinang
                   </a>
-
-                  {kontak.gofoodUrl && (
-                    <a
-                      href={kontak.gofoodUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center justify-center gap-2 rounded-[14px] bg-white text-[#1F1916] hover:bg-[#FFF5F5] px-4 py-2.5 text-sm font-bold shadow-md transition-all min-h-[46px]"
-                    >
-                      <span className="text-xs font-bold text-[#1F1916]">Order di</span>
-                      <div className="relative h-6 w-20">
-                        <Image
-                          src="/images/gofood-logo.png"
-                          alt="GoFood"
-                          fill
-                          className="object-contain"
-                          sizes="80px"
-                        />
-                      </div>
-                    </a>
-                  )}
-
-                  <span className="text-xs text-[#C4B7AC]">
-                    Buka tiap Selasa – Minggu jam 13.00 (Senin Libur)
-                  </span>
-                </div>
+                )}
               </div>
 
-              <div className="hidden lg:block lg:col-span-5 relative z-10">
-                <Parallax speed={0.06} className="rounded-[22px] border border-[#4A2624] overflow-hidden shadow-lg">
-                  <div className="relative aspect-[4/3] w-full overflow-hidden">
-                    <Image
-                      src="/images/mie-ayam-bakso.png"
-                      alt="Mie Ayam Bakso hangat siap disajikan"
-                      fill
-                      loading="lazy"
-                      className="object-cover"
-                      sizes="40vw"
-                    />
-                  </div>
-                </Parallax>
-              </div>
+              <a
+                className="pill pill--red"
+                data-r=""
+                href={siteData.kontak.mapsLink}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Buka petunjuk arah ↗
+              </a>
             </div>
-          </ScrollReveal>
+
+            <div className="loc__map" data-r="clip">
+              <iframe
+                title="Peta Mie Ayam Surabaya"
+                loading="lazy"
+                referrerPolicy="no-referrer-when-downgrade"
+                src={siteData.kontak.mapsEmbedUrl}
+                width={640}
+                height={440}
+              />
+            </div>
+          </div>
         </div>
       </section>
       <ChatWidget />

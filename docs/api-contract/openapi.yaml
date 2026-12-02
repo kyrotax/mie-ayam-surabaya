@@ -239,12 +239,15 @@ components:
           example: success
         predicted_intent:
           type: string
-          enum: [tanya_produk, pemesanan, keluhan, lainnya]
+          enum: [tanya_produk, pemesanan, operasional, keluhan, oot]
           example: "tanya_produk"
         confidence:
           type: number
           format: float
           example: 0.89
+        normalized_text:
+          type: string
+          example: "kakak mie ayam komplit harganya berapa ya"
         reply:
           type: string
         escalate_to_owner:

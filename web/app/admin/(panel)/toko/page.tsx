@@ -164,22 +164,22 @@ export default function AdminTokoPage() {
       />
 
       <section className="grid overflow-hidden rounded-[18px] border border-[#D8D1C9] bg-white lg:grid-cols-[1.45fr_.75fr]" aria-labelledby="status-toko-title">
-        <div className="bg-[#8D0D00] p-6 text-white sm:p-8 lg:p-10">
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#F5D28B]">
+        <div className="admin-hero-gradient p-6 text-white sm:p-8 lg:p-10">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#FFF3D6]">
             <Store className="h-4 w-4" strokeWidth={1.8} aria-hidden="true" />
             Status warung saat ini
           </div>
           <h2 id="status-toko-title" className="mt-7 text-[clamp(3.5rem,8vw,6.5rem)] font-semibold uppercase leading-[.85] tracking-[-0.055em]">
             {status.isOpen ? "Buka" : "Tutup"}
           </h2>
-          <p className="mt-6 max-w-xl text-sm leading-6 text-[#FFF5EE] sm:text-base">{status.statusNote}</p>
-          <p className="mt-2 text-xs font-medium text-[#F5D28B]">{status.nextOpenText}</p>
+          <p className="mt-6 max-w-xl text-sm leading-6 text-[#FDECEB] sm:text-base">{status.statusNote}</p>
+          <p className="mt-2 text-xs font-medium text-[#FFF3D6]">{status.nextOpenText}</p>
         </div>
 
         <div className="flex flex-col justify-between gap-8 p-6 sm:p-8">
           <div>
-            <p className="text-sm font-semibold text-[#251C17]">Ubah status operasional</p>
-            <p className="mt-2 text-xs leading-5 text-[#71645B]">
+            <p className="text-sm font-semibold text-[#1F1514]">Ubah status operasional</p>
+            <p className="mt-2 text-xs leading-5 text-[#635552]">
               Perubahan langsung dipakai oleh situs dan balasan WhatsApp.
             </p>
           </div>
@@ -188,8 +188,8 @@ export default function AdminTokoPage() {
             onClick={handleToggleOpen}
             className={`inline-flex min-h-12 w-full items-center justify-center rounded-[11px] px-4 text-sm font-semibold transition-colors ${
               status.isOpen
-                ? "border border-[#D9B0A8] bg-white text-[#8D0D00] hover:bg-[#F8E8E4]"
-                : "bg-[#8D0D00] text-white hover:bg-[#6B0A00]"
+                ? "border border-[#E7B9B2] bg-white text-[#A30D15] hover:bg-[#FDECEB]"
+                : "admin-pill-gradient text-white shadow-[0_8px_20px_-6px_rgba(200,16,26,0.45)] hover:opacity-95"
             }`}
           >
             {status.isOpen ? "Tutup warung sementara" : "Buka warung kembali"}
@@ -202,12 +202,12 @@ export default function AdminTokoPage() {
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
             <div>
               <div className="flex items-center gap-2">
-                <CalendarDays className="h-5 w-5 text-[#8D0D00]" strokeWidth={1.8} aria-hidden="true" />
-                <h2 id="calendar-title" className="text-lg font-semibold tracking-[-0.025em] text-[#251C17]">
+                <CalendarDays className="h-5 w-5 text-[#C8101A]" strokeWidth={1.8} aria-hidden="true" />
+                <h2 id="calendar-title" className="text-lg font-semibold tracking-[-0.025em] text-[#1F1514]">
                   Kalender operasional
                 </h2>
               </div>
-              <p className="mt-1 text-xs leading-5 text-[#71645B]">
+              <p className="mt-1 text-xs leading-5 text-[#635552]">
                 Pilih tanggal ketika warung libur atau tidak menerima pesanan.
               </p>
             </div>
@@ -215,7 +215,7 @@ export default function AdminTokoPage() {
               <button
                 type="button"
                 onClick={() => setVisibleMonth((month) => new Date(month.getFullYear(), month.getMonth() - 1, 1))}
-                className="flex h-11 w-11 items-center justify-center rounded-[10px] border border-[#CFC7BF] text-[#51463E] hover:border-[#8D0D00] hover:text-[#8D0D00]"
+                className="flex h-11 w-11 items-center justify-center rounded-[10px] border border-[#CFC7BF] text-[#51463E] hover:border-[#C8101A] hover:text-[#C8101A]"
                 aria-label="Bulan sebelumnya"
               >
                 <ChevronLeft className="h-4 w-4" aria-hidden="true" />
@@ -253,21 +253,21 @@ export default function AdminTokoPage() {
                   aria-label={`${date.toLocaleDateString("id-ID", { day: "numeric", month: "long" })}${closure ? `, tutup: ${closure.reason}` : ", buka seperti biasa"}`}
                   className={`relative flex min-h-12 flex-col items-center justify-center rounded-[9px] border text-sm font-semibold transition-colors sm:min-h-14 ${
                     closure
-                      ? "border-[#8D0D00] bg-[#8D0D00] text-white"
+                      ? "border-[#C8101A] bg-[#C8101A] text-white"
                       : isSelected
-                      ? "border-[#8D0D00] bg-[#F8E8E4] text-[#8D0D00]"
-                      : "border-transparent text-[#3F352E] hover:border-[#D9B0A8] hover:bg-[#FAF7F3]"
+                      ? "border-[#C8101A] bg-[#FDECEB] text-[#A30D15]"
+                      : "border-transparent text-[#3F352E] hover:border-[#E7B9B2] hover:bg-[#FAF7F3]"
                   }`}
                 >
                   {date.getDate()}
-                  {isToday && <span className={`mt-1 h-1 w-1 rounded-full ${closure ? "bg-white" : "bg-[#8D0D00]"}`} aria-hidden="true" />}
+                  {isToday && <span className={`mt-1 h-1 w-1 rounded-full ${closure ? "bg-white" : "bg-[#C8101A]"}`} aria-hidden="true" />}
                 </button>
               );
             })}
           </div>
-          <div className="mt-4 flex flex-wrap gap-4 text-[11px] text-[#71645B]">
-            <span className="inline-flex items-center gap-2"><span className="h-3 w-3 rounded-[3px] bg-[#8D0D00]" />Tutup terjadwal</span>
-            <span className="inline-flex items-center gap-2"><span className="h-3 w-3 rounded-[3px] border border-[#D9B0A8] bg-[#F8E8E4]" />Tanggal dipilih</span>
+          <div className="mt-4 flex flex-wrap gap-4 text-[11px] text-[#635552]">
+            <span className="inline-flex items-center gap-2"><span className="h-3 w-3 rounded-[3px] bg-[#C8101A]" />Tutup terjadwal</span>
+            <span className="inline-flex items-center gap-2"><span className="h-3 w-3 rounded-[3px] border border-[#E7B9B2] bg-[#FDECEB]" />Tanggal dipilih</span>
           </div>
         </div>
 
@@ -291,7 +291,7 @@ export default function AdminTokoPage() {
                   id="closure-reason"
                   value={closureReason}
                   onChange={(event) => setClosureReason(event.target.value)}
-                  className="h-11 w-full rounded-[10px] border border-[#CFC7BF] bg-white px-3 text-sm text-[#251C17] focus:border-[#8D0D00] focus:outline-none focus:ring-2 focus:ring-[#8D0D00]/15"
+                  className="h-11 w-full rounded-[10px] border border-[#CFC7BF] bg-white px-3 text-sm text-[#1F1514] focus:border-[#C8101A] focus:outline-none focus:ring-2 focus:ring-[#C8101A]/15"
                   placeholder="Contoh: libur rutin atau acara keluarga"
                 />
               </div>
@@ -299,7 +299,7 @@ export default function AdminTokoPage() {
                 type="button"
                 onClick={saveClosure}
                 disabled={!closureReason.trim()}
-                className="min-h-11 w-full rounded-[10px] bg-[#8D0D00] px-4 text-sm font-semibold text-white hover:bg-[#6B0A00] disabled:cursor-not-allowed disabled:bg-[#BDAFA4]"
+                className="admin-pill-gradient min-h-11 w-full rounded-[10px] px-4 text-sm font-semibold text-white hover:opacity-95 disabled:cursor-not-allowed disabled:bg-none disabled:bg-[#BDAFA4]"
               >
                 Simpan tanggal tutup
               </button>
@@ -307,7 +307,7 @@ export default function AdminTokoPage() {
                 <button
                   type="button"
                   onClick={removeClosure}
-                  className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-[10px] border border-[#D9B0A8] bg-white px-4 text-sm font-semibold text-[#8D0D00] hover:bg-[#F8E8E4]"
+                  className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-[10px] border border-[#E7B9B2] bg-white px-4 text-sm font-semibold text-[#A30D15] hover:bg-[#FDECEB]"
                 >
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
                   Hapus jadwal tutup
@@ -376,10 +376,10 @@ export default function AdminTokoPage() {
                   key={cat}
                   type="button"
                   onClick={() => setCloseReasonCategory(cat)}
-                  className={`p-2.5 rounded-xl border text-xs font-semibold text-center transition ${
+                  className={`p-2.5 rounded-[11px] border text-xs font-semibold text-center transition ${
                     closeReasonCategory === cat
-                      ? "bg-[#8B0000] text-white border-[#8B0000]"
-                      : "bg-[#FAF7F2] border-[#2C1810]/15 text-[#2C1810] hover:bg-white"
+                      ? "admin-pill-gradient text-white border-[#C8101A]"
+                      : "bg-[#FAF7F5] border-[#DED8D1] text-[#1F1514] hover:bg-white hover:border-[#C8101A]/50"
                   }`}
                 >
                   {cat}
@@ -390,7 +390,7 @@ export default function AdminTokoPage() {
 
           {closeReasonCategory === "Lainnya" && (
             <div>
-              <label className="mb-1 block text-xs font-semibold text-[#3F352E]">
+              <label className="mb-1 block text-xs font-semibold text-[#1F1514]">
                 Tulis alasan spesifik
               </label>
               <input
@@ -398,13 +398,13 @@ export default function AdminTokoPage() {
                 value={customReason}
                 onChange={(e) => setCustomReason(e.target.value)}
                 placeholder="mis. Renovasi dapur, cuaca buruk"
-                className="h-11 w-full rounded-[10px] border border-[#CFC7BF] bg-white px-3 text-sm text-[#251C17] focus:border-[#8D0D00] focus:outline-none focus:ring-2 focus:ring-[#8D0D00]/15"
+                className="h-11 w-full rounded-[10px] border border-[#CFC7BF] bg-white px-3 text-sm text-[#1F1514] focus:border-[#C8101A] focus:outline-none focus:ring-2 focus:ring-[#C8101A]/15"
               />
             </div>
           )}
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-[#3F352E]">
+            <label className="mb-1 block text-xs font-semibold text-[#1F1514]">
               Estimasi buka kembali (opsional)
             </label>
             <input
@@ -412,22 +412,22 @@ export default function AdminTokoPage() {
               value={estimatedReopen}
               onChange={(e) => setEstimatedReopen(e.target.value)}
               placeholder="mis. Besok pukul 10.00 WIB atau Pukul 17.00 WIB"
-              className="h-11 w-full rounded-[10px] border border-[#CFC7BF] bg-white px-3 text-sm text-[#251C17] focus:border-[#8D0D00] focus:outline-none focus:ring-2 focus:ring-[#8D0D00]/15"
+              className="h-11 w-full rounded-[10px] border border-[#CFC7BF] bg-white px-3 text-sm text-[#1F1514] focus:border-[#C8101A] focus:outline-none focus:ring-2 focus:ring-[#C8101A]/15"
             />
           </div>
 
-          <div className="pt-4 border-t border-[#D4AF37]/20 flex items-center justify-end gap-3">
+          <div className="pt-4 border-t border-[#ECE6DF] flex items-center justify-end gap-3">
             <button
               type="button"
               onClick={() => setIsCloseModalOpen(false)}
-              className="px-4 py-2 rounded-xl border border-[#2C1810]/20 text-xs font-medium text-[#2C1810] hover:bg-[#FAF7F2]"
+              className="min-h-11 px-4 rounded-[11px] border border-[#D4CBC2] text-xs font-semibold text-[#1F1514] hover:bg-[#FAF7F5]"
             >
               Batal
             </button>
             <button
               type="button"
               onClick={handleConfirmClose}
-              className="px-5 py-2 rounded-xl bg-[#C41E3A] hover:bg-[#8B0000] text-white text-xs font-semibold transition"
+              className="admin-pill-gradient min-h-11 px-5 rounded-[11px] text-white text-xs font-semibold hover:opacity-95"
             >
               Konfirmasi Tutup Warung
             </button>

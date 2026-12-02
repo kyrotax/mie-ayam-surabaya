@@ -315,10 +315,24 @@ select:focus-visible {
   box-shadow: 0 14px 32px -8px rgba(139, 0, 0, 0.14), 0 4px 12px -2px rgba(212, 175, 55, 0.25);
 }
 
+/* ═══════════ ADMIN BRAND GRADIENT (SELARAS LANDING PAGE) ═══════════ */
+.admin-hero-gradient {
+  background: radial-gradient(
+    ellipse 95% 88% at 24% 22%,
+    #e3262f 0%,
+    #c8101a 38%,
+    #6d0b10 78%,
+    #2a0709 100%
+  );
+}
+
+.admin-pill-gradient {
+  background: linear-gradient(135deg, #c8101a 0%, #9b0b13 100%);
+}
+
 /* ═══════════ HOVER TRANSITIONS (0.3s with Apple / Framer quintic cubic-bezier) ═══════════ */
 .btn-gold,
-.btn-red-gold,
-button:not(:disabled) {
+.btn-red-gold {
   transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1),
               background-color 0.3s cubic-bezier(0.16, 1, 0.3, 1),
               box-shadow 0.3s cubic-bezier(0.16, 1, 0.3, 1),
@@ -327,6 +341,14 @@ button:not(:disabled) {
   will-change: transform;
   backface-visibility: hidden;
   transform: translateZ(0);
+}
+
+button:not(:disabled) {
+  transition: background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+              border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+              color 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+              box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+              opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .btn-gold:hover {
