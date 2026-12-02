@@ -18,15 +18,38 @@ export function PublicLiveDataProvider({ children }: { children: React.ReactNode
   const [siteData, setSiteData] = useState<SiteConfig>(defaultSiteConfig);
 
   useEffect(() => {
+    let active = true;
+
     async function fetchFromSupabase() {
       try {
         const [menuRes, statusRes] = await Promise.all([
-          supabase.from("menu_items").select("*").order("order_index", { ascending: true }),
-          supabase.from("store_status").select("*").order("id", { ascending: false }).limit(1).single(),
+          supabase
+            .from("menu_items")
+            .select("*")
+            .order("order_index", { ascending: true })
+            .order("id", { ascending: true }),
+          supabase
+            .from("store_status")
+            .select("*")
+            .order("id", { ascending: false })
+            .limit(1)
+            .maybeSingle(),
         ]);
+
+        if (!active) return;
+
+        if (menuRes.error) {
+          console.warn("Supabase menu_items sync error:", menuRes.error.message);
+        }
+        if (statusRes.error) {
+          console.warn("Supabase store_status sync error:", statusRes.error.message);
+        }
 
         const menuRows = menuRes.data || [];
         const statusRow = statusRes.data;
+
+        let nextMenuMakanan: MenuItem[] | null = null;
+        let nextMenuMinuman: MenuItem[] | null = null;
 
         if (menuRows.length > 0) {
           const resolvedRows = await Promise.all(
@@ -36,7 +59,9 @@ export function PublicLiveDataProvider({ children }: { children: React.ReactNode
             }))
           );
 
-          const menuMakanan: MenuItem[] = resolvedRows
+          if (!active) return;
+
+          nextMenuMakanan = resolvedRows
             .filter((m) => m.category !== "Minuman")
             .map((m) => ({
               id: String(m.id),
@@ -49,7 +74,7 @@ export function PublicLiveDataProvider({ children }: { children: React.ReactNode
               kategori: "makanan",
             }));
 
-          const menuMinuman: MenuItem[] = resolvedRows
+          nextMenuMinuman = resolvedRows
             .filter((m) => m.category === "Minuman")
             .map((m) => ({
               id: String(m.id),
@@ -61,32 +86,50 @@ export function PublicLiveDataProvider({ children }: { children: React.ReactNode
               isAvailable: Boolean(m.is_available),
               kategori: "minuman",
             }));
-
-          setSiteData((prev) => ({
-            ...prev,
-            statusBuka: statusRow ? Boolean(statusRow.is_open) : prev.statusBuka,
-            statusBukaNote:
-              statusRow?.status_note ||
-              (statusRow?.is_open
-                ? "Selasa - Minggu: 13.00 - Habis"
-                : "Sedang Tutup"),
-            menuMakanan: menuMakanan.length > 0 ? menuMakanan : prev.menuMakanan,
-            menuMinuman: menuMinuman.length > 0 ? menuMinuman : prev.menuMinuman,
-            menuUnggulan: menuMakanan.slice(0, 3).length > 0 ? menuMakanan.slice(0, 3) : prev.menuUnggulan,
-          }));
-        } else if (statusRow) {
-          setSiteData((prev) => ({
-            ...prev,
-            statusBuka: Boolean(statusRow.is_open),
-            statusBukaNote: statusRow.status_note || (statusRow.is_open ? "Buka" : "Tutup"),
-          }));
         }
+
+        setSiteData((prev) => ({
+          ...prev,
+          ...(statusRow
+            ? {
+                statusBuka: Boolean(statusRow.is_open),
+                statusBukaNote:
+                  statusRow.status_note ||
+                  (statusRow.is_open
+                    ? "Selasa - Minggu: 13.00 - Habis"
+                    : "Sedang Tutup"),
+              }
+            : {}),
+          ...(nextMenuMakanan && nextMenuMakanan.length > 0
+            ? {
+                menuMakanan: nextMenuMakanan,
+                menuUnggulan: nextMenuMakanan.slice(0, 3),
+              }
+            : {}),
+          ...(nextMenuMinuman && nextMenuMinuman.length > 0
+            ? { menuMinuman: nextMenuMinuman }
+            : {}),
+        }));
       } catch (err) {
         console.warn("Failed syncing Supabase live site data:", err);
       }
     }
 
     fetchFromSupabase();
+
+    const onVisibilityOrFocus = () => {
+      if (document.visibilityState === "visible") {
+        fetchFromSupabase();
+      }
+    };
+    window.addEventListener("focus", onVisibilityOrFocus);
+    document.addEventListener("visibilitychange", onVisibilityOrFocus);
+
+    return () => {
+      active = false;
+      window.removeEventListener("focus", onVisibilityOrFocus);
+      document.removeEventListener("visibilitychange", onVisibilityOrFocus);
+    };
   }, []);
 
   return (

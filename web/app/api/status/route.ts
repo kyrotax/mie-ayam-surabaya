@@ -10,7 +10,7 @@ export async function GET() {
       .select("*")
       .order("id", { ascending: false })
       .limit(1)
-      .single();
+      .maybeSingle();
 
     if (error || !status) {
       return NextResponse.json({
@@ -20,25 +20,7 @@ export async function GET() {
       });
     }
 
-    // Determine current status based on manual override or schedule
-    let isOpen = Boolean(status.is_open);
-
-    // If no manual override, check current WIB time against default schedule
-    if (!status.manual_override || status.manual_override === "none") {
-      const now = new Date();
-      const utc = now.getTime() + now.getTimezoneOffset() * 60000;
-      const wibDate = new Date(utc + 3600000 * 7);
-      const currentDay = wibDate.getDay(); // 0=Sun, 1=Mon...
-      const currentTimeNum = wibDate.getHours() * 60 + wibDate.getMinutes();
-
-      // Default schedule: open Tue-Sun (days 0,2-6), 13:00-21:00; closed Mon (day 1)
-      const isClosedDay = currentDay === 1;
-      if (!isClosedDay) {
-        isOpen = currentTimeNum >= 780 && currentTimeNum < 1260; // 13:00-21:00
-      } else {
-        isOpen = false;
-      }
-    }
+    const isOpen = Boolean(status.is_open);
 
     return NextResponse.json({
       isOpen,

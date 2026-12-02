@@ -9,6 +9,7 @@ import {
   ShieldCheck,
   Store,
   UserRound,
+  UsersRound,
   UtensilsCrossed,
 } from "lucide-react";
 import { getPanelAccount } from "@/lib/admin/auth/account";
@@ -17,8 +18,15 @@ import { PageHeader } from "@/components/admin/ui/PageHeader";
 
 const mainSettings = [
   {
+    href: "/admin/pengguna",
+    label: "Manajemen akun staf",
+    detail: "Tambah akun Admin/Kasir baru, pantau profil aktif, reset kata sandi, dan nonaktifkan akses.",
+    badge: "Owner",
+    icon: UsersRound,
+  },
+  {
     href: "/admin/akun",
-    label: "Akun & keamanan",
+    label: "Akun saya",
     detail: "Ubah foto profil, nama tampilan, kata sandi masuk, dan lihat hak akses akun.",
     badge: "Profil",
     icon: UserRound,
@@ -49,9 +57,9 @@ const capabilityItems: Array<{ action: Action; label: string }> = [
   { action: "edit_store_status", label: "Buka dan tutup status warung" },
   { action: "create_order", label: "Catat pesanan dari foto & manual" },
   { action: "manage_confirmed_order", label: "Hapus pesanan terkonfirmasi" },
-  { action: "delete_menu", label: "Hapus item menu dari katalog" },
-  { action: "edit_contact_location", label: "Ubah kontak WhatsApp & lokasi Maps" },
+  { action: "manage_menu", label: "Ubah daftar menu, harga, dan stok" },
   { action: "view_reports", label: "Akses laporan penjualan & ekspor CSV" },
+  { action: "manage_users", label: "Kelola akun Admin, konten, & kurasi OCR" },
 ];
 
 export default async function SettingsPage() {

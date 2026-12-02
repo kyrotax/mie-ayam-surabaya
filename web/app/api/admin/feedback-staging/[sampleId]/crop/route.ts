@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireOwner } from "@/lib/admin/auth/account";
 import { fetchFeedbackSampleCropFromMl } from "@/lib/ml-client";
 
 export const dynamic = "force-dynamic";
@@ -7,6 +8,9 @@ export async function GET(
   _request: Request,
   context: { params: Promise<{ sampleId: string }> }
 ) {
+  if (!(await requireOwner())) {
+    return new NextResponse(null, { status: 403 });
+  }
   const { sampleId } = await context.params;
   try {
     const mlRes = await fetchFeedbackSampleCropFromMl(sampleId);

@@ -11,6 +11,9 @@ import {
   UtensilsCrossed,
 } from "lucide-react";
 
+import { canAccess } from "@/lib/admin/permissions";
+import type { Role } from "@/lib/admin/types";
+
 type BottomNavItem = {
   href: string;
   label: string;
@@ -46,12 +49,15 @@ const BOTTOM_NAV_ITEMS: BottomNavItem[] = [
     label: "Atur",
     icon: Settings,
     match: (p) =>
-      ["/admin/pengaturan", "/admin/akun", "/admin/kurasi-ocr", "/admin/konten"].includes(p),
+      ["/admin/pengaturan", "/admin/pengguna", "/admin/kurasi-ocr", "/admin/konten"].some(
+        (prefix) => p === prefix || p.startsWith(`${prefix}/`)
+      ),
   },
 ];
 
-export function MobileBottomNav() {
+export function MobileBottomNav({ role }: { role: Role }) {
   const pathname = usePathname();
+  const visibleItems = BOTTOM_NAV_ITEMS.filter((item) => canAccess(role, item.href));
 
   return (
     <nav
@@ -59,7 +65,7 @@ export function MobileBottomNav() {
       className="fixed bottom-[max(0.85rem,env(safe-area-inset-bottom))] left-1/2 z-30 -translate-x-1/2 lg:hidden"
     >
       <div className="flex max-w-[calc(100vw-24px)] items-center gap-1 rounded-full border border-[#DDD5CC] bg-white/95 p-1.5 shadow-[0_14px_34px_-8px_rgba(31,21,20,0.22)] backdrop-blur-md">
-        {BOTTOM_NAV_ITEMS.map((item) => {
+        {visibleItems.map((item) => {
           const isActive = item.match
             ? item.match(pathname)
             : pathname === item.href || pathname.startsWith(`${item.href}/`);

@@ -24,8 +24,10 @@ const accountCapabilities: Array<{ action: Action; label: string }> = [
   { action: "edit_store_status", label: "Ubah status buka/tutup warung" },
   { action: "create_order", label: "Catat pesanan (foto & manual)" },
   { action: "manage_confirmed_order", label: "Hapus transaksi terkonfirmasi" },
-  { action: "edit_contact_location", label: "Ubah kontak WhatsApp & Maps" },
+  { action: "manage_chatbot", label: "Atur pesan otomatis saat tutup" },
+  { action: "manage_menu", label: "Ubah menu dan harga" },
   { action: "view_reports", label: "Lihat & ekspor laporan penjualan" },
+  { action: "manage_users", label: "Pengaturan toko & tambah akun Admin" },
 ];
 
 async function thumbnail(file: File): Promise<Blob> {

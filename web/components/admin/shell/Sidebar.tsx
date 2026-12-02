@@ -18,6 +18,7 @@ import {
   UtensilsCrossed,
 } from "lucide-react";
 import type { SessionUser } from "@/lib/admin/types";
+import { canAccess } from "@/lib/admin/permissions";
 import { logoutAction } from "@/app/admin/login/actions";
 
 type NavItem = {
@@ -59,7 +60,10 @@ const settingsItem: NavItem = {
   href: "/admin/pengaturan",
   label: "Pengaturan",
   icon: Settings,
-  match: (path) => ["/admin/pengaturan", "/admin/akun", "/admin/kurasi-ocr", "/admin/konten"].includes(path),
+  match: (path) =>
+    ["/admin/pengaturan", "/admin/pengguna", "/admin/kurasi-ocr", "/admin/konten"].some(
+      (p) => path === p || path.startsWith(`${p}/`)
+    ),
 };
 
 const navigationGroups = [
@@ -160,30 +164,36 @@ export function Sidebar({
 
       <nav aria-label="Navigasi panel" className="flex-1 overflow-y-auto px-2.5 py-3">
         <div className="space-y-4">
-          {navigationGroups.map((group, groupIndex) => (
-            <div key={group.label}>
-              {groupIndex > 0 && (
-                <div className={`mb-3 h-px bg-[#E5DFD8] ${collapsed ? "mx-1" : "mx-2.5"}`} />
-              )}
-              {!collapsed && (
-                <p className="px-3 pb-1.5 text-[11px] font-medium text-[#74675E]">{group.label}</p>
-              )}
-              <div className="space-y-1">
-                {group.items.map((item) => (
-                  <NavigationItem
-                    key={item.href}
-                    item={item}
-                    pathname={pathname}
-                    collapsed={collapsed}
-                    onNavigate={onNavigate}
-                  />
-                ))}
+          {navigationGroups.map((group, groupIndex) => {
+            const visibleItems = group.items.filter((item) => canAccess(user.role, item.href));
+            if (visibleItems.length === 0) return null;
+            return (
+              <div key={group.label}>
+                {groupIndex > 0 && (
+                  <div className={`mb-3 h-px bg-[#E5DFD8] ${collapsed ? "mx-1" : "mx-2.5"}`} />
+                )}
+                {!collapsed && (
+                  <p className="px-3 pb-1.5 text-[11px] font-medium text-[#74675E]">{group.label}</p>
+                )}
+                <div className="space-y-1">
+                  {visibleItems.map((item) => (
+                    <NavigationItem
+                      key={item.href}
+                      item={item}
+                      pathname={pathname}
+                      collapsed={collapsed}
+                      onNavigate={onNavigate}
+                    />
+                  ))}
+                </div>
               </div>
+            );
+          })}
+          {canAccess(user.role, settingsItem.href) && (
+            <div className="border-t border-[#E5DFD8] pt-3">
+              <NavigationItem item={settingsItem} pathname={pathname} collapsed={collapsed} onNavigate={onNavigate} />
             </div>
-          ))}
-          <div className="border-t border-[#E5DFD8] pt-3">
-            <NavigationItem item={settingsItem} pathname={pathname} collapsed={collapsed} onNavigate={onNavigate} />
-          </div>
+          )}
         </div>
       </nav>
 

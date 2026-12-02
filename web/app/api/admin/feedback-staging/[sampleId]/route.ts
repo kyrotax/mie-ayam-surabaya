@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireOwner } from "@/lib/admin/auth/account";
 import { curateFeedbackSampleInMl, MlServiceError } from "@/lib/ml-client";
 
 export const dynamic = "force-dynamic";
@@ -7,6 +8,9 @@ export async function PATCH(
   request: Request,
   context: { params: Promise<{ sampleId: string }> }
 ) {
+  if (!(await requireOwner())) {
+    return NextResponse.json({ error: "Hanya Owner yang dapat melakukan kurasi OCR." }, { status: 403 });
+  }
   const { sampleId } = await context.params;
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== "object") {
