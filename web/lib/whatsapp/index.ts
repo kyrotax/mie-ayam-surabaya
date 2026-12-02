@@ -1,6 +1,11 @@
 import { GoogleGenAI } from "@google/genai";
 import { prisma } from "@/lib/db";
 import {
+  INITIAL_HOURS,
+  INITIAL_MENU,
+  INITIAL_STORE_STATUS,
+} from "@/lib/admin/mock/seed";
+import {
   predictChatIntent,
   type ChatIntent,
   type ChatIntentPrediction,
@@ -177,40 +182,37 @@ function computeIsOpenNow(
   };
 }
 
-async function loadLiveStoreGrounding(): Promise<StoreGroundingContext> {
-  const [profile, status, schedules, categories] = await Promise.all([
-    prisma.storeProfile.findFirst(),
-    prisma.storeStatus.findFirst(),
-    prisma.operatingSchedule.findMany({ orderBy: { dayOfWeek: "asc" } }),
-    prisma.menuCategory.findMany({
-      orderBy: { order: "asc" },
-      include: {
-        items: {
-          orderBy: { order: "asc" },
-        },
-      },
-    }),
-  ]);
+interface GroundingMenuCategory {
+  name: string;
+  items: Array<{
+    name: string;
+    price: number;
+    isAvailable: boolean;
+    description?: string | null;
+  }>;
+}
 
-  const { isOpenNow, currentDay } = computeIsOpenNow(status, schedules);
-  const todaySchedule = schedules.find((s) => s.dayOfWeek === currentDay);
-  const todayScheduleText = todaySchedule
-    ? todaySchedule.isClosed
-      ? `${todaySchedule.dayName}: Tutup`
-      : `${todaySchedule.dayName}: ${todaySchedule.openTime} - ${todaySchedule.closeTime} WIB`
-    : "Setiap hari 09:00 - 21:00 WIB";
+function buildFallbackMenuCategories(): GroundingMenuCategory[] {
+  const grouped = new Map<string, GroundingMenuCategory["items"]>();
+  const sorted = [...INITIAL_MENU].sort((a, b) => a.order - b.order);
+  for (const item of sorted) {
+    const categoryName = item.category || "Makanan";
+    const list = grouped.get(categoryName) ?? [];
+    list.push({
+      name: item.name,
+      price: item.price,
+      isAvailable: item.isAvailable,
+      description: item.description,
+    });
+    grouped.set(categoryName, list);
+  }
+  return Array.from(grouped.entries()).map(([name, items]) => ({ name, items }));
+}
 
-  const weeklyScheduleText =
-    schedules.length > 0
-      ? schedules
-          .map((s) =>
-            s.isClosed
-              ? `- ${s.dayName}: Tutup`
-              : `- ${s.dayName}: ${s.openTime} - ${s.closeTime} WIB`
-          )
-          .join("\n")
-      : "- Buka setiap hari: 09:00 - 21:00 WIB";
-
+function formatMenuGrounding(categories: GroundingMenuCategory[]): {
+  menuText: string;
+  availableMenuCount: number;
+} {
   let availableMenuCount = 0;
   const menuLines: string[] = [];
 
@@ -228,26 +230,85 @@ async function loadLiveStoreGrounding(): Promise<StoreGroundingContext> {
   }
 
   return {
-    storeName: profile?.name || "Mie Ayam Surabaya",
-    address:
-      profile?.address ||
-      "Jl. Raya Taman Pinang Indah, Sidoarjo, Jawa Timur",
-    mapsUrl:
-      profile?.mapsUrl || "https://www.google.com/maps/place/MIE+AYAM+SURABAYA",
-    whatsappNumber: profile?.whatsappNumber || "6282319195854",
-    isOpenNow,
-    statusNote:
-      status?.statusNote ||
-      (isOpenNow
-        ? "Warung sedang buka, siap melayani pesanan Anda."
-        : "Warung sedang tutup sementara."),
-    nextOpenText: status?.nextOpenText ?? null,
-    todayScheduleText,
-    weeklyScheduleText,
     menuText:
       menuLines.length > 0
         ? menuLines.join("\n")
         : "Menu belum tersedia di database.",
+    availableMenuCount,
+  };
+}
+
+async function loadLiveStoreGrounding(): Promise<StoreGroundingContext> {
+  let profile: Awaited<ReturnType<typeof prisma.storeProfile.findFirst>> = null;
+  let status: Awaited<ReturnType<typeof prisma.storeStatus.findFirst>> = null;
+  let schedules: Awaited<ReturnType<typeof prisma.operatingSchedule.findMany>> = [];
+  let categories: GroundingMenuCategory[] = [];
+
+  try {
+    [profile, status, schedules, categories] = await Promise.all([
+      prisma.storeProfile.findFirst(),
+      prisma.storeStatus.findFirst(),
+      prisma.operatingSchedule.findMany({ orderBy: { dayOfWeek: "asc" } }),
+      prisma.menuCategory.findMany({
+        orderBy: { order: "asc" },
+        include: {
+          items: {
+            orderBy: { order: "asc" },
+          },
+        },
+      }),
+    ]);
+  } catch (err) {
+    console.warn(
+      "Prisma store grounding unavailable, falling back to siteConfig and seed data:",
+      err
+    );
+  }
+
+  const effectiveSchedules = schedules.length > 0 ? schedules : INITIAL_HOURS;
+  const { isOpenNow, currentDay } = computeIsOpenNow(status, effectiveSchedules);
+  const todaySchedule = effectiveSchedules.find((s) => s.dayOfWeek === currentDay);
+  const todayScheduleText = todaySchedule
+    ? todaySchedule.isClosed
+      ? `${todaySchedule.dayName}: Tutup`
+      : `${todaySchedule.dayName}: ${todaySchedule.openTime} - ${todaySchedule.closeTime} WIB`
+    : "Setiap hari 09:00 - 21:00 WIB";
+
+  const weeklyScheduleText =
+    effectiveSchedules.length > 0
+      ? effectiveSchedules
+          .map((s) =>
+            s.isClosed
+              ? `- ${s.dayName}: Tutup`
+              : `- ${s.dayName}: ${s.openTime} - ${s.closeTime} WIB`
+          )
+          .join("\n")
+      : "- Buka setiap hari: 09:00 - 21:00 WIB";
+
+  const hasDbMenu = categories.some((cat) => cat.items.length > 0);
+  const { menuText, availableMenuCount } = formatMenuGrounding(
+    hasDbMenu ? categories : buildFallbackMenuCategories()
+  );
+
+  return {
+    storeName: profile?.name || siteConfig.brandName,
+    address: profile?.address || siteConfig.kontak.alamat,
+    mapsUrl: profile?.mapsUrl || siteConfig.kontak.mapsLink,
+    whatsappNumber: profile?.whatsappNumber || siteConfig.kontak.wa,
+    isOpenNow,
+    statusNote:
+      status?.statusNote ||
+      (!status && INITIAL_STORE_STATUS.statusNote
+        ? INITIAL_STORE_STATUS.statusNote
+        : isOpenNow
+          ? "Warung sedang buka, siap melayani pesanan Anda."
+          : "Warung sedang tutup sementara."),
+    nextOpenText: status
+      ? (status.nextOpenText ?? null)
+      : (INITIAL_STORE_STATUS.nextOpenText ?? null),
+    todayScheduleText,
+    weeklyScheduleText,
+    menuText,
     availableMenuCount,
   };
 }
@@ -429,9 +490,17 @@ export async function handleIncomingChat(
   } else if (intent === "keluhan") {
     escalateToOwner = true;
     isResolved = false;
-    const profile = await prisma.storeProfile.findFirst();
-    const storeName = profile?.name || "Mie Ayam Surabaya";
-    const wa = profile?.whatsappNumber || "6282319195854";
+    let profile: Awaited<ReturnType<typeof prisma.storeProfile.findFirst>> = null;
+    try {
+      profile = await prisma.storeProfile.findFirst();
+    } catch (err) {
+      console.warn(
+        "Prisma storeProfile lookup failed in keluhan handler, using siteConfig fallback:",
+        err
+      );
+    }
+    const storeName = profile?.name || siteConfig.brandName;
+    const wa = profile?.whatsappNumber || siteConfig.kontak.wa;
     botReply =
       `Mohon maaf atas ketidaknyamanan yang Anda alami di ${storeName}. ` +
       `Keluhan Anda sudah kami catat untuk ditinjau pengelola warung. ` +
@@ -462,22 +531,31 @@ export async function handleIncomingChat(
     botReply = `${botReply}\n\nKatalog menu: ${catalog}`;
   }
 
-  const savedLog = await prisma.chatLog.create({
-    data: {
-      senderId,
-      platform,
-      userMessage: message,
-      normalizedMessage: normalizedText,
-      detectedIntent: intent,
-      confidence,
-      botReply,
-      escalateToOwner,
-      isResolved,
-    },
-  });
+  let logId = 0;
+  try {
+    const savedLog = await prisma.chatLog.create({
+      data: {
+        senderId,
+        platform,
+        userMessage: message,
+        normalizedMessage: normalizedText,
+        detectedIntent: intent,
+        confidence,
+        botReply,
+        escalateToOwner,
+        isResolved,
+      },
+    });
+    logId = savedLog.id;
+  } catch (err) {
+    console.warn(
+      "Failed to persist chatLog to Prisma, returning response without DB log:",
+      err
+    );
+  }
 
   return {
-    logId: savedLog.id,
+    logId,
     reply: botReply,
     intent,
     confidence,

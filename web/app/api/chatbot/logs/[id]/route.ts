@@ -37,10 +37,24 @@ export async function PATCH(
 
     return NextResponse.json({ log: updated });
   } catch (error) {
-    console.error("Error in PATCH /api/chatbot/logs/[id]:", error);
+    const code =
+      error && typeof error === "object" && "code" in error
+        ? String((error as { code: unknown }).code)
+        : "";
+    if (code === "P2025") {
+      return NextResponse.json(
+        { error: "Log percakapan tidak ditemukan." },
+        { status: 404 }
+      );
+    }
+
+    console.warn("Error in PATCH /api/chatbot/logs/[id]:", error);
     return NextResponse.json(
-      { error: "Gagal memperbarui status log percakapan." },
-      { status: 500 }
+      {
+        error:
+          "Log percakapan tidak dapat diperbarui karena database tidak tersedia atau read-only.",
+      },
+      { status: 503 }
     );
   }
 }

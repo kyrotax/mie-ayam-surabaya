@@ -46,12 +46,20 @@ export async function GET(req: Request) {
         total: totalCount,
         escalatedOpen: escalatedOpenCount,
       },
+      source: "prisma_sqlite",
     });
   } catch (error) {
-    console.error("Error in GET /api/chatbot/logs:", error);
-    return NextResponse.json(
-      { error: "Gagal memuat log percakapan chatbot." },
-      { status: 500 }
+    console.warn(
+      "Prisma chatLog unavailable in GET /api/chatbot/logs, returning empty fallback:",
+      error
     );
+    return NextResponse.json({
+      logs: [],
+      summary: {
+        total: 0,
+        escalatedOpen: 0,
+      },
+      source: "unavailable",
+    });
   }
 }
