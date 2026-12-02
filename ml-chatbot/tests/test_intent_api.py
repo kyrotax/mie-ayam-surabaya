@@ -98,3 +98,26 @@ def test_predict_intent_oot() -> None:
     data = response.json()
     assert data["intent"] == "oot"
     assert 0.0 <= data["confidence"] <= 1.0
+
+
+def test_predict_intent_auditor_hard_negatives() -> None:
+    cases = [
+        ("bisa minta kuah dipisah tidak", "tanya_produk"),
+        ("kalau pesan mie ayam tanpa sayur bisa", "tanya_produk"),
+        ("kalau beli 10 porsi ada potongan harga", "tanya_produk"),
+        ("kakak mau tanya sambal mie ayamnya pedas banget tidak admin terima kasih", "tanya_produk"),
+        ("mau pesan mie ayam komplit 2 porsi dibungkus ya kak", "pemesanan"),
+        ("malam kakak", "oot"),
+        ("ramalan cuaca surabaya besok cerah atau hujan", "oot"),
+        ("cuaca surabaya hari ini hujan tidak", "oot"),
+    ]
+    for message, expected_intent in cases:
+        response = client.post(
+            "/chat/intent",
+            headers={"x-api-key": API_KEY},
+            json={"message": message},
+        )
+        assert response.status_code == 200
+        data = response.json()
+        assert data["intent"] == expected_intent, f"Failed for '{message}': got {data['intent']}"
+

@@ -1,7 +1,7 @@
 from typing import Literal
 from pydantic import BaseModel, Field
 
-IntentLabel = Literal["tanya_produk", "operasional", "keluhan", "oot"]
+IntentLabel = Literal["tanya_produk", "pemesanan", "operasional", "keluhan", "oot"]
 
 
 class ChatIntentRequest(BaseModel):

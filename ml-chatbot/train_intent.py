@@ -3,7 +3,7 @@ import joblib
 import pandas as pd
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics import accuracy_score, classification_report
+from sklearn.metrics import accuracy_score, classification_report, confusion_matrix, f1_score
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.svm import LinearSVC
@@ -30,7 +30,7 @@ def build_pipeline() -> Pipeline:
             (
                 "clf",
                 CalibratedClassifierCV(
-                    estimator=LinearSVC(C=1.0, random_state=42),
+                    estimator=LinearSVC(C=1.0, class_weight="balanced", random_state=42),
                     cv=5,
                 ),
             ),
@@ -54,9 +54,25 @@ def main() -> None:
 
     y_pred = eval_pipeline.predict(X_test)
     acc = accuracy_score(y_test, y_pred)
+    macro_f1 = f1_score(y_test, y_pred, average="macro")
+    labels = sorted(y.unique())
+
+    print(f"Dataset size: {len(df)} unique samples")
+    print(f"Holdout size: {len(y_test)}")
     print(f"Validation Accuracy: {acc:.4f}")
+    print(f"Validation Macro-F1: {macro_f1:.4f}")
     print("\nClassification Report:")
     print(classification_report(y_test, y_pred, digits=4))
+    print("Confusion Matrix (rows=true, cols=pred):", labels)
+    print(confusion_matrix(y_test, y_pred, labels=labels))
+
+    # Print any misclassified holdout samples for error analysis
+    errors = df.loc[y_test.index][y_test != y_pred]
+    if not errors.empty:
+        print(f"\nMisclassified holdout samples ({len(errors)}):")
+        for idx, row in errors.iterrows():
+            pred_lbl = y_pred[list(y_test.index).index(idx)]
+            print(f"  - true={row['intent']} pred={pred_lbl} | {row['text']}")
 
     # Latih ulang pada seluruh dataset untuk artefak produksi
     prod_pipeline = build_pipeline()
@@ -64,7 +80,7 @@ def main() -> None:
 
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
     joblib.dump(prod_pipeline, MODEL_PATH)
-    print(f"Model saved to: {MODEL_PATH}")
+    print(f"\nModel saved to: {MODEL_PATH}")
 
 
 if __name__ == "__main__":
