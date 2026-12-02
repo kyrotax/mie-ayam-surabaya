@@ -104,114 +104,114 @@
     }
   },
   "intent": {
-    "total_samples": 921,
-    "train_samples": 736,
-    "test_samples": 185,
+    "total_samples": 981,
+    "train_samples": 784,
+    "test_samples": 197,
     "full_distribution": {
-      "keluhan": 183,
-      "oot": 186,
-      "operasional": 183,
-      "pemesanan": 181,
-      "tanya_produk": 188
+      "keluhan": 189,
+      "oot": 206,
+      "operasional": 194,
+      "pemesanan": 199,
+      "tanya_produk": 193
     },
     "train_distribution": {
-      "keluhan": 146,
-      "oot": 149,
-      "operasional": 146,
-      "pemesanan": 145,
-      "tanya_produk": 150
+      "keluhan": 151,
+      "oot": 165,
+      "operasional": 155,
+      "pemesanan": 159,
+      "tanya_produk": 154
     },
     "test_distribution": {
-      "keluhan": 37,
-      "oot": 37,
-      "operasional": 37,
-      "pemesanan": 36,
-      "tanya_produk": 38
+      "keluhan": 38,
+      "oot": 41,
+      "operasional": 39,
+      "pemesanan": 40,
+      "tanya_produk": 39
     },
     "candidates": [
       {
         "name": "Word TF-IDF + Logistic Regression (C=2.0, balanced)",
-        "cv_macro_f1_mean": 0.8876073541847322,
-        "cv_macro_f1_std": 0.022792491328898004,
-        "test_accuracy": 0.8756756756756757,
-        "test_macro_f1": 0.8764460931519755,
-        "test_weighted_f1": 0.8760456927515752
+        "cv_macro_f1_mean": 0.8927249804981618,
+        "cv_macro_f1_std": 0.01781745001873333,
+        "test_accuracy": 0.9289340101522843,
+        "test_macro_f1": 0.92945416952168,
+        "test_weighted_f1": 0.9289320428398156
       },
       {
         "name": "Word TF-IDF + Calibrated Linear SVM (C=1.0, balanced)",
-        "cv_macro_f1_mean": 0.8961347722345288,
-        "cv_macro_f1_std": 0.030086546174915064,
-        "test_accuracy": 0.8810810810810811,
-        "test_macro_f1": 0.8818026208026207,
-        "test_weighted_f1": 0.8814410430086106
+        "cv_macro_f1_mean": 0.8975009771676563,
+        "cv_macro_f1_std": 0.01155531779797146,
+        "test_accuracy": 0.9441624365482234,
+        "test_macro_f1": 0.9444002432454575,
+        "test_weighted_f1": 0.9440329273052183
       },
       {
         "name": "Word+Char TF-IDF + Logistic Regression (C=2.0, balanced)",
-        "cv_macro_f1_mean": 0.8976738748879309,
-        "cv_macro_f1_std": 0.01818721987917058,
-        "test_accuracy": 0.8972972972972973,
-        "test_macro_f1": 0.8981407438644642,
-        "test_weighted_f1": 0.897714567235756
+        "cv_macro_f1_mean": 0.9039279733131137,
+        "cv_macro_f1_std": 0.018558671496545824,
+        "test_accuracy": 0.9543147208121827,
+        "test_macro_f1": 0.9546006948201041,
+        "test_weighted_f1": 0.9541892570460327
       },
       {
         "name": "Word+Char TF-IDF + Calibrated Linear SVM (C=0.5, balanced)",
-        "cv_macro_f1_mean": 0.9044509740920477,
-        "cv_macro_f1_std": 0.019904789351764783,
-        "test_accuracy": 0.9027027027027027,
-        "test_macro_f1": 0.903338096372152,
-        "test_weighted_f1": 0.9029569459910017
+        "cv_macro_f1_mean": 0.914989434736418,
+        "cv_macro_f1_std": 0.022163124434320607,
+        "test_accuracy": 0.9644670050761421,
+        "test_macro_f1": 0.9646697738891833,
+        "test_weighted_f1": 0.964340792544438
       },
       {
         "name": "Word+Char TF-IDF + Calibrated Linear SVM (C=1.0, balanced)",
-        "cv_macro_f1_mean": 0.9058159638056976,
-        "cv_macro_f1_std": 0.020829685214066584,
-        "test_accuracy": 0.9027027027027027,
-        "test_macro_f1": 0.903338096372152,
-        "test_weighted_f1": 0.9029569459910017
+        "cv_macro_f1_mean": 0.9202343528116794,
+        "cv_macro_f1_std": 0.01839381582112825,
+        "test_accuracy": 0.9695431472081218,
+        "test_macro_f1": 0.969729687984185,
+        "test_weighted_f1": 0.9694135720851133
       },
       {
         "name": "Word+Char TF-IDF + Calibrated Linear SVM (C=2.0, balanced)",
-        "cv_macro_f1_mean": 0.9084892785124236,
-        "cv_macro_f1_std": 0.01820292947604072,
-        "test_accuracy": 0.9135135135135135,
-        "test_macro_f1": 0.9140754516780767,
-        "test_weighted_f1": 0.9137804383548944
+        "cv_macro_f1_mean": 0.9266131321109915,
+        "cv_macro_f1_std": 0.020197843590529594,
+        "test_accuracy": 0.9796954314720813,
+        "test_macro_f1": 0.9797823187170047,
+        "test_weighted_f1": 0.9796865482547027
       }
     ],
     "selected_model": "Word+Char TF-IDF + Calibrated Linear SVM (C=2.0, balanced)",
-    "selected_test_accuracy": 0.913514,
-    "selected_test_macro_f1": 0.914075,
-    "selected_test_weighted_f1": 0.91378,
+    "selected_test_accuracy": 0.979695,
+    "selected_test_macro_f1": 0.979782,
+    "selected_test_weighted_f1": 0.979687,
     "per_class": {
       "keluhan": {
-        "precision": 0.894737,
-        "recall": 0.918919,
-        "f1_score": 0.906667,
-        "support": 37
+        "precision": 0.974359,
+        "recall": 1.0,
+        "f1_score": 0.987013,
+        "support": 38
       },
       "oot": {
-        "precision": 1.0,
-        "recall": 0.837838,
-        "f1_score": 0.911765,
-        "support": 37
+        "precision": 0.952381,
+        "recall": 0.97561,
+        "f1_score": 0.963855,
+        "support": 41
       },
       "operasional": {
-        "precision": 0.923077,
-        "recall": 0.972973,
-        "f1_score": 0.947368,
-        "support": 37
+        "precision": 0.974359,
+        "recall": 0.974359,
+        "f1_score": 0.974359,
+        "support": 39
       },
       "pemesanan": {
-        "precision": 0.942857,
-        "recall": 0.916667,
-        "f1_score": 0.929577,
-        "support": 36
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1_score": 1.0,
+        "support": 40
       },
       "tanya_produk": {
-        "precision": 0.833333,
-        "recall": 0.921053,
-        "f1_score": 0.875,
-        "support": 38
+        "precision": 1.0,
+        "recall": 0.948718,
+        "f1_score": 0.973684,
+        "support": 39
       }
     }
   }
