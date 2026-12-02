@@ -2,6 +2,19 @@ import prisma from "@/lib/db";
 import { INITIAL_MENU } from "@/lib/admin/mock/seed";
 import type { MenuCategoryType, MenuItem } from "@/lib/admin/types";
 import { syncCatalogToMl, type MlCatalogItemInput } from "@/lib/ml-client";
+import { supabase } from "@/lib/supabaseClient";
+
+export interface SupabaseMenuRow {
+  id: number | string;
+  name: string;
+  category?: string | null;
+  description?: string | null;
+  price?: number | string | null;
+  is_available?: boolean | null;
+  aliases?: string[] | null;
+  image_url?: string | null;
+  order_index?: number | null;
+}
 
 const STANDARD_ALIAS_MAP: Record<string, { code: string; aliases: string[] }> = {
   "mie ayam": {
@@ -67,9 +80,66 @@ export function enrichCatalogAliases(item: MlCatalogItemInput): MlCatalogItemInp
   };
 }
 
+export type SupabaseMenuCategory = "Mie Ayam" | "Topping/Tambahan" | "Minuman";
+
+export function normalizeSupabaseMenuCategory(raw?: string | null): SupabaseMenuCategory {
+  const val = (raw || "").trim().toLowerCase();
+  if (val === "minuman") return "Minuman";
+  if (val === "topping/tambahan" || val === "topping" || val === "tambahan") {
+    return "Topping/Tambahan";
+  }
+  return "Mie Ayam";
+}
+
+export function formatSupabaseMenuItem(row: SupabaseMenuRow): MenuItem {
+  const categoryName = normalizeSupabaseMenuCategory(row.category);
+  const rawAliases = Array.isArray(row.aliases)
+    ? row.aliases.map((a) => String(a).trim().toLowerCase()).filter(Boolean)
+    : [];
+  const enriched = enrichCatalogAliases({
+    id: Number(row.id),
+    name: row.name,
+    category: categoryName,
+    price: Number(row.price ?? 0),
+    isAvailable: row.is_available !== false,
+    aliases: rawAliases,
+  });
+
+  return {
+    id: Number(row.id),
+    name: row.name,
+    category: categoryName,
+    description: row.description || "",
+    price: Number(row.price ?? 0),
+    isAvailable: row.is_available !== false,
+    aliases: enriched.aliases ?? [row.name.toLowerCase()],
+    imageUrl: row.image_url || undefined,
+    order: Number(row.order_index ?? 0),
+  };
+}
+
+async function fetchSupabaseMenuRows(): Promise<SupabaseMenuRow[] | null> {
+  try {
+    const { data, error } = await supabase
+      .from("menu_items")
+      .select("id, name, category, description, price, is_available, aliases, image_url, order_index")
+      .order("order_index", { ascending: true })
+      .order("id", { ascending: true });
+
+    if (error) {
+      console.warn("Supabase menu_items lookup failed:", error.message);
+      return null;
+    }
+    return (data as SupabaseMenuRow[]) || [];
+  } catch (err) {
+    console.warn("Supabase menu_items lookup exception:", err);
+    return null;
+  }
+}
+
 /**
- * Mengambil katalog menu & harga aktual dari database Prisma SQLite web,
- * diperkaya dengan alias standar OCR, dengan fallback ke INITIAL_MENU jika DB kosong/unavailable.
+ * Mengambil katalog menu & harga aktual dari Supabase `menu_items` (utama)
+ * atau Prisma SQLite (fallback), diperkaya dengan alias standar OCR.
  */
 export async function getActiveMenuCatalogForMl(
   clientOverride?: MlCatalogItemInput[]
@@ -81,6 +151,21 @@ export async function getActiveMenuCatalogForMl(
     if (validOverride.length > 0) {
       return validOverride.map(enrichCatalogAliases);
     }
+  }
+
+  const supabaseRows = await fetchSupabaseMenuRows();
+  if (supabaseRows && supabaseRows.length > 0) {
+    return supabaseRows.map((row) => {
+      const formatted = formatSupabaseMenuItem(row);
+      return enrichCatalogAliases({
+        id: formatted.id,
+        name: formatted.name,
+        category: formatted.category,
+        price: formatted.price,
+        isAvailable: formatted.isAvailable,
+        aliases: formatted.aliases,
+      });
+    });
   }
 
   try {
@@ -138,13 +223,21 @@ export async function getActiveMenuCatalogForMl(
 }
 
 /**
- * Mengambil daftar menu resmi dari Prisma SQLite untuk UI Admin & API /api/menu,
- * diperkaya alias standar OCR, dengan fallback aman ke INITIAL_MENU bila DB kosong.
+ * Mengambil daftar menu resmi dari Supabase `menu_items` untuk UI Admin & API /api/menu,
+ * diperkaya alias standar OCR, dengan fallback ke Prisma SQLite lalu INITIAL_MENU.
  */
 export async function getOfficialMenuListFromDb(): Promise<{
   items: MenuItem[];
-  source: "prisma_sqlite" | "seed_fallback";
+  source: "supabase" | "prisma_sqlite" | "seed_fallback";
 }> {
+  const supabaseRows = await fetchSupabaseMenuRows();
+  if (supabaseRows && supabaseRows.length > 0) {
+    return {
+      items: supabaseRows.map(formatSupabaseMenuItem),
+      source: "supabase",
+    };
+  }
+
   try {
     const dbItems = await prisma.menuItem.findMany({
       include: { category: true },

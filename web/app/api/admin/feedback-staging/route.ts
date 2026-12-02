@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/admin/auth/account";
 import {
   getFeedbackStagingSamplesFromMl,
   getFeedbackStagingSummaryFromMl,
@@ -8,6 +9,9 @@ import {
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
+  if (!(await requireAdmin())) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
   const { searchParams } = new URL(request.url);
   const statusFilter = searchParams.get("status") || "pending";
   const kindFilter = searchParams.get("kind") || undefined;

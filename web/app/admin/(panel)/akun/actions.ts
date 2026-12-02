@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { storedAvatar } from "@/lib/admin/auth/account";
-import { resolveUserRole } from "@/lib/admin/auth/supabase-user";
+import { resolveAccountRoleFromDb } from "@/lib/admin/auth/supabase-user";
 import { BUCKET_FALLBACKS } from "@/lib/storage/buckets";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -14,8 +14,12 @@ export async function saveAccountProfile(accountId: string, form: FormData) {
 
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user || user.id !== accountId || !resolveUserRole(user)) {
+  if (!user || user.id !== accountId) {
     return { error: "Sesi akun berubah. Muat ulang halaman sebelum menyimpan." };
+  }
+  const { role, isActive } = await resolveAccountRoleFromDb(supabase, user);
+  if (!role || !isActive) {
+    return { error: "Sesi akun berubah atau dinonaktifkan. Muat ulang halaman sebelum menyimpan." };
   }
   const previous = storedAvatar(user);
   const photo = form.get("avatar");
@@ -43,6 +47,17 @@ export async function saveAccountProfile(accountId: string, form: FormData) {
     if (uploaded && error?.status && error.status < 500) await supabase.storage.from(uploaded.bucket).remove([uploaded.path]);
     return { error: "Perubahan profil belum terkonfirmasi. Muat ulang sebelum mencoba lagi." };
   }
+
+  // Sync display name and avatar path to public.user_profiles so Owner sees Admin's latest profile
+  const profilePatch: Record<string, unknown> = {
+    full_name: name,
+    updated_at: new Date().toISOString(),
+  };
+  if (uploaded) {
+    profilePatch.avatar_path = uploaded.path;
+  }
+  await supabase.from("user_profiles").update(profilePatch).eq("id", user.id);
+
   revalidatePath("/admin", "layout");
   if (uploaded && previous) await supabase.storage.from(previous.bucket).remove([previous.path]).catch(() => {});
   return { name };
@@ -64,8 +79,12 @@ export async function updateAccountPassword(accountId: string, form: FormData) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user || user.id !== accountId || !resolveUserRole(user)) {
+  if (!user || user.id !== accountId) {
     return { error: "Sesi akun berubah. Muat ulang halaman sebelum menyimpan." };
+  }
+  const { role, isActive } = await resolveAccountRoleFromDb(supabase, user);
+  if (!role || !isActive) {
+    return { error: "Sesi akun berubah atau dinonaktifkan. Muat ulang halaman sebelum menyimpan." };
   }
 
   const { error } = await supabase.auth.updateUser({ password: newPassword });

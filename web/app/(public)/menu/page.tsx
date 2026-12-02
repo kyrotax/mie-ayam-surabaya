@@ -15,7 +15,8 @@ export default async function MenuPage() {
   const { data: items } = await supabase
     .from("menu_items")
     .select("*")
-    .order("order_index", { ascending: true });
+    .order("order_index", { ascending: true })
+    .order("id", { ascending: true });
 
   const resolvedItems = await Promise.all(
     (items ?? []).map(async (row) => ({

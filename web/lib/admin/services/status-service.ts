@@ -27,7 +27,7 @@ export async function getStoreStatusService(): Promise<StoreStatus> {
       .select("*")
       .order("id", { ascending: false })
       .limit(1)
-      .single();
+      .maybeSingle();
 
     if (error) {
       console.error("Supabase getStoreStatusService error:", error.message);
@@ -63,20 +63,20 @@ export async function updateStoreStatusService(
     updatedAt: new Date().toISOString(),
   };
 
-  try {
-    const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await supabase.auth.getUser();
 
-    await supabase.from("store_status").upsert({
-      id: 1,
-      user_id: user?.id,
-      is_open: newStatus.isOpen,
-      manual_override: newStatus.manualOverride,
-      status_note: newStatus.statusNote,
-      next_open_text: newStatus.nextOpenText,
-      updated_at: newStatus.updatedAt,
-    });
-  } catch {
-    // Graceful fallback to local state if offline or table not ready
+  const { error } = await supabase.from("store_status").upsert({
+    id: 1,
+    user_id: user?.id,
+    is_open: newStatus.isOpen,
+    manual_override: newStatus.manualOverride,
+    status_note: newStatus.statusNote,
+    next_open_text: newStatus.nextOpenText,
+    updated_at: newStatus.updatedAt,
+  });
+
+  if (error) {
+    throw new Error(error.message || "Gagal memperbarui status toko di database.");
   }
 
   const newLog: StatusLogEntry = {
