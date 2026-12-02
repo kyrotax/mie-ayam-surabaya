@@ -351,7 +351,7 @@ def _request_gemini_generate_content(
     Memanggil Gemini generateContent API 1x untuk 1 foto utuh.
     Returns: (items_or_none, error_reason_or_none, billable_http_200)
     """
-    clean_model = (model or "gemini-3.5-flash").strip().removeprefix("models/")
+    clean_model = (model or "gemini-3.5-flash-lite").strip().removeprefix("models/")
     url = f"{_GEMINI_API_BASE}/{clean_model}:generateContent"
     payload = {
         "contents": [

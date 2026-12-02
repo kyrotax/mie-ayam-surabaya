@@ -16,7 +16,7 @@ if str(ML_DIR) not in sys.path:
     sys.path.insert(0, str(ML_DIR))
 
 from app.core.catalog import set_synced_catalog
-from app.core.config import settings
+from app.core.config import Settings, settings
 from app.main import app
 
 client = TestClient(app)
@@ -30,12 +30,13 @@ def isolated_gemini_env(tmp_path, monkeypatch):
     monkeypatch.delenv("ML_API_KEY", raising=False)
     monkeypatch.delenv("API_KEY", raising=False)
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_MODEL", raising=False)
     monkeypatch.setattr(settings, "ML_API_KEY", None)
     monkeypatch.setattr(settings, "REQUIRE_API_KEY", False)
     monkeypatch.setattr(settings, "API_KEY", "changeme")
     monkeypatch.setattr(settings, "ENABLE_GEMINI_FALLBACK", True)
     monkeypatch.setattr(settings, "GEMINI_API_KEY", "dummy-test-key-never-real")
-    monkeypatch.setattr(settings, "GEMINI_MODEL", "gemini-3.5-flash")
+    monkeypatch.setattr(settings, "GEMINI_MODEL", "gemini-3.5-flash-lite")
     monkeypatch.setattr(settings, "GEMINI_CONFIDENCE_THRESHOLD", 0.80)
     monkeypatch.setattr(settings, "GEMINI_DAILY_MAX_CALLS", 20)
     monkeypatch.setattr(settings, "GEMINI_TIMEOUT_SECONDS", 15.0)
@@ -183,7 +184,9 @@ def test_uncertain_and_extra_row_triggers_gemini_anchors_local_and_locks_catalog
     assert res.status_code == 200
     data = res.json()
 
+    assert Settings(_env_file=None).GEMINI_MODEL == "gemini-3.5-flash-lite"
     assert len(calls) == 1
+    assert calls[0].endswith("/gemini-3.5-flash-lite:generateContent")
     assert data["engine_used"] == "custom_ocr_local+gemini_fallback"
     assert data["gemini_fallback_used"] is True
     assert data["gemini_quota_remaining"] == 19

@@ -37,7 +37,7 @@ Buka dashboard Modal (**Secrets -> Create new secret -> Custom**), beri nama **`
 | `REQUIRE_API_KEY` | `true` |
 | `GEMINI_API_KEY` | *(Opsional)* API Key Google Gemini untuk fallback nota dengan confidence rendah |
 | `ENABLE_GEMINI_FALLBACK` | `true` *(atau `false` jika tanpa `GEMINI_API_KEY`)* |
-| `GEMINI_MODEL` | `gemini-3.5-flash` |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` |
 | `GEMINI_CONFIDENCE_THRESHOLD` | `0.80` |
 | `GEMINI_DAILY_MAX_CALLS` | `20` |
 | `GEMINI_TIMEOUT_SECONDS` | `30.0` |
