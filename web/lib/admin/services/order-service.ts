@@ -85,11 +85,52 @@ export async function getOrderByIdService(id: string): Promise<Order | null> {
   }
 }
 
+/**
+ * Pastikan kolom photo_url di Supabase tidak pernah menerima data URL base64 besar
+ * maupun string kosong; jika kosong atau data: URL, kembalikan undefined (-> null di DB).
+ */
+function sanitizeOrderPhotoUrl(photoUrl?: string | null): string | undefined {
+  if (!photoUrl) return undefined;
+  const trimmed = photoUrl.trim();
+  if (!trimmed || trimmed.startsWith("data:")) return undefined;
+  return trimmed;
+}
+
+/**
+ * Mengonversi referensi foto (data URL lokal atau URL HTTP/asset) menjadi Blob
+ * untuk dikirim ulang ke layanan OCR.
+ */
+export async function photoRefToBlob(photoRef: string): Promise<Blob> {
+  if (photoRef.startsWith("data:")) {
+    const commaIdx = photoRef.indexOf(",");
+    if (commaIdx === -1) {
+      throw new Error("Format data foto tidak valid.");
+    }
+    const header = photoRef.slice(0, commaIdx);
+    const base64Data = photoRef.slice(commaIdx + 1);
+    const mimeMatch = header.match(/^data:([^;]+)/);
+    const mime = mimeMatch?.[1] || "image/jpeg";
+    const binary = atob(base64Data);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new Blob([bytes], { type: mime });
+  }
+
+  const res = await fetch(photoRef);
+  if (!res.ok) {
+    throw new Error("Foto gagal diunduh untuk pembacaan ulang.");
+  }
+  return res.blob();
+}
+
 export async function createOrderService(
   orderData: Omit<Order, "id" | "orderNumber" | "createdAt" | "status">
 ): Promise<Order> {
   const numStr = String(Date.now()).slice(-4);
   const orderNumber = `#ORD-${numStr}`;
+  const safePhotoUrl = sanitizeOrderPhotoUrl(orderData.photoUrl);
 
   try {
     const { data: { user } } = await supabase.auth.getUser();
@@ -106,7 +147,7 @@ export async function createOrderService(
           status: "terkonfirmasi",
           created_by: orderData.createdBy || user?.email || "Admin",
           notes: orderData.notes,
-          photo_url: orderData.photoUrl,
+          photo_url: safePhotoUrl ?? null,
         },
       ])
       .select()
@@ -132,6 +173,7 @@ export async function createOrderService(
     const state = getDummyState();
     const newOrder: Order = {
       ...orderData,
+      photoUrl: safePhotoUrl,
       id: `ord_${numStr}`,
       orderNumber,
       createdAt: new Date().toISOString(),
@@ -233,8 +275,7 @@ export async function processPhotoExtractionService(
   if (input.file) {
     form.append("file", input.file, input.filename || "nota.jpg");
   } else if (input.photoDataUrl) {
-    const blobRes = await fetch(input.photoDataUrl);
-    const blob = await blobRes.blob();
+    const blob = await photoRefToBlob(input.photoDataUrl);
     form.append("file", blob, input.filename || "nota.jpg");
   } else {
     throw new Error("Berkas foto catatan tidak tersedia untuk diproses OCR.");
@@ -391,21 +432,22 @@ export async function confirmOrderFromJobService(
   items: OrderItem[],
   total: number,
   createdBy: string,
-  photoUrl?: string
+  photoUrl?: string,
+  source: "foto" | "manual" = "foto"
 ): Promise<Order> {
   const savedOrder = await createOrderService({
     items,
     total,
     createdBy,
-    source: photoUrl ? "foto" : "manual",
-    photoUrl,
+    source,
+    photoUrl: sanitizeOrderPhotoUrl(photoUrl),
   });
 
   const state = getDummyState();
   saveDummyState({
     ...state,
     extractionJobs: state.extractionJobs.map((j) =>
-      j.id === jobId ? { ...j, status: "terkonfirmasi" } : j
+      j.id === jobId ? { ...j, status: "terkonfirmasi", photoUrl: "" } : j
     ),
   });
 

@@ -5,7 +5,6 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { processPhotoExtractionService } from "@/lib/admin/services/order-service";
-import { uploadFileToStorage } from "@/lib/storage";
 import { PageHeader } from "@/components/admin/ui/PageHeader";
 import {
   AlertCircle,
@@ -29,6 +28,86 @@ const NOTATION_SHORTCUTS = [
   { code: "Es Teler", name: "Es Teler" },
   { code: "Air Mineral", name: "Air Mineral" },
 ];
+
+const REVIEW_PREVIEW_MAX_DATA_URL_LEN = 190_000;
+const REVIEW_PREVIEW_MAX_BYTES = 160_000;
+
+function estimateDataUrlBytes(dataUrl: string): number {
+  const commaIdx = dataUrl.indexOf(",");
+  if (commaIdx === -1) return dataUrl.length;
+  const base64Len = dataUrl.length - commaIdx - 1;
+  return Math.ceil((base64Len * 3) / 4);
+}
+
+/**
+ * Mengompresi preview lokal untuk halaman Review agar muat di localStorage (< 190k karakter / < 160 KB)
+ * tanpa mengunggah foto nota ke Supabase Storage.
+ */
+function buildReviewPreviewDataUrl(dataUrl: string, rotationDeg = 0): Promise<string> {
+  return new Promise((resolve) => {
+    const img = document.createElement("img");
+    img.onload = () => {
+      const normalizedDeg = ((rotationDeg % 360) + 360) % 360;
+      const swap = normalizedDeg === 90 || normalizedDeg === 270;
+      const srcWidth = swap ? img.height : img.width;
+      const srcHeight = swap ? img.width : img.height;
+
+      const dimensionCandidates = [960, 720, 540];
+      const qualityCandidates = [0.78, 0.68, 0.58, 0.48, 0.38];
+
+      let bestCandidate = "";
+
+      for (const maxDim of dimensionCandidates) {
+        let targetWidth = srcWidth;
+        let targetHeight = srcHeight;
+        if (targetWidth > targetHeight && targetWidth > maxDim) {
+          targetHeight = Math.max(1, Math.round((targetHeight * maxDim) / targetWidth));
+          targetWidth = maxDim;
+        } else if (targetHeight > maxDim) {
+          targetWidth = Math.max(1, Math.round((targetWidth * maxDim) / targetHeight));
+          targetHeight = maxDim;
+        }
+
+        const canvas = document.createElement("canvas");
+        canvas.width = targetWidth;
+        canvas.height = targetHeight;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(dataUrl.length < REVIEW_PREVIEW_MAX_DATA_URL_LEN ? dataUrl : "");
+          return;
+        }
+
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fillRect(0, 0, targetWidth, targetHeight);
+        ctx.save();
+        ctx.translate(targetWidth / 2, targetHeight / 2);
+        ctx.rotate((normalizedDeg * Math.PI) / 180);
+        const drawWidth = swap ? targetHeight : targetWidth;
+        const drawHeight = swap ? targetWidth : targetHeight;
+        ctx.drawImage(img, -drawWidth / 2, -drawHeight / 2, drawWidth, drawHeight);
+        ctx.restore();
+
+        for (const quality of qualityCandidates) {
+          const candidate = canvas.toDataURL("image/jpeg", quality);
+          bestCandidate = candidate;
+          if (
+            candidate.length < REVIEW_PREVIEW_MAX_DATA_URL_LEN &&
+            estimateDataUrlBytes(candidate) < REVIEW_PREVIEW_MAX_BYTES
+          ) {
+            resolve(candidate);
+            return;
+          }
+        }
+      }
+
+      resolve(bestCandidate.length < 200_000 ? bestCandidate : "");
+    };
+    img.onerror = () => {
+      resolve(dataUrl.length < REVIEW_PREVIEW_MAX_DATA_URL_LEN ? dataUrl : "");
+    };
+    img.src = dataUrl;
+  });
+}
 
 export default function AdminPesananBaruPage() {
   const router = useRouter();
@@ -152,25 +231,16 @@ export default function AdminPesananBaruPage() {
         uploadBlob = await buildRotatedBlob(photoPreview, rotation);
       }
 
-      setProcessingStep("Mengunggah foto catatan ke Storage…");
-      let uploadedPhotoPath = photoPreview.startsWith("data:") ? photoPreview : "";
-      try {
-        const { filePath } = await uploadFileToStorage(uploadBlob, {
-          featureName: "orders",
-          itemId: `draft_${Date.now()}`,
-          filename: selectedFile.name,
-        });
-        uploadedPhotoPath = filePath;
-      } catch (uploadErr) {
-        console.warn("Storage upload fallback:", uploadErr);
-      }
+      setProcessingStep("Menyiapkan foto catatan & mengirim ke layanan OCR…");
+      const reviewPhotoPreview = photoPreview.startsWith("data:")
+        ? await buildReviewPreviewDataUrl(photoPreview, rotation)
+        : photoPreview;
 
-      setProcessingStep("Mengirim foto ke layanan OCR lokal & mencocokkan katalog menu…");
       const job = await processPhotoExtractionService({
         file: uploadBlob,
         filename: selectedFile.name,
-        photoUrl: uploadedPhotoPath || photoPreview,
-        photoDataUrl: photoPreview.startsWith("data:") ? photoPreview : undefined,
+        photoUrl: reviewPhotoPreview,
+        photoDataUrl: reviewPhotoPreview.startsWith("data:") ? reviewPhotoPreview : undefined,
       });
 
       router.push(`/admin/pesanan/${job.id}/review`);

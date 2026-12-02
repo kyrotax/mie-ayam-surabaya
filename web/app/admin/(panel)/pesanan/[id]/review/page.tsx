@@ -14,6 +14,7 @@ import {
   getExtractionJobByIdService,
   confirmOrderFromJobService,
   createOrderService,
+  photoRefToBlob,
   processPhotoExtractionService,
   submitOcrFeedbackBestEffort,
 } from "@/lib/admin/services/order-service";
@@ -272,49 +273,34 @@ export default function PesananReviewPage() {
     setRows(rows.filter((_, i) => i !== index));
   };
 
-  const handleRetranscribe = async () => {
-    if (!displayPhotoUrl) {
-      bahaya("Foto tidak tersedia untuk dibaca ulang.");
+  const reprocessCurrentPhoto = async (forceGemini: boolean) => {
+    const photoSource = displayPhotoUrl || job?.photoUrl || "";
+    if (!photoSource) {
+      bahaya(
+        forceGemini
+          ? "Foto tidak tersedia untuk dibaca ulang dengan Gemini."
+          : "Foto tidak tersedia untuk dibaca ulang."
+      );
       return;
     }
-    setIsRetranscribing(true);
-    try {
-      const res = await fetch(displayPhotoUrl);
-      if (!res.ok) throw new Error("Foto gagal diunduh untuk pembacaan ulang.");
-      const blob = await res.blob();
-      const updatedJob = await processPhotoExtractionService({
-        file: blob,
-        filename: `reocr_${jobId}.jpg`,
-        photoUrl: job?.photoUrl || displayPhotoUrl,
-        catalog: menuList,
-      });
-      sukses("Catatan berhasil dibaca ulang oleh layanan OCR.");
-      router.push(`/admin/pesanan/${updatedJob.id}/review`);
-    } catch (err: unknown) {
-      bahaya(err instanceof Error ? err.message : "Gagal membaca ulang foto catatan.");
-    } finally {
-      setIsRetranscribing(false);
-    }
-  };
 
-  const handleRetranscribeWithGemini = async () => {
-    if (!displayPhotoUrl) {
-      bahaya("Foto tidak tersedia untuk dibaca ulang dengan Gemini.");
-      return;
-    }
-    setIsRetranscribingGemini(true);
+    const setBusy = forceGemini ? setIsRetranscribingGemini : setIsRetranscribing;
+    setBusy(true);
     try {
-      const res = await fetch(displayPhotoUrl);
-      if (!res.ok) throw new Error("Foto gagal diunduh untuk pembacaan ulang.");
-      const blob = await res.blob();
+      const blob = await photoRefToBlob(photoSource);
+      const preservedPhotoRef = job?.photoUrl || photoSource;
       const updatedJob = await processPhotoExtractionService({
         file: blob,
-        filename: `reocr_gemini_${jobId}.jpg`,
-        photoUrl: job?.photoUrl || displayPhotoUrl,
+        filename: `${forceGemini ? "reocr_gemini" : "reocr"}_${jobId}.jpg`,
+        photoUrl: preservedPhotoRef,
+        photoDataUrl: preservedPhotoRef.startsWith("data:") ? preservedPhotoRef : undefined,
         catalog: menuList,
-        forceGemini: true,
+        forceGemini,
       });
-      if (updatedJob.result?.geminiFallbackUsed) {
+
+      if (!forceGemini) {
+        sukses("Catatan berhasil dibaca ulang oleh layanan OCR.");
+      } else if (updatedJob.result?.geminiFallbackUsed) {
         sukses(
           updatedJob.result.geminiCached
             ? "Catatan diperbarui dari cache Gemini harian tanpa mengurangi kuota."
@@ -331,11 +317,20 @@ export default function PesananReviewPage() {
       }
       router.push(`/admin/pesanan/${updatedJob.id}/review`);
     } catch (err: unknown) {
-      bahaya(err instanceof Error ? err.message : "Gagal membaca ulang foto catatan dengan Gemini.");
+      bahaya(
+        err instanceof Error
+          ? err.message
+          : forceGemini
+          ? "Gagal membaca ulang foto catatan dengan Gemini."
+          : "Gagal membaca ulang foto catatan."
+      );
     } finally {
-      setIsRetranscribingGemini(false);
+      setBusy(false);
     }
   };
+
+  const handleRetranscribe = () => reprocessCurrentPhoto(false);
+  const handleRetranscribeWithGemini = () => reprocessCurrentPhoto(true);
 
   const invalidRowsCount = rows.filter((r) => r.menuItemId === null || !r.matched || r.qty < 1).length;
   const lowConfidenceCount = rows.filter(
@@ -376,7 +371,8 @@ export default function PesananReviewPage() {
           orderItems,
           totalAmount,
           "H. Bambang (Owner)",
-          job?.photoUrl
+          undefined,
+          "foto"
         );
 
         // Deteksi diff koreksi OCR & kirim best-effort (non-blocking) ke feedback_staging
