@@ -885,7 +885,7 @@ export default function PesananReviewPage() {
         </div>
       </div>
 
-      <div className="sticky bottom-4 z-30 rounded-[18px] border border-[#DED8D1] bg-white p-4 shadow-[0_16px_50px_rgba(31,21,20,0.14)]">
+      <div className="sticky bottom-20 z-30 rounded-[18px] border border-[#DED8D1] bg-white p-4 shadow-[0_16px_50px_rgba(31,21,20,0.14)] lg:bottom-4">
         <div className="mx-auto flex max-w-[1280px] items-center justify-between gap-4">
           <div>
             <div className="text-[11px] text-[#635552]">Total Estimasi Pembayaran</div>

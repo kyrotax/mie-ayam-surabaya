@@ -2,12 +2,11 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import type { SessionUser } from "@/lib/admin/types";
-import { MobileNavDrawer } from "./MobileNavDrawer";
+import { MobileBottomNav } from "./MobileBottomNav";
 import { Sidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";
 
 export function PanelShell({ user, children }: { user: SessionUser; children: ReactNode }) {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   useEffect(() => {
@@ -32,21 +31,16 @@ export function PanelShell({ user, children }: { user: SessionUser; children: Re
         <Sidebar user={user} collapsed={sidebarCollapsed} onToggleCollapsed={toggleSidebar} />
       </div>
 
-      <MobileNavDrawer
-        isOpen={mobileMenuOpen}
-        onClose={() => setMobileMenuOpen(false)}
-        user={user}
-      />
-
       <div
         className={`min-h-screen transition-[padding] duration-200 ${
           sidebarCollapsed ? "lg:pl-[72px]" : "lg:pl-[224px]"
         }`}
       >
-        <Topbar user={user} onOpenMobileMenu={() => setMobileMenuOpen(true)} />
-        <main className="mx-auto w-full max-w-[1540px] px-4 pb-12 pt-5 sm:px-6 sm:pt-7 xl:px-10 xl:pt-8">
+        <Topbar user={user} />
+        <main className="mx-auto w-full max-w-[1540px] px-4 pb-28 pt-3 sm:px-6 sm:pt-5 lg:pb-12 xl:px-10 xl:pt-8">
           {children}
         </main>
+        <MobileBottomNav />
       </div>
     </div>
   );

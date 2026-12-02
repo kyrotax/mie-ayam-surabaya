@@ -489,7 +489,7 @@ export default function AdminKontenPage() {
 
       {/* Bilah Simpan Melekat di Bawah (Floating Save Bar) */}
       {hasChanges && (
-        <div className="sticky bottom-3 z-20 rounded-[16px] border border-[#DED8D1] bg-white p-3.5 shadow-[0_14px_40px_rgba(31,21,20,0.14)]">
+        <div className="sticky bottom-20 z-20 rounded-[16px] border border-[#DED8D1] bg-white p-3.5 shadow-[0_14px_40px_rgba(31,21,20,0.14)] lg:bottom-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-semibold text-[#8A5A00]">
               Ada perubahan konten yang belum disimpan.

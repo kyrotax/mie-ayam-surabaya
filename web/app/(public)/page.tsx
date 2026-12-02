@@ -108,7 +108,7 @@ export default function HomePage() {
           target.querySelectorAll<HTMLElement>("[data-n]").forEach(countUp);
         });
       },
-      { threshold: 0.14, rootMargin: "0px 0px -4% 0px" }
+      { threshold: 0.05, rootMargin: "0px 0px -2% 0px" }
     );
 
     root.querySelectorAll("[data-r], #statement").forEach((el) => io.observe(el));
@@ -852,7 +852,6 @@ export default function HomePage() {
             <div className="loc__map" data-r="clip">
               <iframe
                 title="Peta Mie Ayam Surabaya"
-                loading="lazy"
                 referrerPolicy="no-referrer-when-downgrade"
                 src={siteData.kontak.mapsEmbedUrl}
                 width={640}

@@ -89,6 +89,10 @@ html {
   border-radius: 6px;
 }
 
+.pub-shell #chat-widget-input:focus-visible {
+  outline: none;
+}
+
 .pub-shell .menu :focus-visible,
 .pub-shell .foot :focus-visible,
 .pub-shell .order__gf :focus-visible {
@@ -1339,7 +1343,11 @@ html {
 }
 
 .loc__map {
+  position: relative;
+  z-index: 1;
+  isolation: isolate;
   border-radius: var(--r-img);
+  border: 1px solid var(--line);
   overflow: hidden;
   min-height: 440px;
   background: var(--line);
@@ -1728,26 +1736,24 @@ body:has(dialog[open]) {
 }
 
 .js-anim [data-r="clip"] {
-  opacity: 1;
-  transform: none;
-  clip-path: inset(100% 0 0 0 round var(--r-img));
-  transition: clip-path 1.1s var(--ease);
+  opacity: 0;
+  transform: translateY(28px);
+  transition: opacity 0.85s var(--ease), transform 0.85s var(--ease);
   transition-delay: var(--d, 0s);
 }
 
 .js-anim [data-r="clip"].in {
-  clip-path: inset(0 round var(--r-img));
+  opacity: 1;
+  transform: none;
 }
 
-.js-anim [data-r="clip"] img,
-.js-anim [data-r="clip"] iframe {
-  transform: scale(1.25);
-  transition: transform 1.6s var(--ease);
+.js-anim [data-r="clip"] img {
+  transform: scale(1.08);
+  transition: transform 1.2s var(--ease);
   transition-delay: var(--d, 0s);
 }
 
-.js-anim [data-r="clip"].in img,
-.js-anim [data-r="clip"].in iframe {
+.js-anim [data-r="clip"].in img {
   transform: none;
 }
 

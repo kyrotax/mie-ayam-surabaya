@@ -240,15 +240,15 @@ function LoginForm() {
 export default function AdminLoginPage() {
   return (
     <main className="admin-hero-gradient min-h-screen lg:grid lg:grid-cols-[minmax(360px,.82fr)_minmax(560px,1.18fr)]">
-      <section className="relative flex min-h-[250px] overflow-hidden px-6 py-7 text-white sm:px-10 lg:min-h-screen lg:flex-col lg:justify-between lg:p-12 xl:p-16" aria-labelledby="brand-heading">
-        <div className="pointer-events-none absolute -bottom-16 -left-24 h-80 w-[620px] rotate-[-8deg] opacity-65" aria-hidden="true">
+      <section className="relative flex flex-col justify-between gap-6 overflow-hidden px-6 pb-8 pt-7 text-white sm:px-10 lg:min-h-screen lg:p-12 xl:p-16" aria-labelledby="brand-heading">
+        <div className="pointer-events-none absolute -bottom-24 -right-28 h-64 w-[460px] rotate-[-12deg] opacity-40 lg:-bottom-16 lg:-left-24 lg:right-auto lg:h-80 lg:w-[620px] lg:rotate-[-8deg] lg:opacity-65" aria-hidden="true">
           <span className="absolute left-0 top-6 h-28 w-[620px] rounded-[50%] border-t-2 border-[#F5B53C]" />
           <span className="absolute left-8 top-20 h-28 w-[620px] rounded-[50%] border-t-2 border-[#F5B53C]" />
           <span className="absolute left-16 top-[136px] h-28 w-[620px] rounded-[50%] border-t-2 border-[#F5B53C]" />
         </div>
 
         <div className="relative flex items-center gap-3">
-          <div className="relative h-12 w-12 overflow-hidden rounded-[14px] border border-[#F5B53C] bg-[#5A0A0E]">
+          <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-[13px] border border-[#F5B53C] bg-[#5A0A0E] lg:h-12 lg:w-12 lg:rounded-[14px]">
             <Image
               src="/images/logo-umkm.jpg"
               alt="Logo Mie Ayam Surabaya"
@@ -258,17 +258,17 @@ export default function AdminLoginPage() {
               priority
             />
           </div>
-          <div>
-            <p className="text-sm font-bold text-white">Mie Ayam Surabaya</p>
+          <div className="min-w-0">
+            <p className="text-sm font-bold leading-tight text-white">Mie Ayam Surabaya</p>
             <p className="mt-0.5 text-xs font-medium text-[#FFF3D6]">Panel Masuk</p>
           </div>
         </div>
 
-        <div className="relative ml-auto max-w-[280px] self-center text-right lg:ml-0 lg:max-w-md lg:self-auto lg:text-left">
-          <h1 id="brand-heading" className="font-display text-[clamp(2.5rem,6vw,5.8rem)] font-semibold uppercase leading-[.9] tracking-[-0.035em] text-white">
+        <div className="relative max-w-md text-left">
+          <h1 id="brand-heading" className="font-display text-[2rem] font-semibold uppercase leading-[0.96] tracking-[-0.03em] text-white sm:text-[2.6rem] lg:text-[clamp(3.1rem,5.2vw,5.4rem)] lg:leading-[.9] lg:tracking-[-0.035em]">
             Kendali warung, satu tempat.
           </h1>
-          <p className="mt-5 hidden max-w-sm text-sm leading-6 text-[#FDECEB] sm:block">
+          <p className="mt-2.5 max-w-sm text-xs leading-5 text-[#FDECEB] sm:text-sm sm:leading-6 lg:mt-5">
             Kelola status toko, pesanan, menu, dan laporan dari satu panel.
           </p>
         </div>
@@ -276,7 +276,7 @@ export default function AdminLoginPage() {
         <p className="relative hidden text-xs text-[#FDECEB]/90 lg:block">Mie Ayam Surabaya, Sidoarjo</p>
       </section>
 
-      <section className="relative flex min-h-[calc(100vh-250px)] items-center justify-center rounded-t-[30px] bg-[#FAF7F5] px-6 py-12 sm:px-10 lg:min-h-screen lg:rounded-l-[38px] lg:rounded-tr-none lg:px-14 xl:px-20">
+      <section className="relative flex min-h-[calc(100vh-215px)] items-start justify-center rounded-t-[28px] bg-[#FAF7F5] px-6 py-9 sm:items-center sm:px-10 sm:py-12 lg:min-h-screen lg:rounded-l-[38px] lg:rounded-tr-none lg:px-14 xl:px-20">
         <Suspense fallback={<p className="text-sm text-[#6E6259]">Memuat halaman login...</p>}>
           <LoginForm />
         </Suspense>

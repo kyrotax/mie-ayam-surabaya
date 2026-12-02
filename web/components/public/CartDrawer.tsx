@@ -47,9 +47,6 @@ export default function CartDrawer() {
   };
 
   const cartLines = allItems.filter((item) => (cart[item.id] || 0) > 0);
-  const directWaUrl = `https://wa.me/${siteData.kontak.wa}?text=${encodeURIComponent(
-    `Halo ${siteData.brandName}, saya ingin bertanya menu dan memesan.`
-  )}`;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -92,17 +89,7 @@ export default function CartDrawer() {
 
   return (
     <>
-      {totalQty === 0 ? (
-        <a
-          className="fab"
-          href={directWaUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="Pesan via WhatsApp (buka di tab baru)"
-        >
-          Pesan via WhatsApp
-        </a>
-      ) : (
+      {totalQty > 0 && (
         <button
           className="cartbar"
           type="button"

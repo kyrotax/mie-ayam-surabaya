@@ -286,7 +286,7 @@ function getCatalogLink(): string | undefined {
   const appUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
   if (configured || appUrl) {
     try {
-      const url = configured ? new URL(configured) : new URL("/menu", appUrl);
+      const url = configured ? new URL(configured) : new URL("/#menu", appUrl);
       if (url.protocol === "https:" && !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) {
         return url.href;
       }
