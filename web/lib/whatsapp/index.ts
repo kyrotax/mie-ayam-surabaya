@@ -1,5 +1,8 @@
 import { GoogleGenAI } from "@google/genai";
 import { prisma } from "@/lib/db";
+import { getOfficialMenuListFromDb } from "@/lib/catalog";
+import { supabase } from "@/lib/supabaseClient";
+import type { MenuItem } from "@/lib/admin/types";
 import {
   INITIAL_HOURS,
   INITIAL_MENU,
@@ -192,9 +195,9 @@ interface GroundingMenuCategory {
   }>;
 }
 
-function buildFallbackMenuCategories(): GroundingMenuCategory[] {
+function groupMenuItemsByCategory(items: MenuItem[]): GroundingMenuCategory[] {
   const grouped = new Map<string, GroundingMenuCategory["items"]>();
-  const sorted = [...INITIAL_MENU].sort((a, b) => a.order - b.order);
+  const sorted = [...items].sort((a, b) => a.order - b.order);
   for (const item of sorted) {
     const categoryName = item.category || "Makanan";
     const list = grouped.get(categoryName) ?? [];
@@ -206,7 +209,64 @@ function buildFallbackMenuCategories(): GroundingMenuCategory[] {
     });
     grouped.set(categoryName, list);
   }
-  return Array.from(grouped.entries()).map(([name, items]) => ({ name, items }));
+  return Array.from(grouped.entries()).map(([name, catItems]) => ({
+    name,
+    items: catItems,
+  }));
+}
+
+function buildFallbackMenuCategories(): GroundingMenuCategory[] {
+  return groupMenuItemsByCategory(INITIAL_MENU);
+}
+
+interface ResolvedStoreStatus {
+  isOpen: boolean;
+  manualOverride: boolean;
+  statusNote: string | null;
+  nextOpenText: string | null;
+}
+
+async function fetchSupabaseStoreStatus(): Promise<ResolvedStoreStatus | null> {
+  try {
+    const { data, error } = await supabase
+      .from("store_status")
+      .select("is_open, manual_override, status_note, next_open_text")
+      .order("id", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (error) {
+      console.warn("Supabase store_status lookup failed:", error.message);
+      return null;
+    }
+    if (!data) {
+      return null;
+    }
+
+    const override = typeof data.manual_override === "string" ? data.manual_override : "none";
+    const isOpen =
+      override === "force_closed"
+        ? false
+        : override === "force_open"
+          ? true
+          : Boolean(data.is_open);
+
+    return {
+      isOpen,
+      manualOverride: true,
+      statusNote:
+        typeof data.status_note === "string" && data.status_note.trim()
+          ? data.status_note.trim()
+          : null,
+      nextOpenText:
+        typeof data.next_open_text === "string" && data.next_open_text.trim()
+          ? data.next_open_text.trim()
+          : null,
+    };
+  } catch (err) {
+    console.warn("Supabase store_status lookup exception:", err);
+    return null;
+  }
 }
 
 function formatMenuGrounding(categories: GroundingMenuCategory[]): {
@@ -240,12 +300,20 @@ function formatMenuGrounding(categories: GroundingMenuCategory[]): {
 
 async function loadLiveStoreGrounding(): Promise<StoreGroundingContext> {
   let profile: Awaited<ReturnType<typeof prisma.storeProfile.findFirst>> = null;
-  let status: Awaited<ReturnType<typeof prisma.storeStatus.findFirst>> = null;
+  let prismaStatus: Awaited<ReturnType<typeof prisma.storeStatus.findFirst>> = null;
   let schedules: Awaited<ReturnType<typeof prisma.operatingSchedule.findMany>> = [];
-  let categories: GroundingMenuCategory[] = [];
+  let prismaCategories: GroundingMenuCategory[] = [];
+
+  const [supabaseStatus, officialMenuResult] = await Promise.all([
+    fetchSupabaseStoreStatus(),
+    getOfficialMenuListFromDb().catch((err) => {
+      console.warn("getOfficialMenuListFromDb failed in chatbot grounding:", err);
+      return null;
+    }),
+  ]);
 
   try {
-    [profile, status, schedules, categories] = await Promise.all([
+    [profile, prismaStatus, schedules, prismaCategories] = await Promise.all([
       prisma.storeProfile.findFirst(),
       prisma.storeStatus.findFirst(),
       prisma.operatingSchedule.findMany({ orderBy: { dayOfWeek: "asc" } }),
@@ -260,13 +328,24 @@ async function loadLiveStoreGrounding(): Promise<StoreGroundingContext> {
     ]);
   } catch (err) {
     console.warn(
-      "Prisma store grounding unavailable, falling back to siteConfig and seed data:",
+      "Prisma store grounding unavailable, falling back to Supabase/siteConfig and seed data:",
       err
     );
   }
 
+  const effectiveStatus: ResolvedStoreStatus | null =
+    supabaseStatus ??
+    (prismaStatus
+      ? {
+          isOpen: prismaStatus.isOpen,
+          manualOverride: prismaStatus.manualOverride,
+          statusNote: prismaStatus.statusNote ?? null,
+          nextOpenText: prismaStatus.nextOpenText ?? null,
+        }
+      : null);
+
   const effectiveSchedules = schedules.length > 0 ? schedules : INITIAL_HOURS;
-  const { isOpenNow, currentDay } = computeIsOpenNow(status, effectiveSchedules);
+  const { isOpenNow, currentDay } = computeIsOpenNow(effectiveStatus, effectiveSchedules);
   const todaySchedule = effectiveSchedules.find((s) => s.dayOfWeek === currentDay);
   const todayScheduleText = todaySchedule
     ? todaySchedule.isClosed
@@ -285,10 +364,17 @@ async function loadLiveStoreGrounding(): Promise<StoreGroundingContext> {
           .join("\n")
       : "- Buka setiap hari: 09:00 - 21:00 WIB";
 
-  const hasDbMenu = categories.some((cat) => cat.items.length > 0);
-  const { menuText, availableMenuCount } = formatMenuGrounding(
-    hasDbMenu ? categories : buildFallbackMenuCategories()
-  );
+  const hasPrismaMenu = prismaCategories.some((cat) => cat.items.length > 0);
+  const resolvedCategories =
+    officialMenuResult?.source === "supabase" && officialMenuResult.items.length > 0
+      ? groupMenuItemsByCategory(officialMenuResult.items)
+      : hasPrismaMenu
+        ? prismaCategories
+        : officialMenuResult && officialMenuResult.items.length > 0
+          ? groupMenuItemsByCategory(officialMenuResult.items)
+          : buildFallbackMenuCategories();
+
+  const { menuText, availableMenuCount } = formatMenuGrounding(resolvedCategories);
 
   return {
     storeName: profile?.name || siteConfig.brandName,
@@ -297,14 +383,14 @@ async function loadLiveStoreGrounding(): Promise<StoreGroundingContext> {
     whatsappNumber: profile?.whatsappNumber || siteConfig.kontak.wa,
     isOpenNow,
     statusNote:
-      status?.statusNote ||
-      (!status && INITIAL_STORE_STATUS.statusNote
+      effectiveStatus?.statusNote ||
+      (!effectiveStatus && INITIAL_STORE_STATUS.statusNote
         ? INITIAL_STORE_STATUS.statusNote
         : isOpenNow
           ? "Warung sedang buka, siap melayani pesanan Anda."
           : "Warung sedang tutup sementara."),
-    nextOpenText: status
-      ? (status.nextOpenText ?? null)
+    nextOpenText: effectiveStatus
+      ? (effectiveStatus.nextOpenText ?? null)
       : (INITIAL_STORE_STATUS.nextOpenText ?? null),
     todayScheduleText,
     weeklyScheduleText,
