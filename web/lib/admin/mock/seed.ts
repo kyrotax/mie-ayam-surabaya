@@ -119,7 +119,7 @@ export const INITIAL_STORE_STATUS: StoreStatus = {
   isOpen: true,
   manualOverride: "none",
   statusNote: "Warung sedang buka. Melayani santap di tempat, bawa pulang, dan pesanan WhatsApp.",
-  nextOpenText: "Buka setiap hari pukul 09.00 sampai 21.00 WIB",
+  nextOpenText: "Buka Selasa - Minggu pukul 13.00 - 22.00 WIB (Senin libur)",
   updatedAt: "2026-11-14T08:00:00.000Z",
 };
 
@@ -169,13 +169,13 @@ export const INITIAL_STATUS_LOGS: StatusLogEntry[] = [
 ];
 
 export const INITIAL_HOURS: StoreHour[] = [
-  { dayOfWeek: 1, dayName: "Senin", openTime: "09:00", closeTime: "21:00", isClosed: false },
-  { dayOfWeek: 2, dayName: "Selasa", openTime: "09:00", closeTime: "21:00", isClosed: false },
-  { dayOfWeek: 3, dayName: "Rabu", openTime: "09:00", closeTime: "21:00", isClosed: false },
-  { dayOfWeek: 4, dayName: "Kamis", openTime: "09:00", closeTime: "21:00", isClosed: false },
-  { dayOfWeek: 5, dayName: "Jumat", openTime: "09:00", closeTime: "21:00", isClosed: false },
-  { dayOfWeek: 6, dayName: "Sabtu", openTime: "09:00", closeTime: "21:30", isClosed: false },
-  { dayOfWeek: 0, dayName: "Minggu", openTime: "09:00", closeTime: "21:30", isClosed: false },
+  { dayOfWeek: 1, dayName: "Senin", openTime: "13:00", closeTime: "22:00", isClosed: true },
+  { dayOfWeek: 2, dayName: "Selasa", openTime: "13:00", closeTime: "22:00", isClosed: false },
+  { dayOfWeek: 3, dayName: "Rabu", openTime: "13:00", closeTime: "22:00", isClosed: false },
+  { dayOfWeek: 4, dayName: "Kamis", openTime: "13:00", closeTime: "22:00", isClosed: false },
+  { dayOfWeek: 5, dayName: "Jumat", openTime: "13:00", closeTime: "22:00", isClosed: false },
+  { dayOfWeek: 6, dayName: "Sabtu", openTime: "13:00", closeTime: "22:00", isClosed: false },
+  { dayOfWeek: 0, dayName: "Minggu", openTime: "13:00", closeTime: "22:00", isClosed: false },
 ];
 
 export const INITIAL_FAQS: Faq[] = [
