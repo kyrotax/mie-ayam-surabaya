@@ -45,6 +45,10 @@ def reset_auth_settings(monkeypatch):
         ("https://example.com cek", "cek"),
         ("piye regane mp cak?", "bagaimana harga mie ayam pangsit mas"),
         ("assalamu alaikum go food onok ta?", "assalamualaikum gofood ada kah"),
+        ("dodolan opo wae cak?", "jual apa saja mas"),
+        ("regone piroan saiki?", "harga berapa sekarang"),
+        ("orderanku nangdi? kuahe mambu kecut", "pesananku dimana kuahnya bau asam"),
+        ("porsine gede gak?", "porsine besar tidak"),
         ("???", ""),
         ("", ""),
     ],
@@ -90,6 +94,22 @@ def test_intent_classifier_loads_5_canonical_classes() -> None:
         ("rego mp piro cak", "tanya_produk"),
         ("saiki warung bukak ta rek", "operasional"),
         ("suwe pol pesenanku durung teko", "keluhan"),
+        # Regression: pertanyaan pembuka umum pengunjung baru (tanya_produk) tanpa kata mie/menu
+        ("jualan apa ya ini?", "tanya_produk"),
+        ("ini warung apa ya kak?", "tanya_produk"),
+        ("ini toko apa?", "tanya_produk"),
+        ("disini jualan apa aja?", "tanya_produk"),
+        ("disini sedia apa saja?", "tanya_produk"),
+        ("dodolan opo wae cak?", "tanya_produk"),
+        ("yang paling laris disini apa?", "tanya_produk"),
+        ("ada minuman apa aja?", "tanya_produk"),
+        ("halal gak?", "tanya_produk"),
+        ("bisa request pedas atau tanpa sawi?", "tanya_produk"),
+        # Hard negatives: OOT boundary walau mengandung kata jualan/mie/menu
+        ("resep mie ayam enak buat jualan", "oot"),
+        ("modal buka usaha mie ayam berapa?", "oot"),
+        ("buatkan caption promosi jualan makanan", "oot"),
+        ("beli kaus kaki di mana?", "oot"),
     ],
 )
 def test_intent_classifier_predicts_all_5_classes_including_suroboyoan(
@@ -179,6 +199,11 @@ def test_ai_chat_hard_negatives_and_guardrail_routing() -> None:
         ("bisa minta kuah dipisah tidak", "tanya_produk", False, "menu_catalog.md"),
         ("kakak mau tanya sambal mie ayamnya pedas banget tidak", "tanya_produk", False, "menu_catalog.md"),
         ("kalau beli 10 porsi ada potongan harga", "tanya_produk", False, "menu_catalog.md"),
+        ("jualan apa ya ini?", "tanya_produk", False, "menu_catalog.md"),
+        ("dodolan opo wae cak?", "tanya_produk", False, "menu_catalog.md"),
+        ("resep mie ayam enak buat jualan", "oot", False, "guardrail_policy.md"),
+        ("modal buka usaha mie ayam berapa?", "oot", False, "guardrail_policy.md"),
+        ("buatkan caption promosi jualan makanan", "oot", False, "guardrail_policy.md"),
     ]
 
     for message, expected_intent, expected_escalate, expected_source in cases:
