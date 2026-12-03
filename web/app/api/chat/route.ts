@@ -4,6 +4,11 @@ import { handleIncomingChat } from "@/lib/whatsapp";
 
 export const dynamic = "force-dynamic";
 
+const chatHistoryItemSchema = z.object({
+  role: z.enum(["user", "assistant"]),
+  content: z.string().trim().min(1).max(600),
+});
+
 const chatSchema = z.object({
   message: z
     .string()
@@ -11,6 +16,7 @@ const chatSchema = z.object({
     .min(1, "Pesan tidak boleh kosong.")
     .max(1000, "Pesan maksimal 1000 karakter."),
   senderId: z.string().trim().min(1).max(120).optional(),
+  history: z.array(chatHistoryItemSchema).max(8).optional(),
 });
 
 const RATE_LIMIT_WINDOW_MS = 60_000;
@@ -87,6 +93,7 @@ export async function POST(req: Request) {
       message: parsed.data.message,
       senderId: parsed.data.senderId,
       platform: "web",
+      history: parsed.data.history,
     });
 
     return NextResponse.json({

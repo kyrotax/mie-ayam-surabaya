@@ -175,6 +175,22 @@ export default function ChatWidget() {
     setErrorMessage(null);
     setLastFailedText(null);
 
+    const baseMessages =
+      skipUserAppend &&
+      messages.length > 0 &&
+      messages[messages.length - 1]?.role === "user" &&
+      messages[messages.length - 1].text.trim() === text
+        ? messages.slice(0, -1)
+        : messages;
+
+    const history = baseMessages
+      .slice(-8)
+      .map((m) => ({
+        role: m.role === "bot" ? ("assistant" as const) : ("user" as const),
+        content: m.text.trim().slice(0, 600).trim(),
+      }))
+      .filter((m) => m.content.length > 0);
+
     if (!skipUserAppend) {
       const userMsg: ChatMessage = {
         id: `u-${Date.now()}`,
@@ -197,6 +213,7 @@ export default function ChatWidget() {
         body: JSON.stringify({
           message: text,
           senderId: senderIdRef.current,
+          history,
         }),
       });
 

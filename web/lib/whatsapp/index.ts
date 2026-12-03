@@ -16,10 +16,16 @@ import {
 import { formatRupiah } from "@/lib/utils";
 import { siteConfig } from "@/data/site.config";
 
+export type ChatHistoryMessage = {
+  role: "user" | "assistant";
+  content: string;
+};
+
 export interface IncomingChatInput {
   message: string;
   senderId?: string;
   platform?: "web" | "whatsapp";
+  history?: ChatHistoryMessage[];
 }
 
 export interface IncomingChatResult {
@@ -457,11 +463,50 @@ function getCatalogLink(): string | undefined {
   return siteConfig.kontak.gofoodUrl;
 }
 
+const MAX_CHAT_HISTORY_MESSAGES = 8;
+const MAX_CHAT_HISTORY_CONTENT_LENGTH = 600;
+
+function sanitizeChatHistory(
+  history?: ChatHistoryMessage[]
+): ChatHistoryMessage[] {
+  if (!Array.isArray(history) || history.length === 0) {
+    return [];
+  }
+
+  const sanitized: ChatHistoryMessage[] = [];
+  for (const item of history.slice(-MAX_CHAT_HISTORY_MESSAGES)) {
+    if (!item || (item.role !== "user" && item.role !== "assistant")) {
+      continue;
+    }
+    if (typeof item.content !== "string") {
+      continue;
+    }
+    let content = item.content.trim();
+    if (item.role === "assistant") {
+      content = content
+        .replace(/(?:\r?\n)+\s*Katalog menu:\s*https?:\/\/\S+\s*$/i, "")
+        .replace(/^\s*Katalog menu:\s*https?:\/\/\S+\s*$/gim, "")
+        .trim();
+    }
+    content = content.slice(0, MAX_CHAT_HISTORY_CONTENT_LENGTH).trim();
+    if (!content) {
+      continue;
+    }
+    sanitized.push({
+      role: item.role,
+      content,
+    });
+  }
+
+  return sanitized;
+}
+
 async function generateGroundedReply(
   userMessage: string,
   normalizedText: string,
   intent: ChatIntent,
-  ctx: StoreGroundingContext
+  ctx: StoreGroundingContext,
+  history: ChatHistoryMessage[] = []
 ): Promise<{ reply: string; source: "gemini" | "groq" | "db_fallback" }> {
   const groqKey = process.env.GROQ_API_KEY?.trim();
   const geminiKey = process.env.GEMINI_API_KEY?.trim();
@@ -512,6 +557,12 @@ async function generateGroundedReply(
           "4. Jangan gunakan karakter em dash.",
         ];
 
+  if (history.length > 0) {
+    instructionLines.push(
+      "Riwayat chat sebelumnya tersedia untuk menjaga kesinambungan percakapan, sambil tetap mematuhi seluruh aturan faktual dan guardrail warung."
+    );
+  }
+
   const systemInstruction = [...instructionLines, "", ...storeDataLines].join("\n");
 
   const prompt = [
@@ -537,6 +588,7 @@ async function generateGroundedReply(
           model,
           messages: [
             { role: "system", content: systemInstruction },
+            ...history,
             { role: "user", content: prompt },
           ],
           max_completion_tokens: intent === "oot" ? 300 : 600,
@@ -554,10 +606,21 @@ async function generateGroundedReply(
 
     const ai = new GoogleGenAI({ apiKey: geminiKey });
     const model = process.env.GEMINI_MODEL?.trim() || "gemini-4-hydrogen";
+    const geminiInput =
+      history.length > 0
+        ? [
+            "Riwayat percakapan sebelumnya:",
+            ...history.map((item) =>
+              `${item.role === "user" ? "Pelanggan" : "Asisten"}: ${item.content}`
+            ),
+            "",
+            prompt,
+          ].join("\n")
+        : prompt;
     const interaction = await ai.interactions.create({
       model,
       system_instruction: systemInstruction,
-      input: prompt,
+      input: geminiInput,
       store: false,
     });
 
@@ -586,6 +649,7 @@ export async function handleIncomingChat(
 
   const senderId = input.senderId?.trim() || "web-guest";
   const platform = input.platform || "web";
+  const history = sanitizeChatHistory(input.history);
 
   const locationQuestion = asksForStoreLocation(message);
   const { prediction, source: intentSource } = locationQuestion
@@ -631,7 +695,8 @@ export async function handleIncomingChat(
       message,
       normalizedText,
       intent,
-      grounding
+      grounding,
+      history
     );
     botReply = generated.reply;
     replySource = generated.source;
