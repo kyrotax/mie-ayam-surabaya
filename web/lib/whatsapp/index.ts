@@ -37,7 +37,11 @@ export interface IncomingChatResult {
   escalated: boolean;
   intentSource: "ml" | "fallback";
   replySource: "template" | "gemini" | "groq" | "db_fallback";
+  skipReply?: boolean;
 }
+
+const WHATSAPP_MAX_BOT_REPLIES = 3;
+const WHATSAPP_COOLDOWN_MS = 30 * 60 * 1000; // 30 menit
 
 interface StoreGroundingContext {
   storeName: string;
@@ -138,6 +142,19 @@ async function classifyWithFallback(
 ): Promise<{ prediction: ChatIntentPrediction; source: "ml" | "fallback" }> {
   try {
     const prediction = await predictChatIntent(message);
+    if (prediction.confidence < 0.58) {
+      const kwFallback = fallbackClassifyIntent(message);
+      if (kwFallback.intent !== "oot" && kwFallback.intent !== prediction.intent) {
+        return {
+          prediction: {
+            ...prediction,
+            intent: kwFallback.intent,
+            confidence: kwFallback.confidence,
+          },
+          source: "fallback",
+        };
+      }
+    }
     return { prediction, source: "ml" };
   } catch (error) {
     console.warn("ML Chatbot service unavailable, using keyword fallback:", error);
@@ -764,6 +781,48 @@ export async function handleIncomingChat(
   const platform = input.platform || "web";
   const history = sanitizeChatHistory(input.history);
 
+  let isWhatsAppThirdReply = false;
+  if (platform === "whatsapp") {
+    const windowStart = new Date(Date.now() - WHATSAPP_COOLDOWN_MS);
+    const recentLogs = await prisma.chatLog.findMany({
+      where: {
+        senderId,
+        platform: "whatsapp",
+        createdAt: { gte: windowStart },
+      },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        escalateToOwner: true,
+        isResolved: true,
+      },
+    });
+
+    const resolvedBoundaryIdx = recentLogs.findIndex(
+      (item) => item.escalateToOwner && item.isResolved
+    );
+    const activeLogs =
+      resolvedBoundaryIdx >= 0 ? recentLogs.slice(0, resolvedBoundaryIdx) : recentLogs;
+
+    if (activeLogs.length >= WHATSAPP_MAX_BOT_REPLIES) {
+      return {
+        logId: activeLogs[0]?.id ?? 0,
+        reply: "",
+        intent: "oot",
+        confidence: 1,
+        normalizedText: message,
+        escalated: true,
+        intentSource: "fallback",
+        replySource: "template",
+        skipReply: true,
+      };
+    }
+
+    if (activeLogs.length === WHATSAPP_MAX_BOT_REPLIES - 1) {
+      isWhatsAppThirdReply = true;
+    }
+  }
+
   const locationQuestion = asksForStoreLocation(message);
   const { prediction, source: intentSource } = locationQuestion
     ? { prediction: { intent: "operasional", confidence: 1, normalized_text: message }, source: "fallback" } as const
@@ -794,16 +853,21 @@ export async function handleIncomingChat(
     const storeName = profile?.name || siteConfig.brandName;
     const wa = profile?.whatsappNumber || siteConfig.kontak.wa;
     botReply =
-      `Mohon maaf banget atas ketidaknyamanannya ya kak di ${storeName}. ` +
-      `Keluhan kakak sudah kami catat untuk langsung dicek oleh pengelola warung. ` +
-      `Kakak juga bisa langsung hubungi owner lewat WhatsApp di wa.me/${wa}.`;
+      platform === "whatsapp"
+        ? `Mohon maaf banget atas ketidaknyamanannya ya kak di ${storeName}. ` +
+          `Keluhan kakak sudah kami catat, pemilik warung akan segera menindaklanjuti dan membalas langsung di chat ini.`
+        : `Mohon maaf banget atas ketidaknyamanannya ya kak di ${storeName}. ` +
+          `Keluhan kakak sudah kami catat untuk langsung dicek oleh pengelola warung. ` +
+          `Kakak juga bisa langsung hubungi owner lewat WhatsApp di wa.me/${wa}.`;
   } else if (intent === "pemesanan") {
     const ctx = await loadLiveStoreGrounding();
     const status = ctx.isOpenNow
       ? ""
       : `Warung lagi tutup ya kak. ${ctx.nextOpenText || "Buka Selasa - Minggu pukul 13.00 - 22.00 WIB (Senin libur)."}\n`;
     botReply =
-      `${status}Untuk pesan, langsung kirim aja nama menu sama jumlah porsinya ke WhatsApp kami di https://wa.me/${ctx.whatsappNumber} ya kak.`;
+      platform === "whatsapp"
+        ? `${status}Untuk memesan, silakan langsung kirim daftar menu, jumlah porsi, dan catatan (jika ada) di chat ini ya kak.`
+        : `${status}Untuk pesan, langsung kirim aja nama menu sama jumlah porsinya ke WhatsApp kami di https://wa.me/${ctx.whatsappNumber} ya kak.`;
   } else {
     const grounding = await loadLiveStoreGrounding();
     const generated = await generateGroundedReply(
@@ -821,6 +885,15 @@ export async function handleIncomingChat(
   const catalog = shouldAttachCatalog ? getCatalogLink() : undefined;
   if (catalog && !botReply.includes(catalog)) {
     botReply = `${botReply.trimEnd()}\n\nKatalog menu: ${catalog}`;
+  }
+
+  if (isWhatsAppThirdReply) {
+    escalateToOwner = true;
+    isResolved = false;
+    botReply =
+      `${botReply}\n\n` +
+      `Mohon tunggu sebentar ya kak, ini adalah balasan otomatis terakhir. ` +
+      `Admin kami akan segera membalas pesan Anda secara langsung.`;
   }
 
   let logId = 0;

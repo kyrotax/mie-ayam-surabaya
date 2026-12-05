@@ -33,7 +33,9 @@ export async function POST(request: Request) {
       response.message("Pesan maksimal 1000 karakter. Silakan kirim pertanyaan yang lebih singkat.");
     } else {
       const result = await handleIncomingChat({ message, senderId: sender, platform: "whatsapp" });
-      response.message(result.reply);
+      if (!result.skipReply && result.reply) {
+        response.message(result.reply);
+      }
     }
   }
 
