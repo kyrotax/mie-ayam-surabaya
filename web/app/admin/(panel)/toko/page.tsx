@@ -20,6 +20,31 @@ const toDateKey = (date: Date) =>
     date.getDate()
   ).padStart(2, "0")}`;
 
+const expandDateRange = (startKey: string, endKey: string): string[] => {
+  const [a, b] = startKey <= endKey ? [startKey, endKey] : [endKey, startKey];
+  const [sy, sm, sd] = a.split("-").map(Number);
+  const [ey, em, ed] = b.split("-").map(Number);
+  const startUtc = Date.UTC(sy, sm - 1, sd);
+  const endUtc = Date.UTC(ey, em - 1, ed);
+  const days: string[] = [];
+  for (let ts = startUtc; ts <= endUtc && days.length < 90; ts += 86400000) {
+    const d = new Date(ts);
+    days.push(
+      `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(
+        d.getUTCDate()
+      ).padStart(2, "0")}`
+    );
+  }
+  return days;
+};
+
+const formatShortDate = (dateKey: string) =>
+  new Date(`${dateKey}T00:00:00`).toLocaleDateString("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+
 const monthCells = (month: Date) => {
   const year = month.getFullYear();
   const monthIndex = month.getMonth();
@@ -39,7 +64,9 @@ export default function AdminTokoPage() {
   const [visibleMonth, setVisibleMonth] = useState(
     () => new Date(new Date().getFullYear(), new Date().getMonth(), 1)
   );
-  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [selectionMode, setSelectionMode] = useState<"multi" | "range">("multi");
+  const [selectedDates, setSelectedDates] = useState<string[]>([]);
+  const [rangeAnchor, setRangeAnchor] = useState<string | null>(null);
   const [closureReason, setClosureReason] = useState("Libur rutin");
 
   // Dialog Tutup
@@ -113,33 +140,78 @@ export default function AdminTokoPage() {
     }
   };
 
-  const openClosureEditor = (date: Date) => {
+  const openClosureEditor = (date: Date, shiftKey = false) => {
     const dateKey = toDateKey(date);
     const existing = closures.find((item) => item.date === dateKey);
-    setSelectedDate(dateKey);
-    setClosureReason(existing?.reason || "Libur rutin");
+
+    if (selectionMode === "range") {
+      if (!rangeAnchor) {
+        setRangeAnchor(dateKey);
+        setSelectedDates([dateKey]);
+        if (existing?.reason) setClosureReason(existing.reason);
+      } else {
+        const range = expandDateRange(rangeAnchor, dateKey);
+        setSelectedDates(range);
+        setRangeAnchor(null);
+      }
+      return;
+    }
+
+    if (shiftKey && rangeAnchor) {
+      const range = expandDateRange(rangeAnchor, dateKey);
+      setSelectedDates((prev) => Array.from(new Set([...prev, ...range])).sort());
+      setRangeAnchor(dateKey);
+      return;
+    }
+
+    setSelectedDates((prev) => {
+      const exists = prev.includes(dateKey);
+      const next = exists ? prev.filter((d) => d !== dateKey) : [...prev, dateKey].sort();
+      if (!exists && prev.length === 0 && existing?.reason) {
+        setClosureReason(existing.reason);
+      }
+      return next;
+    });
+    setRangeAnchor(dateKey);
+  };
+
+  const clearSelectedDates = () => {
+    setSelectedDates([]);
+    setRangeAnchor(null);
+    setClosureReason("Libur rutin");
   };
 
   const saveClosure = async () => {
-    if (!selectedDate || !closureReason.trim()) return;
+    if (selectedDates.length === 0 || !closureReason.trim()) return;
+    const selectedSet = new Set(selectedDates);
     const next = [
-      ...closures.filter((item) => item.date !== selectedDate),
-      { date: selectedDate, reason: closureReason.trim() },
+      ...closures.filter((item) => !selectedSet.has(item.date)),
+      ...selectedDates.map((date) => ({ date, reason: closureReason.trim() })),
     ].sort((a, b) => a.date.localeCompare(b.date));
     await updateStoreClosuresService(next);
     setClosures(next);
     setStatus(await getStoreStatusService());
-    sukses("Tanggal tutup berhasil disimpan.");
+    sukses(
+      selectedDates.length === 1
+        ? "Tanggal tutup berhasil disimpan."
+        : `${selectedDates.length} tanggal tutup berhasil disimpan.`
+    );
   };
 
   const removeClosure = async () => {
-    if (!selectedDate) return;
-    const next = closures.filter((item) => item.date !== selectedDate);
+    if (selectedDates.length === 0) return;
+    const selectedSet = new Set(selectedDates);
+    const removedCount = closures.filter((item) => selectedSet.has(item.date)).length;
+    const next = closures.filter((item) => !selectedSet.has(item.date));
     await updateStoreClosuresService(next);
     setClosures(next);
     setStatus(await getStoreStatusService());
     setClosureReason("Libur rutin");
-    sukses("Tanggal kembali mengikuti jadwal buka biasa.");
+    sukses(
+      removedCount > 1
+        ? `${removedCount} tanggal kembali mengikuti jadwal buka biasa.`
+        : "Tanggal kembali mengikuti jadwal buka biasa."
+    );
   };
 
   if (isLoading || !status) {
@@ -158,42 +230,64 @@ export default function AdminTokoPage() {
 
   return (
     <div className="space-y-8">
-      <PageHeader
-        title="Toko dan jadwal"
-        description="Atur status warung yang tampil di situs dan pesan otomatis saat warung tutup."
-      />
-
-      <section className="grid overflow-hidden rounded-[18px] border border-[#D8D1C9] bg-white lg:grid-cols-[1.45fr_.75fr]" aria-labelledby="status-toko-title">
-        <div className="admin-hero-gradient p-6 text-white sm:p-8 lg:p-10">
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#FFF3D6]">
-            <Store className="h-4 w-4" strokeWidth={1.8} aria-hidden="true" />
-            Status warung saat ini
+      <section className="flex flex-col gap-5 pt-2 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#C8101A]">
+            <Store className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Operasional warung</span>
           </div>
-          <h2 id="status-toko-title" className="mt-7 text-[clamp(3.5rem,8vw,6.5rem)] font-semibold uppercase leading-[.85] tracking-[-0.055em]">
-            {status.isOpen ? "Buka" : "Tutup"}
-          </h2>
-          <p className="mt-6 max-w-xl text-sm leading-6 text-[#FDECEB] sm:text-base">{status.statusNote}</p>
-          <p className="mt-2 text-xs font-medium text-[#FFF3D6]">{status.nextOpenText}</p>
+          <h1 className="text-[30px] font-semibold leading-none tracking-[-0.05em] text-[#1F1514] sm:text-[36px]">
+            Toko dan jadwal
+          </h1>
+          <p className="mt-2 max-w-xl text-[13px] leading-5 text-[#635552]">
+            Atur status warung yang tampil di situs dan pesan otomatis saat warung tutup.
+          </p>
+        </div>
+      </section>
+
+      <section
+        className="grid overflow-hidden rounded-[22px] border border-[#D7CEC4] bg-[#FFF9F0] shadow-[0_14px_40px_rgba(57,38,26,0.07)] md:grid-cols-[minmax(0,1.55fr)_minmax(280px,.72fr)]"
+        aria-labelledby="status-toko-title"
+      >
+        <div className="admin-hero-gradient relative overflow-hidden p-5 text-white sm:p-7 lg:p-8">
+          <div className="pointer-events-none absolute hidden sm:block -right-14 top-8 h-56 w-72 rotate-[-12deg] opacity-65" aria-hidden="true">
+            <span className="absolute left-0 top-2 h-20 w-72 rounded-[50%] border-t-2 border-[#F5B53C]" />
+            <span className="absolute left-5 top-12 h-20 w-72 rounded-[50%] border-t-2 border-[#F5B53C]" />
+            <span className="absolute left-10 top-[88px] h-20 w-72 rounded-[50%] border-t-2 border-[#F5B53C]" />
+          </div>
+
+          <div className="relative flex h-full max-w-2xl flex-col justify-between">
+            <div>
+              <div className="flex items-center gap-2 text-sm font-medium text-[#FDECEB]">
+                <span className={`h-2.5 w-2.5 rounded-full ${status.isOpen ? "bg-[#4EE38A]" : "bg-[#C9BCBC]"}`} aria-hidden="true" />
+                Status warung saat ini
+              </div>
+              <h2 id="status-toko-title" className="mt-3 text-[clamp(2.75rem,6vw,4.75rem)] font-semibold uppercase leading-[.86] tracking-[-0.06em]">
+                {status.isOpen ? "Buka" : "Tutup"}
+              </h2>
+              <p className="mt-3 max-w-lg text-sm leading-6 text-[#FDECEB] sm:text-base">{status.statusNote}</p>
+              <p className="mt-1.5 text-xs font-medium text-[#FFF3D6]">{status.nextOpenText}</p>
+            </div>
+            <button
+              type="button"
+              onClick={handleToggleOpen}
+              className="mt-5 min-h-11 self-start rounded-[14px] bg-[#FFF9F0] px-5 text-sm font-semibold text-[#A30D15] transition-colors hover:bg-[#FFF0D4]"
+            >
+              {status.isOpen ? "Tutup warung sementara" : "Buka warung kembali"}
+            </button>
+          </div>
         </div>
 
-        <div className="flex flex-col justify-between gap-8 p-6 sm:p-8">
+        <div className="flex flex-col justify-between gap-6 p-5 sm:p-7">
           <div>
-            <p className="text-sm font-semibold text-[#1F1514]">Ubah status operasional</p>
+            <p className="text-base font-semibold tracking-[-0.02em] text-[#1F1514]">Sinkronisasi langsung</p>
             <p className="mt-2 text-xs leading-5 text-[#635552]">
-              Perubahan langsung dipakai oleh situs dan balasan WhatsApp.
+              Setiap perubahan status langsung dipakai oleh halaman beranda Company Profile dan balasan otomatis WhatsApp.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={handleToggleOpen}
-            className={`inline-flex min-h-12 w-full items-center justify-center rounded-[11px] px-4 text-sm font-semibold transition-colors ${
-              status.isOpen
-                ? "border border-[#E7B9B2] bg-white text-[#A30D15] hover:bg-[#FDECEB]"
-                : "admin-pill-gradient text-white shadow-[0_8px_20px_-6px_rgba(200,16,26,0.45)] hover:opacity-95"
-            }`}
-          >
-            {status.isOpen ? "Tutup warung sementara" : "Buka warung kembali"}
-          </button>
+          <div className="rounded-[14px] border border-[#E5DFD8] bg-white/80 p-3.5 text-xs text-[#51463E]">
+            <span className="font-semibold text-[#1F1514]">Jadwal reguler:</span> Selasa–Minggu, 13.00–habis WIB
+          </div>
         </div>
       </section>
 
@@ -208,29 +302,61 @@ export default function AdminTokoPage() {
                 </h2>
               </div>
               <p className="mt-1 text-xs leading-5 text-[#635552]">
-                Pilih tanggal ketika warung libur atau tidak menerima pesanan.
+                Pilih satu, banyak tanggal (klik / Shift+klik), atau rentang tanggal libur.
               </p>
             </div>
-            <div className="flex items-center justify-between gap-2 sm:justify-end">
-              <button
-                type="button"
-                onClick={() => setVisibleMonth((month) => new Date(month.getFullYear(), month.getMonth() - 1, 1))}
-                className="flex h-11 w-11 items-center justify-center rounded-[10px] border border-[#CFC7BF] text-[#51463E] hover:border-[#C8101A] hover:text-[#C8101A]"
-                aria-label="Bulan sebelumnya"
-              >
-                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-              </button>
-              <p className="min-w-36 text-center text-sm font-semibold text-[#251C17]">
-                {visibleMonth.toLocaleDateString("id-ID", { month: "long", year: "numeric" })}
-              </p>
-              <button
-                type="button"
-                onClick={() => setVisibleMonth((month) => new Date(month.getFullYear(), month.getMonth() + 1, 1))}
-                className="flex h-11 w-11 items-center justify-center rounded-[10px] border border-[#CFC7BF] text-[#51463E] hover:border-[#8D0D00] hover:text-[#8D0D00]"
-                aria-label="Bulan berikutnya"
-              >
-                <ChevronRight className="h-4 w-4" aria-hidden="true" />
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
+              <div className="inline-flex rounded-[9px] border border-[#DED8D1] bg-[#FAF7F5] p-0.5 text-[11px] font-semibold">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectionMode("multi");
+                    setRangeAnchor(null);
+                  }}
+                  className={`rounded-[7px] px-2.5 py-1.5 transition-colors ${
+                    selectionMode === "multi"
+                      ? "admin-pill-gradient text-white"
+                      : "text-[#51463E] hover:text-[#1F1514]"
+                  }`}
+                >
+                  Pilih banyak
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectionMode("range");
+                    setRangeAnchor(null);
+                  }}
+                  className={`rounded-[7px] px-2.5 py-1.5 transition-colors ${
+                    selectionMode === "range"
+                      ? "admin-pill-gradient text-white"
+                      : "text-[#51463E] hover:text-[#1F1514]"
+                  }`}
+                >
+                  Rentang tanggal
+                </button>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setVisibleMonth((month) => new Date(month.getFullYear(), month.getMonth() - 1, 1))}
+                  className="flex h-11 w-11 items-center justify-center rounded-[10px] border border-[#CFC7BF] text-[#51463E] hover:border-[#C8101A] hover:text-[#C8101A]"
+                  aria-label="Bulan sebelumnya"
+                >
+                  <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                </button>
+                <p className="min-w-36 text-center text-sm font-semibold text-[#251C17]">
+                  {visibleMonth.toLocaleDateString("id-ID", { month: "long", year: "numeric" })}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setVisibleMonth((month) => new Date(month.getFullYear(), month.getMonth() + 1, 1))}
+                  className="flex h-11 w-11 items-center justify-center rounded-[10px] border border-[#CFC7BF] text-[#51463E] hover:border-[#8D0D00] hover:text-[#8D0D00]"
+                  aria-label="Bulan berikutnya"
+                >
+                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
             </div>
           </div>
 
@@ -242,46 +368,94 @@ export default function AdminTokoPage() {
               if (!date) return <div key={`empty-${index}`} aria-hidden="true" />;
               const dateKey = toDateKey(date);
               const closure = closures.find((item) => item.date === dateKey);
-              const isSelected = selectedDate === dateKey;
+              const isSelected = selectedDates.includes(dateKey);
+              const isRangeStart = selectionMode === "range" && rangeAnchor === dateKey;
               const isToday = dateKey === toDateKey(new Date());
               return (
                 <button
                   key={dateKey}
                   type="button"
-                  onClick={() => openClosureEditor(date)}
+                  onClick={(e) => openClosureEditor(date, e.shiftKey)}
                   aria-pressed={isSelected}
                   aria-label={`${date.toLocaleDateString("id-ID", { day: "numeric", month: "long" })}${closure ? `, tutup: ${closure.reason}` : ", buka seperti biasa"}`}
                   className={`relative flex min-h-12 flex-col items-center justify-center rounded-[9px] border text-sm font-semibold transition-colors sm:min-h-14 ${
-                    closure
-                      ? "border-[#C8101A] bg-[#C8101A] text-white"
+                    closure && isSelected
+                      ? "border-[#C8101A] bg-[#FDECEB] text-[#A30D15] ring-2 ring-[#C8101A] ring-offset-1"
+                      : closure
+                      ? "border-[#F2B8B5] bg-[#FDECEB] text-[#A30D15]"
                       : isSelected
-                      ? "border-[#C8101A] bg-[#FDECEB] text-[#A30D15]"
+                      ? "border-[#C8101A] bg-[#FFF4E5] text-[#9A3412]"
                       : "border-transparent text-[#3F352E] hover:border-[#E7B9B2] hover:bg-[#FAF7F3]"
-                  }`}
+                  } ${isRangeStart ? "ring-2 ring-[#C8101A]/45" : ""}`}
                 >
                   {date.getDate()}
-                  {isToday && <span className={`mt-1 h-1 w-1 rounded-full ${closure ? "bg-white" : "bg-[#C8101A]"}`} aria-hidden="true" />}
+                  {(isToday || closure) && (
+                    <span
+                      className={`mt-1 h-1.5 w-1.5 rounded-full ${
+                        closure ? "bg-[#C8101A]" : "bg-[#C8101A]/60"
+                      }`}
+                      aria-hidden="true"
+                    />
+                  )}
                 </button>
               );
             })}
           </div>
-          <div className="mt-4 flex flex-wrap gap-4 text-[11px] text-[#635552]">
-            <span className="inline-flex items-center gap-2"><span className="h-3 w-3 rounded-[3px] bg-[#C8101A]" />Tutup terjadwal</span>
-            <span className="inline-flex items-center gap-2"><span className="h-3 w-3 rounded-[3px] border border-[#E7B9B2] bg-[#FDECEB]" />Tanggal dipilih</span>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-[11px] text-[#635552]">
+            <div className="flex flex-wrap gap-4">
+              <span className="inline-flex items-center gap-2"><span className="h-3 w-3 rounded-[3px] border border-[#F2B8B5] bg-[#FDECEB]" />Tutup terjadwal</span>
+              <span className="inline-flex items-center gap-2"><span className="h-3 w-3 rounded-[3px] border border-[#C8101A] bg-[#FFF4E5]" />Tanggal dipilih</span>
+            </div>
+            {selectionMode === "range" && rangeAnchor && (
+              <span className="font-semibold text-[#A30D15]">
+                Awal: {formatShortDate(rangeAnchor)} — klik tanggal akhir
+              </span>
+            )}
           </div>
         </div>
 
         <div className="border-t border-[#E7E1DA] bg-[#FAF8F5] p-5 sm:p-6 lg:border-l lg:border-t-0">
-          <h3 className="text-sm font-semibold text-[#251C17]">Atur tanggal tutup</h3>
-          {selectedDate ? (
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-[#251C17]">Atur tanggal tutup</h3>
+            {selectedDates.length > 0 && (
+              <button
+                type="button"
+                onClick={clearSelectedDates}
+                className="text-[11px] font-semibold text-[#A30D15] hover:underline"
+              >
+                Bersihkan
+              </button>
+            )}
+          </div>
+          {selectedDates.length > 0 ? (
             <div className="mt-4 space-y-4">
               <div>
-                <p className="text-[11px] text-[#71645B]">Tanggal dipilih</p>
-                <p className="mt-1 text-base font-semibold text-[#251C17]">
-                  {new Date(`${selectedDate}T00:00:00`).toLocaleDateString("id-ID", {
-                    weekday: "long", day: "numeric", month: "long", year: "numeric",
-                  })}
+                <p className="text-[11px] text-[#71645B]">
+                  {selectedDates.length} tanggal dipilih
                 </p>
+                {selectedDates.length === 1 ? (
+                  <p className="mt-1 text-base font-semibold text-[#251C17]">
+                    {new Date(`${selectedDates[0]}T00:00:00`).toLocaleDateString("id-ID", {
+                      weekday: "long", day: "numeric", month: "long", year: "numeric",
+                    })}
+                  </p>
+                ) : (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {selectedDates.slice(0, 6).map((d) => (
+                      <span
+                        key={d}
+                        className="inline-flex items-center gap-1 rounded-[7px] border border-[#E7B9B2] bg-[#FDECEB] px-2 py-0.5 text-[11px] font-semibold text-[#A30D15]"
+                      >
+                        {formatShortDate(d)}
+                      </span>
+                    ))}
+                    {selectedDates.length > 6 && (
+                      <span className="inline-flex items-center rounded-[7px] bg-[#ECE6DF] px-2 py-0.5 text-[11px] font-semibold text-[#51463E]">
+                        +{selectedDates.length - 6} lainnya
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
               <div>
                 <label htmlFor="closure-reason" className="mb-1.5 block text-xs font-semibold text-[#3F352E]">
@@ -301,22 +475,34 @@ export default function AdminTokoPage() {
                 disabled={!closureReason.trim()}
                 className="admin-pill-gradient min-h-11 w-full rounded-[10px] px-4 text-sm font-semibold text-white hover:opacity-95 disabled:cursor-not-allowed disabled:bg-none disabled:bg-[#BDAFA4]"
               >
-                Simpan tanggal tutup
+                {selectedDates.length > 1
+                  ? `Simpan ${selectedDates.length} tanggal tutup`
+                  : "Simpan tanggal tutup"}
               </button>
-              {closures.some((item) => item.date === selectedDate) && (
-                <button
-                  type="button"
-                  onClick={removeClosure}
-                  className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-[10px] border border-[#E7B9B2] bg-white px-4 text-sm font-semibold text-[#A30D15] hover:bg-[#FDECEB]"
-                >
-                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  Hapus jadwal tutup
-                </button>
-              )}
+              {(() => {
+                const existingCount = closures.filter((item) =>
+                  selectedDates.includes(item.date)
+                ).length;
+                if (existingCount === 0) return null;
+                return (
+                  <button
+                    type="button"
+                    onClick={removeClosure}
+                    className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-[10px] border border-[#E7B9B2] bg-white px-4 text-sm font-semibold text-[#A30D15] hover:bg-[#FDECEB]"
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    {existingCount > 1
+                      ? `Hapus jadwal tutup (${existingCount} tanggal)`
+                      : "Hapus jadwal tutup"}
+                  </button>
+                );
+              })()}
             </div>
           ) : (
             <div className="mt-4 rounded-[12px] border border-dashed border-[#CFC7BF] bg-white p-5 text-sm leading-6 text-[#71645B]">
-              Pilih satu tanggal pada kalender. Tanggal yang tidak ditandai tetap mengikuti jam operasional biasa.
+              {selectionMode === "range"
+                ? "Klik tanggal awal lalu tanggal akhir pada kalender untuk menandai rentang hari libur sekaligus."
+                : "Klik satu atau beberapa tanggal pada kalender (atau Shift+klik untuk rentang). Tanggal yang tidak ditandai tetap mengikuti jam operasional biasa."}
             </div>
           )}
         </div>
