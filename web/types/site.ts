@@ -33,6 +33,39 @@ export interface SiteConfig {
   brandName: string;
   tagline: string;
   tahunBerdiri: string;
+  logoUrl?: string;
+  theme?: {
+    red?: string;
+    redHot?: string;
+    maroon?: string;
+  };
+  heroVisual?: {
+    titleLine1?: string;
+    titleLine2?: string;
+    bowlImage?: string;
+    ratingScore?: string;
+    ratingLabel?: string;
+    hoursLabel?: string;
+  };
+  storyImages?: string[];
+  perksSection?: {
+    heading?: string;
+    subheading?: string;
+    items?: Array<{ title: string; description: string }>;
+  };
+  orderSection?: {
+    waTitle?: string;
+    waDesc?: string;
+    gfTitle?: string;
+    gfDesc?: string;
+  };
+  lokasiSection?: {
+    openDaysLabel?: string;
+    openHoursLabel?: string;
+    closedDayLabel?: string;
+    serviceTags?: string[];
+  };
+  igHighlightUrl?: string;
   statusBuka: boolean;
   statusBukaNote?: string;
   jamBuka?: JamBukaItem[];

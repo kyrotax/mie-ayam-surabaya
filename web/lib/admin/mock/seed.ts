@@ -13,6 +13,7 @@ import {
   SiteContent,
 } from "../types";
 import { INITIAL_DUMMY_USERS } from "./users";
+import { siteConfig } from "@/src/data/site.config";
 
 // Deterministic PRNG: Mulberry32
 function mulberry32(a: number) {
@@ -218,51 +219,31 @@ export const INITIAL_AUTOREPLY: AutoReplyTemplate = {
 };
 
 export const INITIAL_SITE_CONTENT: SiteContent = {
-  storeName: "Mie Ayam Surabaya",
-  tagline: "Cita Rasa Khas Mie Ayam Oriental di Surabaya & Sidoarjo",
+  storeName: siteConfig.brandName,
+  tagline: siteConfig.tagline,
   description:
-    "Mie Ayam Surabaya menyajikan mie ayam bergaya oriental dengan bumbu khas dan topping melimpah. Menghadirkan kenikmatan mie otentik untuk semua kalangan.",
-  story:
-    "Mie Ayam Surabaya merupakan UMKM kuliner yang menyajikan mie ayam bergaya oriental, sehingga memiliki cita rasa khas yang berbeda dari mie ayam pada umumnya. Berawal dari kecintaan terhadap tekstur mie kenyal dan aroma minyak wijen serta bumbu oriental gurih, kami terus melayani pelanggan setia di Sidoarjo dan sekitarnya.",
-  establishedYear: 2021,
-  highlights: [
-    "Topping ayam potongan dadu melimpah & bumbu meresap",
-    "Mie segar diproduksi higienis setiap hari",
-    "Kuah kaldu sari ayam gurih kaya rempah alami",
-  ],
-  whatsapp: "6282319195854",
-  instagram: "https://www.instagram.com/mieayamsurabaya_/",
-  address: "Jl. Raya Taman Pinang Indah, Jetis, Lemahputro, Kec. Sidoarjo, Kabupaten Sidoarjo, Jawa Timur 61213",
-  mapsUrl:
-    "https://www.google.com/maps/place/MIE+AYAM+SURABAYA,+Jl.+Raya+Taman+Pinang+Indah,+Jetis,+Lemahputro,+Kec.+Sidoarjo,+Kabupaten+Sidoarjo,+Jawa+Timur+61213/data=!4m2!3m1!1s0x2dd7e1704b5593cd:0x81c8774cf4076883!18m1!1e1",
-  mapsEmbedUrl:
-    "https://maps.google.com/maps?q=MIE%20AYAM%20SURABAYA%20Taman%20Pinang%20Indah%20Sidoarjo&t=&z=15&ie=UTF8&iwloc=&output=embed",
-  gallery: [
-    { id: "g1", url: "/images/fotomie.png", alt: "Semangkuk Mie Ayam Komplit", order: 1 },
-    { id: "g2", url: "/images/menu/mie-pangsit.png", alt: "Mie Ayam Pangsit Rebus & Goreng", order: 2 },
-    { id: "g3", url: "/images/menu/mie-bakso.png", alt: "Mie Ayam Bakso Sapi Kuah Kaldu", order: 3 },
-    { id: "g4", url: "/images/menu/es-teler.jpg", alt: "Es Teler Segar Kaya Buah", order: 4 },
-  ],
-  testimonials: [
-    {
-      id: "t1",
-      name: "Bambang Wijaya",
-      content: "Kuah kaldunya harum banget, ayamnya melimpah gak pelit. Favorit keluarga kalau lagi lewat Taman Pinang!",
-      rating: 5,
-    },
-    {
-      id: "t2",
-      name: "Dian Sastro P.",
-      content: "Mie kenyalnya pas, rasa oriental khas banget. Pangsit gorengnya garing kriuk gurih!",
-      rating: 5,
-    },
-    {
-      id: "t3",
-      name: "Rizky Firmansyah",
-      content: "Porsi kenyang, harga ramah di kantong mahasiswa & keluarga. Es telernya mantap!",
-      rating: 5,
-    },
-  ],
+    "Mie ayam oriental khas Sidoarjo. Mie digiling segar tiap pagi, kuah kaldu sapi gurih murni.",
+  story: `${siteConfig.copy.tentang.p1}\n\n${siteConfig.copy.tentang.p2}`,
+  establishedYear: Number(siteConfig.tahunBerdiri) || 2024,
+  highlights: siteConfig.copy.kenapaPilihKami.items.map((item) => item.judul),
+  whatsapp: siteConfig.kontak.wa,
+  instagram: siteConfig.sosmed.igUrl,
+  address: siteConfig.kontak.alamat,
+  mapsUrl: siteConfig.kontak.mapsLink,
+  mapsEmbedUrl: siteConfig.kontak.mapsEmbedUrl,
+  gallery: siteConfig.galeri.map((g, idx) => ({
+    id: `cp_gal_${idx + 1}`,
+    url: g.src,
+    alt: g.caption || g.alt,
+    order: idx + 1,
+  })),
+  testimonials: siteConfig.testimoni.map((t, idx) => ({
+    id: `cp_testi_${idx + 1}`,
+    name: t.nama,
+    content: t.teks,
+    rating: t.rating,
+    origin: t.asal || "Ulasan Google Maps",
+  })),
 };
 
 export const INITIAL_EXTRACTION_JOBS: ExtractionJob[] = [

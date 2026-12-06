@@ -12,13 +12,17 @@ import {
   YAxis,
 } from "recharts";
 import {
+  AlertTriangle,
   Camera,
   CheckCircle2,
   ClipboardCheck,
   MessageSquareText,
   ReceiptText,
+  RefreshCw,
+  Sparkles,
 } from "lucide-react";
 import type {
+  BusinessRecommendationResponse,
   ChatLog,
   ExtractionJob,
   Order,
@@ -35,9 +39,11 @@ import {
   updateStoreStatusService,
 } from "@/lib/admin/services/status-service";
 import { getChatLogsService } from "@/lib/admin/services/chatbot-service";
+import { getWeeklyRecommendationsService } from "@/lib/admin/services/recommendation-service";
 import { can } from "@/lib/admin/permissions";
 import { usePanelUser } from "@/components/admin/shell/PanelShell";
 import { ConfirmDialog } from "@/components/admin/ui/ConfirmDialog";
+import { Modal } from "@/components/admin/ui/Modal";
 import { ErrorState } from "@/components/admin/ui/ErrorState";
 import { Skeleton } from "@/components/admin/ui/Skeleton";
 import { useToast } from "@/components/admin/ui/Toast";
@@ -86,6 +92,27 @@ const orderTime = (date: string) =>
 
 const rupiah = (amount: number) => `Rp ${amount.toLocaleString("id-ID")}`;
 
+const WEEKLY_INSIGHT_DISMISS_KEY = "mie_ayam_weekly_insight_dismissed_week";
+
+function getCurrentWeekKey(dateStr: string): string {
+  const dt = new Date(`${dateStr}T12:00:00Z`);
+  const yearStart = new Date(Date.UTC(dt.getUTCFullYear(), 0, 1));
+  const diffDays = Math.floor((dt.getTime() - yearStart.getTime()) / 86400000);
+  const weekNum = Math.ceil((diffDays + yearStart.getUTCDay() + 1) / 7);
+  return `${dt.getUTCFullYear()}-W${String(weekNum).padStart(2, "0")}`;
+}
+
+function priorityBadgeClass(prioritas: string): string {
+  switch (prioritas) {
+    case "tinggi":
+      return "border-[#F6CFCD] bg-[#FDECEB] text-[#A30D15]";
+    case "sedang":
+      return "border-[#FEDF89] bg-[#FFFAEB] text-[#B54708]";
+    default:
+      return "border-[#ABEFC6] bg-[#ECFDF3] text-[#067647]";
+  }
+}
+
 export default function AdminDashboardPage() {
   const panelUser = usePanelUser();
   const canViewReports = panelUser ? can(panelUser.role, "view_reports") : false;
@@ -95,6 +122,30 @@ export default function AdminDashboardPage() {
   const [hasError, setHasError] = useState(false);
   const [pendingStatus, setPendingStatus] = useState<boolean | null>(null);
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
+
+  // Weekly business recommendation card popup
+  const [isInsightOpen, setIsInsightOpen] = useState(false);
+  const [isLoadingInsights, setIsLoadingInsights] = useState(false);
+  const [insightError, setInsightError] = useState<string | null>(null);
+  const [insightsData, setInsightsData] =
+    useState<BusinessRecommendationResponse | null>(null);
+
+  const loadWeeklyInsights = async (orders: Order[], chats: ChatLog[]) => {
+    setIsLoadingInsights(true);
+    setInsightError(null);
+    try {
+      const res = await getWeeklyRecommendationsService(orders, chats, 7, 3);
+      setInsightsData(res);
+    } catch (err) {
+      setInsightError(
+        err instanceof Error
+          ? err.message
+          : "Gagal memuat rekomendasi penjualan mingguan."
+      );
+    } finally {
+      setIsLoadingInsights(false);
+    }
+  };
 
   const loadData = async () => {
     setIsLoading(true);
@@ -107,7 +158,20 @@ export default function AdminDashboardPage() {
         getStatusLogsService(),
         getChatLogsService(),
       ]);
-      setData({ storeStatus, orders, jobs, statusLogs, chats, today: wibDate(new Date()) });
+      const nextToday = wibDate(new Date());
+      setData({ storeStatus, orders, jobs, statusLogs, chats, today: nextToday });
+
+      if (canViewReports) {
+        void loadWeeklyInsights(orders, chats);
+        if (typeof window !== "undefined") {
+          const dismissedWeek = window.localStorage.getItem(
+            WEEKLY_INSIGHT_DISMISS_KEY
+          );
+          if (dismissedWeek !== getCurrentWeekKey(nextToday)) {
+            setIsInsightOpen(true);
+          }
+        }
+      }
     } catch {
       setData(null);
       setHasError(true);
@@ -214,13 +278,30 @@ export default function AdminDashboardPage() {
             Operasional hari ini
           </h1>
         </div>
-        <Link
-          href="/admin/pesanan/baru"
-          className="admin-pill-gradient inline-flex min-h-12 items-center justify-center gap-2 self-start rounded-[14px] px-5 text-sm font-semibold text-white shadow-[0_10px_24px_-8px_rgba(200,16,26,0.48)] transition-opacity hover:opacity-95 sm:self-auto"
-        >
-          <Camera className="h-4 w-4" strokeWidth={1.8} aria-hidden="true" />
-          Catat pesanan
-        </Link>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {canViewReports && (
+            <button
+              type="button"
+              onClick={() => {
+                setIsInsightOpen(true);
+                if (!insightsData && !isLoadingInsights) {
+                  void loadWeeklyInsights(orders, chats);
+                }
+              }}
+              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-[14px] border border-[#D4CBC2] bg-white px-4 text-sm font-semibold text-[#1F1514] shadow-xs transition-colors hover:border-[#C8101A] hover:bg-[#FDECEB] hover:text-[#A30D15]"
+            >
+              <Sparkles className="h-4 w-4 text-[#C8101A]" strokeWidth={1.8} aria-hidden="true" />
+              <span>Insight Mingguan</span>
+            </button>
+          )}
+          <Link
+            href="/admin/pesanan/baru"
+            className="admin-pill-gradient inline-flex min-h-12 items-center justify-center gap-2 self-start rounded-[14px] px-5 text-sm font-semibold text-white shadow-[0_10px_24px_-8px_rgba(200,16,26,0.48)] transition-opacity hover:opacity-95 sm:self-auto"
+          >
+            <Camera className="h-4 w-4" strokeWidth={1.8} aria-hidden="true" />
+            Catat pesanan
+          </Link>
+        </div>
       </header>
 
       <section
@@ -502,6 +583,158 @@ export default function AdminDashboardPage() {
         confirmText={pendingStatus ? "Buka warung" : "Tutup warung"}
         isDanger={!pendingStatus}
       />
+
+      {/* Pop-up Card: Insight Rekomendasi Penjualan Mingguan */}
+      <Modal
+        isOpen={isInsightOpen}
+        onClose={() => setIsInsightOpen(false)}
+        title="Insight & Rekomendasi Penjualan Mingguan"
+        maxWidth="max-w-2xl"
+      >
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#ECE4DC] bg-[#FAF7F4] px-3.5 py-2.5 text-xs text-[#6B5B53]">
+            <span>
+              Analisis otomatis <strong>7 hari terakhir</strong> berdasarkan data
+              penjualan aktual & pola nota.
+            </span>
+            <button
+              type="button"
+              onClick={() => void loadWeeklyInsights(orders, chats)}
+              disabled={isLoadingInsights}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#D4CBC2] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#1F1514] transition hover:bg-[#FDECEB] disabled:opacity-50"
+            >
+              <RefreshCw
+                className={`h-3 w-3 ${isLoadingInsights ? "animate-spin text-[#C8101A]" : ""}`}
+                aria-hidden="true"
+              />
+              <span>Muat Ulang</span>
+            </button>
+          </div>
+
+          {isLoadingInsights ? (
+            <div className="space-y-3" aria-label="Memuat rekomendasi mingguan">
+              <Skeleton className="h-28 rounded-xl" />
+              <Skeleton className="h-28 rounded-xl" />
+            </div>
+          ) : insightError ? (
+            <div className="rounded-xl border border-[#F6CFCD] bg-[#FDECEB]/60 p-4 text-sm text-[#A30D15]">
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <div className="space-y-2">
+                  <p className="font-semibold">Rekomendasi belum dapat dimuat</p>
+                  <p className="text-xs text-[#7A271A]">{insightError}</p>
+                  <button
+                    type="button"
+                    onClick={() => void loadWeeklyInsights(orders, chats)}
+                    className="rounded-lg bg-[#C8101A] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#A30D15]"
+                  >
+                    Coba Lagi
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : !insightsData || insightsData.data.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-[#D8D1C9] bg-[#FAF7F4] p-6 text-center">
+              <p className="text-sm font-semibold text-[#251C17]">
+                Belum ada rekomendasi minggu ini
+              </p>
+              <p className="mt-1 text-xs text-[#6E6259]">
+                Tambahkan lebih banyak data transaksi agar analisis pola penjualan
+                dapat ditampilkan.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3.5">
+              {insightsData.data.map((item) => {
+                const pasangan = item.metrik?.rekomendasi_pasangan;
+                const menuNama = item.metrik?.nama_menu;
+                return (
+                  <article
+                    key={item.id}
+                    className="space-y-2.5 rounded-xl border border-[#DFD7CF] bg-white p-4 shadow-[0_4px_14px_rgba(46,31,21,0.04)]"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-sm font-bold text-[#1F1514]">
+                        {item.judul}
+                      </h3>
+                      <span
+                        className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold uppercase ${priorityBadgeClass(
+                          item.prioritas
+                        )}`}
+                      >
+                        Prioritas {item.prioritas}
+                      </span>
+                    </div>
+
+                    <p className="text-xs leading-relaxed text-[#3F352E]">
+                      {item.deskripsi}
+                    </p>
+
+                    {pasangan && menuNama && (
+                      <div className="inline-flex flex-wrap items-center gap-1.5 rounded-lg border border-[#FEDF89] bg-[#FFFAEB] px-2.5 py-1 text-[11px] font-semibold text-[#B54708]">
+                        <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>
+                          Saran Bundling: {String(menuNama)} + {String(pasangan)}
+                        </span>
+                      </div>
+                    )}
+
+                    {item.dampak && (
+                      <p className="text-[11px] text-[#6E6259]">
+                        <strong className="text-[#443831]">Dampak:</strong>{" "}
+                        {item.dampak}
+                      </p>
+                    )}
+
+                    {Array.isArray(item.rekomendasi) &&
+                      item.rekomendasi.length > 0 && (
+                        <ul className="space-y-1.5 border-t border-[#F0EAE3] pt-2.5">
+                          {item.rekomendasi.map((aksi, idx) => (
+                            <li
+                              key={idx}
+                              className="flex items-start gap-2 text-xs text-[#251C17]"
+                            >
+                              <CheckCircle2
+                                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#C8101A]"
+                                aria-hidden="true"
+                              />
+                              <span>{aksi}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                  </article>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#ECE4DC] pt-3">
+            <button
+              type="button"
+              onClick={() => {
+                if (typeof window !== "undefined") {
+                  window.localStorage.setItem(
+                    WEEKLY_INSIGHT_DISMISS_KEY,
+                    getCurrentWeekKey(today)
+                  );
+                }
+                setIsInsightOpen(false);
+              }}
+              className="text-xs font-medium text-[#6E6259] hover:text-[#1F1514] hover:underline"
+            >
+              Jangan tampilkan lagi minggu ini
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsInsightOpen(false)}
+              className="admin-pill-gradient min-h-10 rounded-xl px-5 text-xs font-semibold text-white shadow-xs hover:opacity-95"
+            >
+              Tutup
+            </button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }
