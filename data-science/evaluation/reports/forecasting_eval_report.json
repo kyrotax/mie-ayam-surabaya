@@ -1,0 +1,100 @@
+{
+    "evaluated_at": "2026-12-06T12:15:55.068403",
+    "data_source": "web/lib/admin/mock/seed.ts (30 hari kalender penuh)",
+    "validation_method": "Temporal Holdout Split (7 hari terakhir sebagai out-of-sample test set)",
+    "best_model": "Ridge Regression",
+    "residual_std": 7.61,
+    "model_artifact_path": "C:\\Users\\diyan\\OneDrive\\Documents\\Project Asah\\mie-ayam-surabaya\\data-science\\models\\forecast_model_best.joblib",
+    "model_comparison": [
+        {
+            "model": "Ridge Regression",
+            "tipe": "Machine Learning Regressor",
+            "mae": 5.43,
+            "rmse": 7.69,
+            "mape_persen": 33.08,
+            "keterangan": "Model ML Terpilih (MAE Terendah)"
+        },
+        {
+            "model": "Baseline (7-Day Moving Average)",
+            "tipe": "Statistical Baseline",
+            "mae": 6.71,
+            "rmse": 8.71,
+            "mape_persen": 54.38,
+            "keterangan": "Acuan dasar rata-rata 7 hari sebelumnya"
+        },
+        {
+            "model": "Random Forest Regressor",
+            "tipe": "Machine Learning Regressor",
+            "mae": 6.86,
+            "rmse": 9.13,
+            "mape_persen": 68.05,
+            "keterangan": "Kandidat model berbasis fitur lag & kalender"
+        },
+        {
+            "model": "Gradient Boosting Regressor",
+            "tipe": "Machine Learning Regressor",
+            "mae": 7.29,
+            "rmse": 10.26,
+            "mape_persen": 83.35,
+            "keterangan": "Kandidat model berbasis fitur lag & kalender"
+        }
+    ],
+    "forecast_7_hari_mendatang": [
+        {
+            "tanggal": "2026-11-15",
+            "hari": "Minggu",
+            "tipe_hari": "Weekend",
+            "prediksi_porsi": 8,
+            "estimasi_batas_bawah": 1,
+            "estimasi_batas_atas": 18
+        },
+        {
+            "tanggal": "2026-11-16",
+            "hari": "Senin",
+            "tipe_hari": "Weekday",
+            "prediksi_porsi": 11,
+            "estimasi_batas_bawah": 1,
+            "estimasi_batas_atas": 21
+        },
+        {
+            "tanggal": "2026-11-17",
+            "hari": "Selasa",
+            "tipe_hari": "Weekday",
+            "prediksi_porsi": 8,
+            "estimasi_batas_bawah": 1,
+            "estimasi_batas_atas": 18
+        },
+        {
+            "tanggal": "2026-11-18",
+            "hari": "Rabu",
+            "tipe_hari": "Weekday",
+            "prediksi_porsi": 9,
+            "estimasi_batas_bawah": 1,
+            "estimasi_batas_atas": 19
+        },
+        {
+            "tanggal": "2026-11-19",
+            "hari": "Kamis",
+            "tipe_hari": "Weekday",
+            "prediksi_porsi": 12,
+            "estimasi_batas_bawah": 2,
+            "estimasi_batas_atas": 22
+        },
+        {
+            "tanggal": "2026-11-20",
+            "hari": "Jumat",
+            "tipe_hari": "Weekend",
+            "prediksi_porsi": 8,
+            "estimasi_batas_bawah": 1,
+            "estimasi_batas_atas": 18
+        },
+        {
+            "tanggal": "2026-11-21",
+            "hari": "Sabtu",
+            "tipe_hari": "Weekend",
+            "prediksi_porsi": 7,
+            "estimasi_batas_bawah": 1,
+            "estimasi_batas_atas": 17
+        }
+    ]
+}
