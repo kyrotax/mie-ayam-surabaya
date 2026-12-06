@@ -30,6 +30,7 @@ from app.pipeline.feedback_staging import (
 )
 from app.pipeline.gemini_fallback import maybe_apply_gemini_fallback
 from app.pipeline.postprocess import postprocess_extraction
+from app.pipeline.recommendation_service import generate_weekly_recommendations
 from app.pipeline.vision_extract import run_vision_extraction
 from app.schemas.order import (
     CatalogSyncItem,
@@ -44,6 +45,8 @@ from app.schemas.order import (
     FeedbackStagingSubmitResponse,
     FeedbackStagingSummaryResponse,
     OcrRecapResponse,
+    RecommendationRequest,
+    RecommendationResponse,
     ReloadModelRequest,
     ReloadModelResponse,
 )
@@ -492,3 +495,35 @@ async def ai_chat(payload: ChatRequest):
         escalate_to_owner=escalate,
         sources=sources,
     )
+
+
+@router.post(
+    "/recommendations",
+    response_model=RecommendationResponse,
+    dependencies=[Depends(verify_api_key)],
+)
+async def ai_recommendations(payload: RecommendationRequest):
+    """
+    Menghasilkan insight rekomendasi bisnis mingguan dari recommendation_engine.py
+    dengan suplai forecast internal dari forecasting_engine.py + forecast_model_best.joblib.
+    """
+    try:
+        result = await run_in_threadpool(
+            generate_weekly_recommendations,
+            [o.model_dump() for o in payload.orders],
+            [c.model_dump() for c in payload.chats],
+            payload.periode_hari,
+            payload.max_insights,
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Artefak model/modul rekomendasi tidak ditemukan: {exc}",
+        ) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Gagal menghasilkan rekomendasi bisnis: {exc}",
+        ) from exc
+
+    return RecommendationResponse(**result)
