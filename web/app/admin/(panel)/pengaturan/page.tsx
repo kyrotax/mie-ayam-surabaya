@@ -6,6 +6,7 @@ import {
   Lock,
   MessageSquare,
   ScanLine,
+  Settings,
   ShieldCheck,
   Store,
   UserRound,
@@ -68,10 +69,20 @@ export default async function SettingsPage() {
 
   return (
     <div className="max-w-5xl space-y-6 pb-8">
-      <PageHeader
-        title="Pengaturan"
-        description="Kelola akun pengelola, konten halaman publik, dan konfigurasi kurasi OCR dalam satu tempat."
-      />
+      <section className="flex flex-col gap-5 pt-2 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#C8101A]">
+            <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Konfigurasi panel</span>
+          </div>
+          <h1 className="text-[30px] font-semibold leading-none tracking-[-0.05em] text-[#1F1514] sm:text-[36px]">
+            Pengaturan
+          </h1>
+          <p className="mt-2 max-w-xl text-[13px] leading-5 text-[#635552]">
+            Kelola akun pengelola, konten halaman publik, dan konfigurasi kurasi OCR dalam satu tempat.
+          </p>
+        </div>
+      </section>
 
       {/* Kartu Ringkasan Akun Aktif */}
       <section
@@ -125,9 +136,9 @@ export default async function SettingsPage() {
               <Link
                 key={href}
                 href={href}
-                className="group flex items-start gap-4 p-5 transition-colors hover:bg-[#FAF7F5] focus-visible:outline-offset-[-3px]"
+                className="group flex items-start gap-4 p-5 transition-all duration-150 hover:-translate-y-0.5 hover:bg-[#FAF7F5] hover:shadow-[0_10px_24px_rgba(46,31,21,0.06)] focus-visible:outline-offset-[-3px]"
               >
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[13px] bg-[#FDECEB] text-[#C8101A] transition-colors group-hover:bg-[#C8101A] group-hover:text-white">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#FDECEB] text-[#C8101A] transition-colors group-hover:bg-[#C8101A] group-hover:text-white">
                   <Icon className="h-5 w-5" strokeWidth={1.8} aria-hidden="true" />
                 </span>
                 <div className="min-w-0 flex-1">
@@ -155,9 +166,9 @@ export default async function SettingsPage() {
                 <Link
                   key={href}
                   href={href}
-                  className="flex min-h-[92px] flex-col justify-between rounded-[16px] border border-[#DED8D1] bg-white p-4 transition-colors hover:border-[#C8101A] hover:bg-[#FAF7F5]"
+                  className="flex min-h-[92px] flex-col justify-between rounded-[16px] border border-[#DED8D1] bg-white p-4 transition-all duration-150 hover:-translate-y-0.5 hover:border-[#C8101A] hover:bg-[#FAF7F5] hover:shadow-[0_10px_24px_rgba(46,31,21,0.06)]"
                 >
-                  <span className="flex h-8 w-8 items-center justify-center rounded-[9px] bg-[#FAF7F5] text-[#C8101A]">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#FDECEB] text-[#C8101A]">
                     <Icon className="h-4 w-4" strokeWidth={1.8} aria-hidden="true" />
                   </span>
                   <div className="mt-3">

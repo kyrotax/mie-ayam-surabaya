@@ -287,10 +287,20 @@ export default function AdminChatbotPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Chatbot & Asisten Pelanggan"
-        description="Pantau riwayat percakapan nyata, tindak lanjuti keluhan yang dieskalasi ke pemilik, serta atur template auto-reply."
-      />
+      <section className="flex flex-col gap-5 pt-2 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#C8101A]">
+            <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Asisten &amp; WhatsApp</span>
+          </div>
+          <h1 className="text-[30px] font-semibold leading-none tracking-[-0.05em] text-[#1F1514] sm:text-[36px]">
+            Pesan otomatis
+          </h1>
+          <p className="mt-2 max-w-xl text-[13px] leading-5 text-[#635552]">
+            Pantau riwayat percakapan nyata, tindak lanjuti keluhan yang dieskalasi ke pemilik, serta atur template auto-reply.
+          </p>
+        </div>
+      </section>
 
       {/* Escalation Alert */}
       {escalatedOpenCount > 0 && (
@@ -318,23 +328,24 @@ export default function AdminChatbotPage() {
         </div>
       )}
 
-      <div className="flex w-full gap-1 overflow-x-auto rounded-[14px] border border-[#DED8D1] bg-white p-1.5 sm:w-fit shadow-[0_4px_14px_rgba(46,31,21,0.03)]">
+      <div className="flex w-full gap-1.5 overflow-x-auto border-b border-[#DED8D1] bg-transparent pb-0">
         {([
           { id: "logs", label: `Log percakapan (${totalLogCount})`, icon: Clock },
           { id: "autoreply", label: "Saat warung tutup", icon: MessageSquare },
           { id: "faq", label: "Jawaban umum", icon: HelpCircle },
         ] as const).map((tab) => {
           const Icon = tab.icon;
+          const isActive = activeTab === tab.id;
           return (
             <button
               key={tab.id}
               type="button"
-              aria-pressed={activeTab === tab.id}
+              aria-pressed={isActive}
               onClick={() => setActiveTab(tab.id)}
-              className={`flex min-h-10 shrink-0 items-center gap-2 rounded-[10px] px-4 text-xs font-semibold transition-colors ${
-                activeTab === tab.id
-                  ? "admin-pill-gradient text-white shadow-xs"
-                  : "text-[#635552] hover:bg-[#FAF7F5] hover:text-[#1F1514]"
+              className={`relative flex min-h-11 shrink-0 items-center gap-2 rounded-t-[11px] px-4 text-xs font-semibold transition-all ${
+                isActive
+                  ? "border-b-2 border-[#C8101A] bg-white text-[#A30D15] shadow-[0_-2px_10px_rgba(46,31,21,0.03)]"
+                  : "text-[#635552] hover:bg-white/60 hover:text-[#1F1514]"
               }`}
             >
               <Icon className="w-4 h-4" aria-hidden="true" />
@@ -349,7 +360,7 @@ export default function AdminChatbotPage() {
         <div className="space-y-4">
           {/* Filter Controls */}
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 rounded-[16px] border border-[#DED8D1] bg-white p-3.5 shadow-[0_4px_14px_rgba(46,31,21,0.03)]">
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="inline-flex flex-wrap items-center gap-1 rounded-[12px] border border-[#E5DFD8] bg-[#FAF7F5] p-1">
               {(
                 [
                   { id: "all", label: "Semua" },
@@ -362,10 +373,10 @@ export default function AdminChatbotPage() {
                   key={item.id}
                   type="button"
                   onClick={() => setStatusFilter(item.id)}
-                  className={`min-h-[40px] px-3.5 py-2 rounded-[10px] text-xs font-semibold border transition ${
+                  className={`min-h-9 px-3.5 py-1.5 rounded-[9px] text-xs font-semibold transition-all ${
                     statusFilter === item.id
-                      ? "bg-[#2A0709] text-white border-[#2A0709]"
-                      : "bg-[#FAF7F5] text-[#51463E] border-[#E5DFD8] hover:border-[#C8101A]/40 hover:text-[#1F1514]"
+                      ? "admin-pill-gradient text-white shadow-xs"
+                      : "text-[#51463E] hover:bg-white/80 hover:text-[#1F1514]"
                   }`}
                 >
                   {item.label}
@@ -428,11 +439,14 @@ export default function AdminChatbotPage() {
               </button>
             </div>
           ) : logs.length === 0 ? (
-            <div className="p-8 rounded-2xl border border-[#3B2416]/10 bg-white text-center space-y-3">
-              <p className="text-sm font-bold text-[#3B2416]">
-                Belum ada log percakapan yang cocok dengan filter ini.
+            <div className="rounded-[20px] border border-[#DED8D1] bg-white px-6 py-14 text-center shadow-[0_6px_18px_rgba(46,31,21,0.03)]">
+              <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-[#FDECEB] text-[#C8101A] ring-8 ring-[#FDECEB]/45">
+                <MessageSquare className="h-7 w-7" aria-hidden="true" />
+              </div>
+              <p className="text-base font-semibold tracking-[-0.02em] text-[#1F1514]">
+                Belum ada log percakapan yang cocok dengan filter ini
               </p>
-              <p className="text-xs text-[#6B5240] max-w-md mx-auto">
+              <p className="mx-auto mt-2 max-w-md text-xs leading-5 text-[#635552]">
                 Percakapan baru akan tercatat otomatis saat pelanggan mengirim pesan melalui widget chat di beranda atau webhook WhatsApp.
               </p>
               {(statusFilter !== "all" || intentFilter !== "all") && (
@@ -442,7 +456,7 @@ export default function AdminChatbotPage() {
                     setStatusFilter("all");
                     setIntentFilter("all");
                   }}
-                  className="min-h-[44px] px-4 py-2 rounded-xl border border-[#3B2416]/20 text-xs font-semibold text-[#3B2416] hover:bg-[#FAF8F5]"
+                  className="mt-5 inline-flex min-h-11 items-center rounded-[11px] border border-[#D4CBC2] bg-white px-5 text-xs font-semibold text-[#1F1514] transition-colors hover:border-[#C8101A] hover:bg-[#FAF7F5] hover:text-[#A30D15]"
                 >
                   Tampilkan Semua Log
                 </button>

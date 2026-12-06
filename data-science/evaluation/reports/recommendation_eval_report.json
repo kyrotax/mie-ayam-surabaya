@@ -1,0 +1,311 @@
+{
+    "evaluated_at": "2026-12-06T12:18:58.106367",
+    "total_scenarios": 4,
+    "passed": 4,
+    "results": [
+        {
+            "scenario": "high_demand_scenario",
+            "status": "PASS",
+            "expected_primary_category": "high_demand",
+            "actual_primary_category": "high_demand",
+            "detected_categories": [
+                "high_demand",
+                "revenue_increase",
+                "low_performing_menu",
+                "peak_hour_operations"
+            ],
+            "sample_dashboard_response": {
+                "status": "success",
+                "message": "Analisis insight berhasil dilakukan.",
+                "metadata": {
+                    "periode_hari": 7,
+                    "jumlah_insight": 4,
+                    "generated_at": "2026-12-06T12:18:58.082829"
+                },
+                "data": [
+                    {
+                        "id": "INS-7-001",
+                        "kategori": "high_demand",
+                        "prioritas": "tinggi",
+                        "judul": "Permintaan Penjualan Lebih Tinggi",
+                        "deskripsi": "Penjualan aktual mencapai 875 porsi, lebih tinggi 36.72% dari forecast sebesar 640 porsi.",
+                        "dampak": "Persediaan bahan baku dan kapasitas produksi berpotensi tidak mencukupi.",
+                        "rekomendasi": [
+                            "Evaluasi kebutuhan bahan baku harian (mie, ayam, pangsit, bakso).",
+                            "Sesuaikan kapasitas produksi dengan permintaan aktual.",
+                            "Monitor penjualan harian dan akurasi forecast."
+                        ],
+                        "metrik": {
+                            "total_porsi": 875,
+                            "total_prediksi": 640,
+                            "selisih_porsi": 235,
+                            "persentase_selisih": 36.72,
+                            "mae_harian": 33.57,
+                            "mape_persen": 26.71
+                        }
+                    },
+                    {
+                        "id": "INS-7-002",
+                        "kategori": "revenue_increase",
+                        "prioritas": "tinggi",
+                        "judul": "Pendapatan Mengalami Peningkatan",
+                        "deskripsi": "Pendapatan periode terbaru mencapai Rp16,800,000, meningkat 60.0% dibanding periode sebelumnya (Rp10,500,000).",
+                        "dampak": "Peningkatan pendapatan menunjukkan pertumbuhan volume transaksi atau nilai belanja rata-rata pelanggan.",
+                        "rekomendasi": [
+                            "Evaluasi faktor atau menu pendorong peningkatan penjualan.",
+                            "Pastikan kapasitas produksi dan stok bahan utama tetap aman.",
+                            "Pertahankan konsistensi layanan pada jam ramai."
+                        ],
+                        "metrik": {
+                            "pendapatan_terbaru": 16800000,
+                            "pendapatan_sebelumnya": 10500000,
+                            "perubahan_persen": 60.0
+                        }
+                    },
+                    {
+                        "id": "INS-7-003",
+                        "kategori": "low_performing_menu",
+                        "prioritas": "sedang",
+                        "judul": "Menu Mie Ayam Komplit Perlu Evaluasi",
+                        "deskripsi": "Menu Mie Ayam Komplit (Makanan) terjual sebanyak 45 porsi, berada di bawah 70% rata-rata penjualan kategori (97.5 porsi).",
+                        "dampak": "Perputaran bahan baku khusus menu tersebut berpotensi lebih lambat dibanding menu utama lainnya.",
+                        "rekomendasi": [
+                            "Buat paket bundling hemat 'Mie Ayam Komplit + Es Teh' untuk mendongkrak minat beli. (Pola keranjang tertinggi saat ini: Es Teh + Mie Ayam Bakso pada 25.0% nota).",
+                            "Tampilkan menu sebagai rekomendasi kasir atau banner promo.",
+                            "Sesuaikan porsi stok bahan khusus agar tidak berlebih."
+                        ],
+                        "metrik": {
+                            "nama_menu": "Mie Ayam Komplit",
+                            "kategori_menu": "Makanan",
+                            "jumlah_terjual": 45,
+                            "rata_rata_menu": 97.5,
+                            "rekomendasi_pasangan": "Es Teh"
+                        }
+                    },
+                    {
+                        "id": "INS-7-004",
+                        "kategori": "peak_hour_operations",
+                        "prioritas": "sedang",
+                        "judul": "Kesiapan Operasional Jam Sibuk (12.00 WIB)",
+                        "deskripsi": "Pukul 12.00 WIB (Lunch Peak (11.00–14.59 WIB)) merupakan jam pemesanan terpadat dengan total 6 transaksi dalam 7 hari terakhir.",
+                        "dampak": "Antrean pesanan berpotensi menumpuk jika persiapan bahan dan kuah belum siap sebelum jam puncak.",
+                        "rekomendasi": [
+                            "Selesaikan persiapan mie, kuah, dan topping minimal 30 menit sebelum pukul 12.00 WIB.",
+                            "Pastikan kesiapan kru dapur dan kasir pada jam puncak."
+                        ],
+                        "metrik": {
+                            "jam_puncak_wib": 12,
+                            "shift_operasional": "Lunch Peak (11.00–14.59 WIB)",
+                            "jumlah_transaksi_jam_puncak": 6
+                        }
+                    }
+                ]
+            }
+        },
+        {
+            "scenario": "low_demand_scenario",
+            "status": "PASS",
+            "expected_primary_category": "low_demand",
+            "actual_primary_category": "low_demand",
+            "detected_categories": [
+                "revenue_decrease",
+                "low_demand",
+                "low_performing_menu",
+                "peak_hour_operations"
+            ],
+            "sample_dashboard_response": {
+                "status": "success",
+                "message": "Analisis insight berhasil dilakukan.",
+                "metadata": {
+                    "periode_hari": 7,
+                    "jumlah_insight": 4,
+                    "generated_at": "2026-12-06T12:18:58.094744"
+                },
+                "data": [
+                    {
+                        "id": "INS-7-001",
+                        "kategori": "revenue_decrease",
+                        "prioritas": "tinggi",
+                        "judul": "Pendapatan Mengalami Penurunan",
+                        "deskripsi": "Pendapatan periode terbaru mencapai Rp7,050,000, turun 49.6% dibanding periode sebelumnya (Rp14,000,000).",
+                        "dampak": "Penurunan pendapatan dapat memengaruhi arus kas dan efisiensi operasional harian.",
+                        "rekomendasi": [
+                            "Evaluasi menu dengan penurunan penjualan terbesar.",
+                            "Aktifkan promo paket hemat atau bundling makan + minum.",
+                            "Tinjau hari dengan transaksi terendah."
+                        ],
+                        "metrik": {
+                            "pendapatan_terbaru": 7050000,
+                            "pendapatan_sebelumnya": 14000000,
+                            "perubahan_persen": -49.64
+                        }
+                    },
+                    {
+                        "id": "INS-7-002",
+                        "kategori": "low_demand",
+                        "prioritas": "sedang",
+                        "judul": "Permintaan Penjualan Lebih Rendah",
+                        "deskripsi": "Penjualan aktual mencapai 380 porsi, lebih rendah 44.12% dari forecast sebesar 680 porsi.",
+                        "dampak": "Produksi berlebih dan penumpukan bahan baku berpotensi meningkatkan risiko food waste.",
+                        "rekomendasi": [
+                            "Evaluasi jumlah produksi adonan dan topping harian.",
+                            "Sesuaikan pembelian bahan baku segar agar tidak menumpuk.",
+                            "Identifikasi hari dengan penjualan rendah untuk penawaran promo."
+                        ],
+                        "metrik": {
+                            "total_porsi": 380,
+                            "total_prediksi": 680,
+                            "selisih_porsi": -300,
+                            "persentase_selisih": -44.12,
+                            "mae_harian": 42.86,
+                            "mape_persen": 81.04
+                        }
+                    },
+                    {
+                        "id": "INS-7-003",
+                        "kategori": "low_performing_menu",
+                        "prioritas": "sedang",
+                        "judul": "Menu Mie Ayam Komplit Perlu Evaluasi",
+                        "deskripsi": "Menu Mie Ayam Komplit (Makanan) terjual sebanyak 45 porsi, berada di bawah 70% rata-rata penjualan kategori (97.5 porsi).",
+                        "dampak": "Perputaran bahan baku khusus menu tersebut berpotensi lebih lambat dibanding menu utama lainnya.",
+                        "rekomendasi": [
+                            "Buat paket bundling hemat 'Mie Ayam Komplit + Es Teh' untuk mendongkrak minat beli. (Pola keranjang tertinggi saat ini: Es Teh + Mie Ayam Bakso pada 25.0% nota).",
+                            "Tampilkan menu sebagai rekomendasi kasir atau banner promo.",
+                            "Sesuaikan porsi stok bahan khusus agar tidak berlebih."
+                        ],
+                        "metrik": {
+                            "nama_menu": "Mie Ayam Komplit",
+                            "kategori_menu": "Makanan",
+                            "jumlah_terjual": 45,
+                            "rata_rata_menu": 97.5,
+                            "rekomendasi_pasangan": "Es Teh"
+                        }
+                    },
+                    {
+                        "id": "INS-7-004",
+                        "kategori": "peak_hour_operations",
+                        "prioritas": "sedang",
+                        "judul": "Kesiapan Operasional Jam Sibuk (12.00 WIB)",
+                        "deskripsi": "Pukul 12.00 WIB (Lunch Peak (11.00–14.59 WIB)) merupakan jam pemesanan terpadat dengan total 6 transaksi dalam 7 hari terakhir.",
+                        "dampak": "Antrean pesanan berpotensi menumpuk jika persiapan bahan dan kuah belum siap sebelum jam puncak.",
+                        "rekomendasi": [
+                            "Selesaikan persiapan mie, kuah, dan topping minimal 30 menit sebelum pukul 12.00 WIB.",
+                            "Pastikan kesiapan kru dapur dan kasir pada jam puncak."
+                        ],
+                        "metrik": {
+                            "jam_puncak_wib": 12,
+                            "shift_operasional": "Lunch Peak (11.00–14.59 WIB)",
+                            "jumlah_transaksi_jam_puncak": 6
+                        }
+                    }
+                ]
+            }
+        },
+        {
+            "scenario": "stable_demand_scenario",
+            "status": "PASS",
+            "expected_primary_category": "stable_demand",
+            "actual_primary_category": "stable_demand",
+            "detected_categories": [
+                "low_performing_menu",
+                "peak_hour_operations",
+                "closed_hours_chat_opportunity",
+                "stable_demand"
+            ],
+            "sample_dashboard_response": {
+                "status": "success",
+                "message": "Analisis insight berhasil dilakukan.",
+                "metadata": {
+                    "periode_hari": 7,
+                    "jumlah_insight": 4,
+                    "generated_at": "2026-12-06T12:18:58.106017"
+                },
+                "data": [
+                    {
+                        "id": "INS-7-001",
+                        "kategori": "low_performing_menu",
+                        "prioritas": "sedang",
+                        "judul": "Menu Mie Ayam Komplit Perlu Evaluasi",
+                        "deskripsi": "Menu Mie Ayam Komplit (Makanan) terjual sebanyak 45 porsi, berada di bawah 70% rata-rata penjualan kategori (97.5 porsi).",
+                        "dampak": "Perputaran bahan baku khusus menu tersebut berpotensi lebih lambat dibanding menu utama lainnya.",
+                        "rekomendasi": [
+                            "Buat paket bundling hemat 'Mie Ayam Komplit + Es Teh' untuk mendongkrak minat beli. (Pola keranjang tertinggi saat ini: Es Teh + Mie Ayam Bakso pada 25.0% nota).",
+                            "Tampilkan menu sebagai rekomendasi kasir atau banner promo.",
+                            "Sesuaikan porsi stok bahan khusus agar tidak berlebih."
+                        ],
+                        "metrik": {
+                            "nama_menu": "Mie Ayam Komplit",
+                            "kategori_menu": "Makanan",
+                            "jumlah_terjual": 45,
+                            "rata_rata_menu": 97.5,
+                            "rekomendasi_pasangan": "Es Teh"
+                        }
+                    },
+                    {
+                        "id": "INS-7-002",
+                        "kategori": "peak_hour_operations",
+                        "prioritas": "sedang",
+                        "judul": "Kesiapan Operasional Jam Sibuk (12.00 WIB)",
+                        "deskripsi": "Pukul 12.00 WIB (Lunch Peak (11.00–14.59 WIB)) merupakan jam pemesanan terpadat dengan total 6 transaksi dalam 7 hari terakhir.",
+                        "dampak": "Antrean pesanan berpotensi menumpuk jika persiapan bahan dan kuah belum siap sebelum jam puncak.",
+                        "rekomendasi": [
+                            "Selesaikan persiapan mie, kuah, dan topping minimal 30 menit sebelum pukul 12.00 WIB.",
+                            "Pastikan kesiapan kru dapur dan kasir pada jam puncak."
+                        ],
+                        "metrik": {
+                            "jam_puncak_wib": 12,
+                            "shift_operasional": "Lunch Peak (11.00–14.59 WIB)",
+                            "jumlah_transaksi_jam_puncak": 6
+                        }
+                    },
+                    {
+                        "id": "INS-7-003",
+                        "kategori": "closed_hours_chat_opportunity",
+                        "prioritas": "sedang",
+                        "judul": "Peluang Pesanan dari Chat Saat Warung Tutup",
+                        "deskripsi": "Tercatat 6 pesan pelanggan masuk saat warung tutup dalam 7 hari terakhir.",
+                        "dampak": "Potensi pesanan berisiko hilang jika pelanggan tidak langsung mendapat informasi jam buka atau opsi pemesanan untuk hari berikutnya.",
+                        "rekomendasi": [
+                            "Aktifkan pesan otomatis (auto-reply) jadwal buka warung dan katalog menu.",
+                            "Sediakan formulir pre-order untuk pengiriman/pengambilan keesokan harinya."
+                        ],
+                        "metrik": {
+                            "pesan_saat_tutup": 6,
+                            "total_pesan_periode": 8
+                        }
+                    },
+                    {
+                        "id": "INS-7-004",
+                        "kategori": "stable_demand",
+                        "prioritas": "rendah",
+                        "judul": "Permintaan Penjualan Relatif Stabil",
+                        "deskripsi": "Penjualan aktual mencapai 705 porsi dengan forecast 700 porsi. Selisih permintaan masih berada dalam batas toleransi (±15%).",
+                        "dampak": "Perencanaan produksi dan pembelian bahan baku dapat mengikuti pola saat ini.",
+                        "rekomendasi": [
+                            "Pertahankan kapasitas produksi harian sesuai target forecast.",
+                            "Evaluasi akurasi forecast secara berkala."
+                        ],
+                        "metrik": {
+                            "total_porsi": 705,
+                            "total_prediksi": 700,
+                            "selisih_porsi": 5,
+                            "persentase_selisih": 0.71,
+                            "mae_harian": 2.14,
+                            "mape_persen": 2.11
+                        }
+                    }
+                ]
+            }
+        },
+        {
+            "scenario": "empty_data_scenario",
+            "status": "PASS",
+            "expected_primary_category": "data_tidak_tersedia",
+            "actual_primary_category": "data_tidak_tersedia",
+            "detected_categories": [
+                "data_tidak_tersedia"
+            ],
+            "sample_dashboard_response": null
+        }
+    ]
+}

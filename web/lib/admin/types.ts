@@ -221,6 +221,12 @@ export type Testimonial = {
   name: string;
   content: string;
   rating?: number;
+  origin?: string;
+};
+
+export type SitePerkItem = {
+  title: string;
+  description: string;
 };
 
 export type SiteContent = {
@@ -237,6 +243,35 @@ export type SiteContent = {
   mapsEmbedUrl: string;
   gallery: GalleryItem[];
   testimonials: Testimonial[];
+  // Extended Company Profile customization fields
+  themeAccent?: string;
+  logoUrl?: string;
+  heroTitleLine1?: string;
+  heroTitleLine2?: string;
+  heroImageUrl?: string;
+  heroRatingScore?: string;
+  heroRatingCount?: string;
+  heroHoursLabel?: string;
+  heroCtaMenu?: string;
+  heroCtaWa?: string;
+  storyImages?: string[];
+  perksHeading?: string;
+  perksSubheading?: string;
+  perkItems?: SitePerkItem[];
+  menuHeading?: string;
+  menuSubheading?: string;
+  igHighlightUrl?: string;
+  orderWaTitle?: string;
+  orderWaDesc?: string;
+  orderGfTitle?: string;
+  orderGfDesc?: string;
+  gofoodUrl?: string;
+  tiktok?: string;
+  tiktokUrl?: string;
+  openDaysLabel?: string;
+  openHoursLabel?: string;
+  closedDayLabel?: string;
+  serviceTags?: string[];
 };
 
 export type SessionUser = {
@@ -246,5 +281,29 @@ export type SessionUser = {
   email: string;
   role: Role;
   exp: number;
+};
+
+export type RecommendationPriority = "tinggi" | "sedang" | "rendah" | string;
+
+export type BusinessRecommendationItem = {
+  id: string;
+  kategori: string;
+  prioritas: RecommendationPriority;
+  judul: string;
+  deskripsi: string;
+  dampak: string;
+  rekomendasi: string[];
+  metrik: Record<string, string | number | null | undefined>;
+};
+
+export type BusinessRecommendationResponse = {
+  status: string;
+  message: string;
+  metadata: {
+    periode_hari: number;
+    jumlah_insight: number;
+    generated_at: string;
+  };
+  data: BusinessRecommendationItem[];
 };
 

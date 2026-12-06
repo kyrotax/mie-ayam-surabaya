@@ -240,3 +240,28 @@ NEXT_PUBLIC_SHOW_DEMO_CREDENTIALS=false
 ### 4. Cara Menguji Simulasi AI Ekstraksi Catatan
 - **Alur Sukses & Review**: Ambil foto atau unggah gambar apa pun di `/admin/pesanan/baru`. AI akan memproses secara bertahap dan memunculkan hasil ekstraksi dengan tingkat keyakinan (confidence) dan pemetaan menu otomatis.
 - **Memicu Job Gagal**: Unggah berkas gambar dengan nama yang memuat kata `gagal` (contoh: `catatan-gagal.jpg` atau `gagal_foto.png`). Sistem akan menyimulasikan kegagalan OCR (karena buram/kontras rendah) dan menampilkan `ErrorState` beserta opsi "Foto Ulang" dan "Input Manual".
+
+---
+
+## Evaluasi Model Forecasting & Recommendation Engine
+
+Modul forecasting (`data-science/analytics/forecasting_engine.py`) berjalan secara internal di balik layar menggunakan artefak `data-science/models/forecast_model_best.joblib` untuk menyuplai proyeksi permintaan harian ke `recommendation_engine.py`, yang menghasilkan insight bisnis mingguan terstruktur ke pop-up rekomendasi di Dashboard Admin.
+
+### Perbandingan Model Forecasting (Out-of-Sample 7 Hari Terakhir)
+Sumber lengkap: `data-science/evaluation/reports/forecasting_evaluation_report.md` (Temporal Holdout Split, bebas *data leakage*).
+
+| Nama Model / Konfigurasi | Tipe | MAE (Porsi) | RMSE (Porsi) | MAPE (%) | Keterangan |
+| :--- | :--- | :---: | :---: | :---: | :--- |
+| **Ridge Regression** | Machine Learning Regressor | **5.43** | **7.69** | **33.08%** | Model ML Terpilih (MAE Terendah) |
+| Baseline (7-Day Moving Average) | Statistical Baseline | 6.71 | 8.71 | 54.38% | Acuan dasar rata-rata 7 hari sebelumnya |
+| Random Forest Regressor | Machine Learning Regressor | 6.86 | 9.13 | 68.05% | Kandidat model berbasis fitur lag & kalender |
+| Gradient Boosting Regressor | Machine Learning Regressor | 7.29 | 10.26 | 83.35% | Kandidat model berbasis fitur lag & kalender |
+
+### Cara Menjalankan Recommendation Engine
+1. **Via Endpoint FastAPI (`ml/`)**:
+   - Pastikan dependensi terpasang (`pip install -r ml/requirements.txt`, termasuk `pandas`, `scikit-learn`, `joblib`).
+   - Jalankan FastAPI service (`uvicorn app.main:app --port 8000` dari folder `ml/`), lalu kirim `POST /api/v1/ai/recommendations` (atau buka Dashboard Admin `/admin` yang memanggil proxy `/api/recommendations`).
+2. **Evaluasi Skenario Rule Engine Secara Mandiri**:
+   ```bash
+   python data-science/evaluation/evaluate_recommendation.py
+   ```

@@ -142,8 +142,31 @@ export default function HomePage() {
   };
 
   // Pre-build story word spans with deterministic stagger indices
+  const storyImages = siteData.storyImages || [
+    "/images/galeri-warung/1.jpg",
+    "/images/mie-ayam-pangsit.png",
+    "/images/mie-ayam-komplit.png",
+  ];
+  const customStoryText = siteData.copy?.tentang?.p1;
+  const activeStoryTokens: Array<{ type: "text"; text: string } | { type: "pic"; src: string }> =
+    customStoryText &&
+    customStoryText !==
+      "Bagi kami, semangkuk mie yang enak kuncinya ada di kesegaran bahan. Setiap pagi kami membuat mie sendiri dari adonan segar tanpa bahan pengawet, sehingga tekstur kenyalnya pas, lembut di lidah, dan selalu fresh saat disajikan ke meja kamu."
+      ? [
+          { type: "text", text: `${customStoryText} ` },
+          { type: "pic", src: storyImages[0] || "/images/galeri-warung/1.jpg" },
+          ...(siteData.copy?.tentang?.p2
+            ? [{ type: "text" as const, text: ` ${siteData.copy.tentang.p2}` }]
+            : []),
+        ]
+      : STORY_TOKENS.map((tok, i) => {
+          if (tok.type !== "pic") return tok;
+          const picIdx = i === 1 ? 0 : i === 3 ? 1 : 2;
+          return { type: "pic", src: storyImages[picIdx] || tok.src };
+        });
+
   let wordIndex = 0;
-  const renderedStory = STORY_TOKENS.map((tok, tIdx) => {
+  const renderedStory = activeStoryTokens.map((tok, tIdx) => {
     if (tok.type === "pic") {
       const idx = wordIndex++;
       return (
@@ -183,7 +206,9 @@ export default function HomePage() {
     `Halo ${siteData.brandName}, saya ingin memesan.`
   )}`;
 
-  const igHighlightUrl = "https://www.instagram.com/stories/highlights/18547028014076242/";
+  const igHighlightUrl =
+    siteData.igHighlightUrl ||
+    "https://www.instagram.com/stories/highlights/18547028014076242/";
 
   const gallerySlides = useMemo(() => {
     const fallback = [
@@ -228,7 +253,7 @@ export default function HomePage() {
         caption: "Bakso sapi kenyal",
       },
     ];
-    const items = siteData.galeri.length >= 4 ? siteData.galeri : fallback;
+    const items = siteData.galeri.length > 0 ? siteData.galeri : fallback;
     const tileClasses = ["g1", "g2", "g3", "g4"];
     const slides: Array<Array<{ cls: string; src: string; alt: string; caption: string }>> = [];
     for (let i = 0; i < items.length; i += 4) {
@@ -268,20 +293,34 @@ export default function HomePage() {
     }
   };
 
+  const themeStyle = siteData.theme?.red
+    ? ({
+        "--red": siteData.theme.red,
+        "--red-hot": siteData.theme.redHot || siteData.theme.red,
+        "--maroon": siteData.theme.maroon || "#5a0a0e",
+      } as React.CSSProperties)
+    : undefined;
+
+  const perkItems = siteData.perksSection?.items;
+  const perksHeading = siteData.perksSection?.heading || "Kenapa memilih mie kami";
+  const perksSubheading =
+    siteData.perksSection?.subheading ||
+    "Bahan segar, dapur terbuka yang bersih, dan harga yang ramah di kantong.";
+
   return (
-    <div ref={rootRef}>
+    <div ref={rootRef} style={themeStyle}>
       {/* ── HERO ── */}
       <section className="hero">
         <h1 className="hero__word">
-          <span>Mie</span>
-          <span>Ayam</span>
+          <span>{siteData.heroVisual?.titleLine1 || "Mie"}</span>
+          <span>{siteData.heroVisual?.titleLine2 || "Ayam"}</span>
         </h1>
         <div className="hero__visual">
           <div className="hero__glow" aria-hidden="true" />
           <img
             ref={bowlRef}
             className="hero__bowl"
-            src="/images/mangkokmi.png"
+            src={siteData.heroVisual?.bowlImage || "/images/mangkokmi.png"}
             alt="Semangkuk mie ayam dengan pangsit goreng, sawi, dan timun"
             width={640}
             height={640}
@@ -290,28 +329,29 @@ export default function HomePage() {
         </div>
         <div className="hero__sides">
           <p className="hero__l">
-            <b>5.0</b>{" "}
+            <b>{siteData.heroVisual?.ratingScore || "5.0"}</b>{" "}
             <span className="hero__stars" aria-hidden="true">
               ★★★★★
             </span>
             <br />
-            23 ulasan Google Maps
+            {siteData.heroVisual?.ratingLabel || "23 ulasan Google Maps"}
           </p>
           <p className={`hero__r ${siteData.statusBuka ? "" : "is-off"}`}>
             <b>{siteData.statusBuka ? "Buka" : "Tutup"}</b>
             <br />
             {siteData.statusBuka
-              ? "Selasa–Minggu, 13.00–habis"
+              ? siteData.heroVisual?.hoursLabel || "Selasa–Minggu, 13.00–habis"
               : siteData.statusBukaNote || "Tutup sementara"}
           </p>
         </div>
         <div className="hero__foot">
           <p>
-            Mie ayam oriental khas Sidoarjo. Mie digiling segar tiap pagi, kuah kaldu sapi gurih murni.
+            {siteData.copy?.hero?.subteks ||
+              "Mie ayam oriental khas Sidoarjo. Mie digiling segar tiap pagi, kuah kaldu sapi gurih murni."}
           </p>
           <div className="row-flex">
             <a className="pill pill--white" href="#menu">
-              Lihat menu
+              {siteData.copy?.hero?.ctaMenu || "Lihat menu"}
             </a>
             <a
               className="pill pill--ghost"
@@ -319,7 +359,7 @@ export default function HomePage() {
               target="_blank"
               rel="noopener noreferrer"
             >
-              Pesan via WhatsApp
+              {siteData.copy?.hero?.ctaWa || "Pesan via WhatsApp"}
             </a>
           </div>
         </div>
@@ -367,8 +407,8 @@ export default function HomePage() {
       <section className="sec perks" id="keunggulan">
         <div className="wrap perks__grid">
           <div className="perks__head" data-r="">
-            <h2>Kenapa memilih mie kami</h2>
-            <p>Bahan segar, dapur terbuka yang bersih, dan harga yang ramah di kantong.</p>
+            <h2>{perksHeading}</h2>
+            <p>{perksSubheading}</p>
           </div>
 
           <ul className="perks__list" data-stagger>
@@ -389,8 +429,8 @@ export default function HomePage() {
                   <path d="M8 7c0-2 2-2 2-4M14 7c0-2 2-2 2-4" />
                 </svg>
               </span>
-              <h3>Mie giling segar</h3>
-              <p>Dibuat sendiri setiap pagi tanpa pengawet, jadi kenyal alami.</p>
+              <h3>{perkItems?.[0]?.title || "Mie giling segar"}</h3>
+              <p>{perkItems?.[0]?.description || "Dibuat sendiri setiap pagi tanpa pengawet, jadi kenyal alami."}</p>
             </li>
 
             <li data-r="">
@@ -409,8 +449,8 @@ export default function HomePage() {
                   <path d="M12 3s6 6.2 6 10.5a6 6 0 0 1-12 0C6 9.2 12 3 12 3z" />
                 </svg>
               </span>
-              <h3>Kuah kaldu gurih</h3>
-              <p>Kaldu sapi murni dimasak perlahan bersama rempah.</p>
+              <h3>{perkItems?.[1]?.title || "Kuah kaldu gurih"}</h3>
+              <p>{perkItems?.[1]?.description || "Kaldu sapi murni dimasak perlahan bersama rempah."}</p>
             </li>
 
             <li data-r="">
@@ -430,8 +470,8 @@ export default function HomePage() {
                   <path d="M3 13l9 5 9-5" />
                 </svg>
               </span>
-              <h3>Topping melimpah</h3>
-              <p>Ayam berbumbu rempah dengan cita rasa khas oriental.</p>
+              <h3>{perkItems?.[2]?.title || "Topping melimpah"}</h3>
+              <p>{perkItems?.[2]?.description || "Ayam berbumbu rempah dengan cita rasa khas oriental."}</p>
             </li>
 
             <li data-r="">
@@ -451,8 +491,8 @@ export default function HomePage() {
                   <path d="M8.5 12l2.5 2.5 5-5" />
                 </svg>
               </span>
-              <h3>Halal dan terjangkau</h3>
-              <p>Bahan terjamin halal, diolah di dapur terbuka. Mulai Rp5.000.</p>
+              <h3>{perkItems?.[3]?.title || "Halal dan terjangkau"}</h3>
+              <p>{perkItems?.[3]?.description || "Bahan terjamin halal, diolah di dapur terbuka. Mulai Rp5.000."}</p>
             </li>
           </ul>
         </div>
@@ -462,8 +502,8 @@ export default function HomePage() {
       <section className="sec menu" id="menu">
         <div className="wrap">
           <div className="sh" data-r="">
-            <h2>Menu favorit</h2>
-            <p>Dibuat segar tiap pagi. Tambahkan ke pesanan, lalu kirim lewat WhatsApp.</p>
+            <h2>{siteData.copy?.menu?.heading || "Menu favorit"}</h2>
+            <p>{siteData.copy?.menu?.subheading || "Dibuat segar tiap pagi. Tambahkan ke pesanan, lalu kirim lewat WhatsApp."}</p>
           </div>
 
           <div className="tabs" role="tablist" aria-label="Kategori menu" data-r="">
@@ -686,9 +726,10 @@ export default function HomePage() {
           rel="noopener noreferrer"
         >
           <span className="order__tag">WhatsApp · {siteData.kontak.waDisplay}</span>
-          <h2>Makan di tempat atau bungkus</h2>
+          <h2>{siteData.orderSection?.waTitle || "Makan di tempat atau bungkus"}</h2>
           <p>
-            Chat WhatsApp, sebut menu dan jam datang. Pesananmu dibuat fresh dan siap saat kamu tiba tanpa antre lama.
+            {siteData.orderSection?.waDesc ||
+              "Chat WhatsApp, sebut menu dan jam datang. Pesananmu dibuat fresh dan siap saat kamu tiba tanpa antre lama."}
           </p>
           <span className="go">
             Pesan lewat WhatsApp <i aria-hidden="true">↗</i>
@@ -709,9 +750,10 @@ export default function HomePage() {
             <img src="/images/gofood-icon.png" alt="" width={18} height={18} />
             <span>GoFood · Taman Pinang</span>
           </span>
-          <h2>Diantar kurir ke rumah</h2>
+          <h2>{siteData.orderSection?.gfTitle || "Diantar kurir ke rumah"}</h2>
           <p>
-            Cari Mie Ayam Surabaya, Taman Pinang di GoFood, lalu pantau pengantarannya real-time sampai depan rumah.
+            {siteData.orderSection?.gfDesc ||
+              "Cari Mie Ayam Surabaya, Taman Pinang di GoFood, lalu pantau pengantarannya real-time sampai depan rumah."}
           </p>
           <span className="go">
             Buka menu di GoFood <i aria-hidden="true">↗</i>
@@ -724,11 +766,11 @@ export default function HomePage() {
         <section className="sec rev" id="ulasan">
           <div className="wrap rev__grid">
             <div className="rev__side" data-r="left">
-              <p className="rev__score">5.0</p>
+              <p className="rev__score">{siteData.heroVisual?.ratingScore || "5.0"}</p>
               <p className="stars" aria-hidden="true">
                 ★★★★★
               </p>
-              <p className="rev__src">23 ulasan di Google Maps</p>
+              <p className="rev__src">{siteData.heroVisual?.ratingLabel || "23 ulasan di Google Maps"}</p>
               <div className="row-flex">
                 <button
                   type="button"
@@ -779,19 +821,25 @@ export default function HomePage() {
                 <h3>Jam operasional & layanan</h3>
                 <ul className="hrs">
                   <li className="on">
-                    <span>Selasa – Minggu</span>
-                    <b>13.00 – habis</b>
+                    <span>{siteData.lokasiSection?.openDaysLabel || "Selasa – Minggu"}</span>
+                    <b>{siteData.lokasiSection?.openHoursLabel || "13.00 – habis"}</b>
                   </li>
                   <li>
-                    <span>Senin</span>
+                    <span>{siteData.lokasiSection?.closedDayLabel || "Senin"}</span>
                     <b className="off">Libur</b>
                   </li>
                 </ul>
                 <div className="svc-list">
-                  <span>Makan di tempat</span>
-                  <span>Bungkus</span>
-                  <span>GoFood</span>
-                  <span>Parkir luas</span>
+                  {(
+                    siteData.lokasiSection?.serviceTags || [
+                      "Makan di tempat",
+                      "Bungkus",
+                      "GoFood",
+                      "Parkir luas",
+                    ]
+                  ).map((tag, i) => (
+                    <span key={i}>{tag}</span>
+                  ))}
                 </div>
                 <p className="note">
                   Datang lebih awal atau pesan via WhatsApp untuk memastikan porsi masih tersedia.

@@ -256,19 +256,27 @@ export default function AdminPesananBaruPage() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 pb-8">
-      <PageHeader
-        title="Catat pesanan"
-        description="Unggah atau potret catatan pesanan kasir, periksa hasil pembacaan, lalu simpan ke riwayat."
-        action={
-          <Link
-            href="/admin/pesanan/manual/review"
-            className="inline-flex min-h-11 items-center gap-2 rounded-[12px] border border-[#D4CBC2] bg-white px-4 text-xs font-semibold text-[#1F1514] shadow-[0_2px_8px_rgba(31,21,20,0.04)] transition-colors hover:border-[#C8101A] hover:bg-[#FAF7F5] hover:text-[#A30D15]"
-          >
-            <FileEdit className="h-4 w-4 text-[#635552]" aria-hidden="true" />
-            <span>Input manual tanpa foto</span>
-          </Link>
-        }
-      />
+      <section className="flex flex-col gap-5 pt-2 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#C8101A]">
+            <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Input catatan kasir</span>
+          </div>
+          <h1 className="text-[30px] font-semibold leading-none tracking-[-0.05em] text-[#1F1514] sm:text-[36px]">
+            Catat pesanan
+          </h1>
+          <p className="mt-2 max-w-xl text-[13px] leading-5 text-[#635552]">
+            Unggah atau potret catatan pesanan kasir, periksa hasil pembacaan, lalu simpan ke riwayat.
+          </p>
+        </div>
+        <Link
+          href="/admin/pesanan/manual/review"
+          className="inline-flex min-h-11 items-center gap-2 self-start rounded-[12px] border border-[#D4CBC2] bg-white px-4 text-xs font-semibold text-[#1F1514] shadow-[0_2px_8px_rgba(31,21,20,0.04)] transition-colors hover:border-[#C8101A] hover:bg-[#FAF7F5] hover:text-[#A30D15] sm:self-auto"
+        >
+          <FileEdit className="h-4 w-4 text-[#635552]" aria-hidden="true" />
+          <span>Input manual tanpa foto</span>
+        </Link>
+      </section>
 
       {errorMessage && (
         <div
@@ -321,40 +329,59 @@ export default function AdminPesananBaruPage() {
                   setIsDragging(false);
                   if (e.dataTransfer.files?.[0]) handleFileChange(e.dataTransfer.files[0]);
                 }}
-                className={`flex min-h-[380px] flex-col items-center justify-center rounded-[22px] border-2 border-dashed p-8 text-center transition-colors sm:p-12 ${
-                  isDragging
-                    ? "border-[#C8101A] bg-[#FDECEB]/45"
-                    : "border-[#CFC6BC] bg-white hover:border-[#C8101A]/70 hover:bg-[#FAF7F5]/60"
-                }`}
+                className="overflow-hidden rounded-[22px] border border-[#D7CEC4] bg-[#FFF9F0] shadow-[0_14px_40px_rgba(57,38,26,0.07)]"
               >
-                <div className="admin-hero-gradient mb-5 flex h-16 w-16 items-center justify-center rounded-[18px] text-white shadow-[0_12px_26px_-8px_rgba(200,16,26,0.5)]">
-                  <Camera className="h-8 w-8" aria-hidden="true" />
+                <div className="admin-hero-gradient relative overflow-hidden px-6 py-5 text-white sm:px-7">
+                  <div className="pointer-events-none absolute -right-10 -top-6 h-32 w-48 rotate-[-12deg] opacity-55" aria-hidden="true">
+                    <span className="absolute left-0 top-2 h-14 w-48 rounded-[50%] border-t-2 border-[#F5B53C]" />
+                    <span className="absolute left-4 top-8 h-14 w-48 rounded-[50%] border-t-2 border-[#F5B53C]" />
+                  </div>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#FFF3D6]">
+                    Pemindai Nota Otomatis
+                  </p>
+                  <h2 className="mt-1 text-xl font-semibold tracking-[-0.03em] sm:text-2xl">
+                    Unggah foto catatan kasir
+                  </h2>
                 </div>
-                <h2 className="text-lg font-semibold tracking-[-0.025em] text-[#1F1514] sm:text-xl">
-                  {isDragging ? "Lepaskan foto nota di sini" : "Ambil foto atau tarik file catatan"}
-                </h2>
-                <p className="mt-2 max-w-sm text-xs leading-5 text-[#635552]">
-                  Mendukung foto kamera langsung, JPG, PNG, WebP, atau HEIC dengan ukuran maksimal 10 MB.
-                </p>
 
-                <div className="mt-7 flex w-full max-w-sm flex-col gap-3 sm:flex-row">
-                  <button
-                    type="button"
-                    onClick={() => cameraInputRef.current?.click()}
-                    className="admin-pill-gradient inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-[12px] px-4 text-xs font-semibold text-white shadow-[0_10px_24px_-8px_rgba(200,16,26,0.48)] transition-opacity hover:opacity-95"
+                <div className="p-5 sm:p-6">
+                  <div
+                    className={`flex min-h-[300px] flex-col items-center justify-center rounded-[18px] border-[2.5px] border-dashed p-7 text-center transition-all sm:p-10 ${
+                      isDragging
+                        ? "border-[#C8101A] bg-[#FDECEB]/60 scale-[0.995]"
+                        : "border-[#C8B9AB] bg-white hover:border-[#C8101A]/75 hover:bg-[#FAF7F5]/60"
+                    }`}
                   >
-                    <Camera className="h-4 w-4" aria-hidden="true" />
-                    <span>Ambil foto</span>
-                  </button>
+                    <div className="admin-hero-gradient mb-5 flex h-20 w-20 items-center justify-center rounded-[22px] text-white shadow-[0_14px_30px_-8px_rgba(200,16,26,0.52)]">
+                      <Camera className="h-10 w-10" aria-hidden="true" />
+                    </div>
+                    <h3 className="text-lg font-semibold tracking-[-0.025em] text-[#1F1514] sm:text-xl">
+                      {isDragging ? "Lepaskan foto nota di sini" : "Ambil foto atau tarik file catatan"}
+                    </h3>
+                    <p className="mt-2 max-w-sm text-xs leading-5 text-[#635552]">
+                      Mendukung foto kamera langsung, JPG, PNG, WebP, atau HEIC dengan ukuran maksimal 10 MB.
+                    </p>
 
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-[12px] border border-[#CFC7BF] bg-white px-4 text-xs font-semibold text-[#1F1514] transition-colors hover:border-[#C8101A] hover:bg-[#FAF7F5] hover:text-[#A30D15]"
-                  >
-                    <Upload className="h-4 w-4" aria-hidden="true" />
-                    <span>Pilih berkas</span>
-                  </button>
+                    <div className="mt-7 flex w-full max-w-sm flex-col gap-3 sm:flex-row">
+                      <button
+                        type="button"
+                        onClick={() => cameraInputRef.current?.click()}
+                        className="admin-pill-gradient inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-[12px] px-4 text-xs font-semibold text-white shadow-[0_10px_24px_-8px_rgba(200,16,26,0.48)] transition-opacity hover:opacity-95"
+                      >
+                        <Camera className="h-4 w-4" aria-hidden="true" />
+                        <span>Ambil foto</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-[12px] border border-[#CFC7BF] bg-white px-4 text-xs font-semibold text-[#1F1514] transition-colors hover:border-[#C8101A] hover:bg-[#FAF7F5] hover:text-[#A30D15]"
+                      >
+                        <Upload className="h-4 w-4" aria-hidden="true" />
+                        <span>Pilih berkas</span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
 
                 <input
@@ -453,7 +480,7 @@ export default function AdminPesananBaruPage() {
 
           {/* Kolom Kanan: Panduan Foto & Referensi Singkatan */}
           <aside className="lg:col-span-5 space-y-4">
-            <div className="space-y-4 rounded-[22px] border border-[#DED8D1] bg-white p-6 shadow-[0_6px_18px_rgba(46,31,21,0.03)]">
+            <div className="space-y-4 rounded-[22px] border border-[#DED8D1] border-l-4 border-l-[#C8101A] bg-white p-6 shadow-[0_6px_18px_rgba(46,31,21,0.03)]">
               <div className="border-b border-[#ECE6DF] pb-3">
                 <h2 className="text-base font-semibold tracking-[-0.02em] text-[#1F1514]">
                   Agar catatan mudah terbaca

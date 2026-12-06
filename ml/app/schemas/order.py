@@ -267,3 +267,70 @@ class ChatResponse(BaseModel):
     reply: str
     escalate_to_owner: bool = False
     sources: List[str] = Field(default_factory=list)
+
+
+class RecommendationOrderItemInput(BaseModel):
+    """Item pesanan dalam payload rekomendasi bisnis."""
+
+    name: str
+    qty: int = Field(default=1, ge=0)
+    price: Optional[float] = None
+    subtotal: Optional[float] = None
+
+
+class RecommendationOrderInput(BaseModel):
+    """Ringkasan transaksi pesanan untuk analisis rekomendasi mingguan."""
+
+    id: Optional[str] = None
+    orderNumber: Optional[str] = None
+    createdAt: str
+    total: Optional[float] = 0
+    source: Optional[str] = "kasir"
+    status: Optional[str] = "terkonfirmasi"
+    items: List[RecommendationOrderItemInput] = Field(default_factory=list)
+
+
+class RecommendationChatInput(BaseModel):
+    """Log chat pelanggan opsional untuk rule peluang pesan saat warung tutup."""
+
+    timestamp: str
+    storeStatusAtTime: str = "buka"
+
+
+class RecommendationRequest(BaseModel):
+    """Request body untuk endpoint POST /api/v1/ai/recommendations."""
+
+    periode_hari: int = Field(default=7, ge=1, le=90)
+    max_insights: int = Field(default=3, ge=1, le=10)
+    orders: List[RecommendationOrderInput] = Field(default_factory=list)
+    chats: List[RecommendationChatInput] = Field(default_factory=list)
+
+
+class RecommendationInsightItem(BaseModel):
+    """Satu item insight bisnis sesuai DATA_DICTIONARY_RECOMMENDATION.md."""
+
+    id: str
+    kategori: str
+    prioritas: str
+    judul: str
+    deskripsi: str
+    dampak: str
+    rekomendasi: List[str] = Field(default_factory=list)
+    metrik: dict = Field(default_factory=dict)
+
+
+class RecommendationMetadata(BaseModel):
+    """Metadata response rekomendasi bisnis."""
+
+    periode_hari: int
+    jumlah_insight: int
+    generated_at: str
+
+
+class RecommendationResponse(BaseModel):
+    """Response endpoint POST /api/v1/ai/recommendations."""
+
+    status: str = "success"
+    message: str
+    metadata: RecommendationMetadata
+    data: List[RecommendationInsightItem] = Field(default_factory=list)
