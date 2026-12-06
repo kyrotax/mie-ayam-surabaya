@@ -104,84 +104,84 @@
     }
   },
   "intent": {
-    "total_samples": 1188,
-    "train_samples": 950,
-    "test_samples": 238,
+    "total_samples": 1196,
+    "train_samples": 956,
+    "test_samples": 240,
     "full_distribution": {
       "keluhan": 228,
       "oot": 253,
-      "operasional": 231,
+      "operasional": 239,
       "pemesanan": 234,
       "tanya_produk": 242
     },
     "train_distribution": {
       "keluhan": 182,
       "oot": 202,
-      "operasional": 185,
+      "operasional": 191,
       "pemesanan": 187,
       "tanya_produk": 194
     },
     "test_distribution": {
       "keluhan": 46,
       "oot": 51,
-      "operasional": 46,
+      "operasional": 48,
       "pemesanan": 47,
       "tanya_produk": 48
     },
     "candidates": [
       {
         "name": "Word TF-IDF + Logistic Regression (C=2.0, balanced)",
-        "cv_macro_f1_mean": 0.9080718625744095,
-        "cv_macro_f1_std": 0.007129064707877464,
-        "test_accuracy": 0.9117647058823529,
-        "test_macro_f1": 0.9123990643011943,
-        "test_weighted_f1": 0.9115131400478743
+        "cv_macro_f1_mean": 0.9061027742634721,
+        "cv_macro_f1_std": 0.0119105046646794,
+        "test_accuracy": 0.9166666666666666,
+        "test_macro_f1": 0.9169750682933462,
+        "test_weighted_f1": 0.9163269201451981
       },
       {
         "name": "Word TF-IDF + Calibrated Linear SVM (C=1.0, balanced)",
-        "cv_macro_f1_mean": 0.9289390736679822,
-        "cv_macro_f1_std": 0.01049577724664783,
-        "test_accuracy": 0.9369747899159664,
-        "test_macro_f1": 0.9373465323745147,
-        "test_weighted_f1": 0.9367216794954075
+        "cv_macro_f1_mean": 0.9269783290525633,
+        "cv_macro_f1_std": 0.00297093334046984,
+        "test_accuracy": 0.9291666666666667,
+        "test_macro_f1": 0.9295677797719974,
+        "test_weighted_f1": 0.9288856295318558
       },
       {
         "name": "Word+Char TF-IDF + Logistic Regression (C=2.0, balanced)",
-        "cv_macro_f1_mean": 0.9278803759227261,
-        "cv_macro_f1_std": 0.018460361117201732,
-        "test_accuracy": 0.9285714285714286,
-        "test_macro_f1": 0.9288439516352239,
-        "test_weighted_f1": 0.9282230164425107
+        "cv_macro_f1_mean": 0.9272174287200265,
+        "cv_macro_f1_std": 0.011252215589336815,
+        "test_accuracy": 0.9291666666666667,
+        "test_macro_f1": 0.9294879401041873,
+        "test_weighted_f1": 0.928764371738039
       },
       {
         "name": "Word+Char TF-IDF + Calibrated Linear SVM (C=0.5, balanced)",
-        "cv_macro_f1_mean": 0.9340955408240825,
-        "cv_macro_f1_std": 0.01342504090932887,
-        "test_accuracy": 0.9453781512605042,
-        "test_macro_f1": 0.9456036655211915,
-        "test_weighted_f1": 0.9447878945392589
+        "cv_macro_f1_mean": 0.9272257691318793,
+        "cv_macro_f1_std": 0.007055912810414887,
+        "test_accuracy": 0.9458333333333333,
+        "test_macro_f1": 0.946011953772697,
+        "test_weighted_f1": 0.9452267304049992
       },
       {
         "name": "Word+Char TF-IDF + Calibrated Linear SVM (C=1.0, balanced)",
-        "cv_macro_f1_mean": 0.9383325770842117,
-        "cv_macro_f1_std": 0.009926599013617268,
-        "test_accuracy": 0.9495798319327731,
-        "test_macro_f1": 0.9497182243997596,
-        "test_weighted_f1": 0.9489887932308783
+        "cv_macro_f1_mean": 0.9303404808399618,
+        "cv_macro_f1_std": 0.0068785356244263525,
+        "test_accuracy": 0.95,
+        "test_macro_f1": 0.950051557733093,
+        "test_weighted_f1": 0.9493999977317318
       },
       {
         "name": "Word+Char TF-IDF + Calibrated Linear SVM (C=2.0, balanced)",
-        "cv_macro_f1_mean": 0.9415756384285009,
-        "cv_macro_f1_std": 0.008896016864311065,
-        "test_accuracy": 0.9495798319327731,
-        "test_macro_f1": 0.9497182243997596,
-        "test_weighted_f1": 0.9489887932308783
+        "cv_macro_f1_mean": 0.9366445101843096,
+        "cv_macro_f1_std": 0.006672659828978673,
+        "test_accuracy": 0.95,
+        "test_macro_f1": 0.950051557733093,
+        "test_weighted_f1": 0.9493999977317318
       }
     ],
     "selected_model": "Word+Char TF-IDF + Calibrated Linear SVM (C=2.0, balanced)",
-    "selected_test_accuracy": 0.94958,
-    "selected_test_macro_f1": 0.949718,
-    "selected_test_weighted_f1": 0.948989,
+    "selected_test_accuracy": 0.95,
+    "selected_test_macro_f1": 0.950052,
+    "selected_test_weighted_f1": 0.9494,
     "per_class": {
       "keluhan": {
         "precision": 1.0,
@@ -196,10 +196,10 @@
         "support": 51
       },
       "operasional": {
-        "precision": 0.92,
+        "precision": 0.923077,
         "recall": 1.0,
-        "f1_score": 0.958333,
-        "support": 46
+        "f1_score": 0.96,
+        "support": 48
       },
       "pemesanan": {
         "precision": 0.92,

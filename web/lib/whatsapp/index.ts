@@ -851,14 +851,12 @@ export async function handleIncomingChat(
       );
     }
     const storeName = profile?.name || siteConfig.brandName;
-    const wa = profile?.whatsappNumber || siteConfig.kontak.wa;
+    const mapsUrl = profile?.mapsUrl || siteConfig.kontak.mapsLink;
     botReply =
-      platform === "whatsapp"
-        ? `Mohon maaf banget atas ketidaknyamanannya ya kak di ${storeName}. ` +
-          `Keluhan kakak sudah kami catat, pemilik warung akan segera menindaklanjuti dan membalas langsung di chat ini.`
-        : `Mohon maaf banget atas ketidaknyamanannya ya kak di ${storeName}. ` +
-          `Keluhan kakak sudah kami catat untuk langsung dicek oleh pengelola warung. ` +
-          `Kakak juga bisa langsung hubungi owner lewat WhatsApp di wa.me/${wa}.`;
+      `Mohon maaf banget atas ketidaknyamanannya ya kak di ${storeName}. ` +
+      `Keluhan atau masukan kakak sudah kami catat untuk langsung dicek oleh pengelola warung. ` +
+      `Kakak juga bisa memberikan ulasan atau saran langsung lewat Google Maps kami agar pelayanan warung terus membaik.\n` +
+      `Google Maps: ${mapsUrl}`;
   } else if (intent === "pemesanan") {
     const ctx = await loadLiveStoreGrounding();
     const status = ctx.isOpenNow
