@@ -1,103 +1,183 @@
-# Mie Ayam Surabaya ML Service (FastAPI + Custom OCR & Intent Chatbot)
+# Mie Ayam Surabaya ML Service (FastAPI + Custom OCR, Intent Chatbot, & Recommendation Engine)
 
-Layanan ML/AI terpadu berbasis FastAPI untuk ekstraksi nota tulisan tangan (Custom OCR CNN + OpenCV, dengan opsi fallback Gemini), pencocokan menu katalog resmi, active learning `feedback_staging`, serta klasifikasi 5 kelas intent chatbot dengan normalisasi dialek Suroboyoan.
+Layanan ML/AI terpadu berbasis FastAPI untuk ekstraksi nota tulisan tangan (Custom OCR 3-Stage Hybrid: MobileNetV2 + Menu Matcher + opsi fallback Gemini), active learning `feedback_staging`, klasifikasi 5 kelas intent chatbot dengan normalisasi dialek Suroboyoan, serta endpoint rekomendasi bisnis mingguan berbasis forecasting.
 
 ## Struktur Direktori `ml/`
 
-- `app/api/`: Router FastAPI (`/health`, `/extract`, `/match`, `/api/v1/ai/ocr-recap`, `/api/v1/ai/chat`, dll.).
-- `app/ocr/` & `app/pipeline/`: Custom OCR CNN, preprocessing kolom kiri, menu matcher, feedback staging, dan Gemini fallback.
+- `app/api/`: Router FastAPI (`app/main.py`):
+  - `GET /health` (`health.py`): status kesehatan service dan kesiapan model OCR & intent.
+  - `POST /extract` (`extract.py`): ekstraksi teks mentah nota via Custom OCR lokal (dengan `run_in_threadpool`).
+  - `POST /match` (`match.py`): pencocokan item hasil ekstraksi ke katalog menu resmi.
+  - `POST /api/v1/ai/ocr-recap` (`ai.py`): pipeline lengkap OCR 3-Stage Hybrid (lokal + matcher + opsi Gemini fallback).
+  - `POST /api/v1/ai/catalog/sync` (`ai.py`): sinkronisasi katalog menu & harga aktual dari `web/`.
+  - `POST / GET / PATCH /api/v1/ai/feedback-staging*` (`ai.py`): karantina & kurasi koreksi kasir untuk active learning.
+  - `POST /api/v1/ai/reload-model` (`ai.py`): hot-reload checkpoint `.pth` tanpa restart uvicorn.
+  - `POST /api/v1/ai/chat` (`ai.py`): klasifikasi 5 kelas intent chatbot + normalisasi dialek Suroboyoan.
+  - `POST /api/v1/ai/recommendations` (`ai.py`): insight bisnis mingguan dari `recommendation_service.py` (`data-science/analytics/` + `data-science/models/forecast_model_best.joblib`).
+- `app/ocr/` & `app/pipeline/`: Custom OCR CNN (`ocr_service.py`), preprocessing kolom kiri, menu matcher, `feedback_staging`, Gemini fallback, dan `recommendation_service.py`.
 - `app/classifier/`: Normalizer dialek Suroboyoan (`normalize.py`), service classifier 5 kelas (`intent_service.py`), dan artefak model (`intent_model_best.joblib`).
 - `scripts/`: Skrip utilitas & training (`train_intent.py`, `curate_feedback_staging.py`, `retrain_from_feedback.py`).
-- `tests/`: Pengujian unit dan integrasi (`test_api.py`, `test_intent_chat.py`, `test_modal_app.py`, `test_feedback_staging.py`, dll.).
+- `tests/`: Pengujian unit dan integrasi (`test_api.py`, `test_intent_chat.py`, `test_modal_app.py`, `test_feedback_staging.py`, `test_gemini_fallback.py`, `test_ocr_pipeline_regression.py`).
 
 Untuk melatih ulang model intent 5 kelas dari dataset gabungan `data-science/dataset/chat/intent_dataset.csv`:
 ```bash
 python ml/scripts/train_intent.py
 ```
 
-> [!NOTE]
-> **Rekomendasi Deploy Gratis:** Karena Hugging Face Spaces kini mewajibkan paket PRO untuk Docker/Gradio dan pendaftaran Leapcell sedang bermasalah, jalur deploy gratis yang direkomendasikan adalah **Modal (`https://modal.com`)** dengan free tier **$0 / $1 kredit starter per bulan tanpa kartu kredit**. Konfigurasi serverless tersedia di [`modal_app.py`](modal_app.py), sementara [`Dockerfile`](Dockerfile) tetap dipertahankan sebagai opsi container/PaaS berbayar (Railway, Koyeb, atau VPS).
+### Optimasi CPU Runtime & Dependensi Rekomendasi
+
+- **Optimasi Inferensi CPU (`app/ocr/ocr_service.py` & `app/api/extract.py`)**:
+  - **Batch Inference**: seluruh *crop* valid per nota dikumpulkan dan diinferensi sekaligus dalam batch (`_OCR_BATCH_SIZE = 64`), mengurangi overhead pemanggilan PyTorch berulang.
+  - **Deduplikasi Forward Pass**: setiap *crop* dideduplikasi berdasarkan key `(bbox, pad)` sebelum masuk batch tensor sehingga area yang sama tidak dihitung ulang.
+  - **Pembatasan Thread CPU**: `TORCH_NUM_THREADS=1` (default `1`), `torch.set_num_interop_threads(1)`, dan `cv2.setNumThreads(1)` menjaga performa tetap stabil dan hemat RAM/CPU pada container 1-vCPU tanpa perlu retrain model.
+  - **Non-blocking Threadpool**: endpoint `/extract` (`app/api/extract.py`) serta `/api/v1/ai/ocr-recap` dan `/api/v1/ai/recommendations` (`app/api/ai.py`) menjalankan inferensi sinkron di dalam `run_in_threadpool` agar event loop FastAPI tetap responsif.
+- **Dependensi & Artefak `/api/v1/ai/recommendations`**:
+  - `requirements.txt` menyertakan **`pandas>=2.2.0`** (bersama `scikit-learn` dan `joblib`) untuk agregasi transaksi & fitur lag forecasting.
+  - Pada lingkungan produksi (mis. RyHarPanel), pastikan folder `data-science/analytics/` (`forecasting_engine.py`, `recommendation_engine.py`) dan `data-science/models/` (`forecast_model_best.joblib`) ikut tersedia relatif di parent direktori `ml/`, karena `app/pipeline/recommendation_service.py` memuat kedua modul & model tersebut secara langsung.
 
 ---
 
-## 1. Deploy Gratis ke Modal (`modal.com`) — Direkomendasikan
+## 1. Deployment Produksi Utama: RyHarPanel (CPU Container) + Vercel
 
-Konfigurasi [`modal_app.py`](modal_app.py) menggunakan:
-- **App**: `mie-ayam-surabaya-ml`
-- **Persistent Volume**: `mie-ayam-ml-data` yang di-mount ke `/data` agar `feedback_staging/` dan `gemini_quota.db` tersimpan persisten di `/data/feedback_staging`
-- **Image ringan**: `python:3.12-slim` + PyTorch & TorchVision **CPU-only** + dependensi `requirements.txt` (tanpa CUDA wheels & `pytest`)
-- **Hemat kredit ($1/bulan free tier)**: `cpu=0.5`, `memory=1024` MB, `scaledown_window=60` detik (scale-to-zero saat idle), dan `@modal.concurrent(max_inputs=10)`
+Jalur produksi utama menjalankan service FastAPI ML secara persisten di container Python 3.12 CPU-only **RyHarPanel** (Pterodactyl) dan menghubungkannya ke frontend Next.js (`web/`) di **Vercel** (`https://mie-ayam-surabaya.vercel.app`).
 
-### Langkah 1 — Buat Secret di Modal Web
-Buka dashboard Modal (**Secrets -> Create new secret -> Custom**), beri nama **`mie-ayam-ml-secrets`**, lalu isi key-value berikut:
+### Langkah 1 — Unduh Source dari `main` Tanpa `git` (`curl` + `tar`)
 
-| Nama | Nilai / Keterangan |
+Container panel biasanya tidak menyertakan `git` dan memiliki kapasitas `/tmp` terbatas, sehingga direktori temporer diarahkan ke `/home/container/.tmp`:
+
+```bash
+cd /home/container
+mkdir -p /home/container/.tmp
+export TMPDIR=/home/container/.tmp
+
+curl -L https://github.com/kyrotax/mie-ayam-surabaya/archive/refs/heads/main.tar.gz -o /home/container/.tmp/repo.tar.gz
+tar -xzf /home/container/.tmp/repo.tar.gz --strip-components=1 -C /home/container \
+  mie-ayam-surabaya-main/ml \
+  mie-ayam-surabaya-main/data-science/dataset/chat \
+  mie-ayam-surabaya-main/data-science/analytics \
+  mie-ayam-surabaya-main/data-science/models
+rm -f /home/container/.tmp/repo.tar.gz
+```
+
+*(Untuk melakukan update kode ML dari branch `main`, cukup jalankan ulang perintah `curl` + `tar` di atas lalu restart container.)*
+
+### Langkah 2 — Install Dependencies CPU-Only + `pandas`
+
+Pasang PyTorch & TorchVision build **CPU-only** terlebih dahulu agar tidak mengunduh wheel CUDA berukuran besar, lalu pasang sisa dependensi dari `ml/requirements.txt` beserta `pandas`:
+
+```bash
+cd /home/container
+export TMPDIR=/home/container/.tmp
+python3 -m pip install --no-cache-dir --upgrade pip
+python3 -m pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu \
+  "torch>=2.2.0" "torchvision>=0.17.0"
+grep -vE '^(torch|torchvision)([<>=!~[:space:]]|$)' ml/requirements.txt > /home/container/.tmp/req-no-torch.txt
+python3 -m pip install --no-cache-dir -r /home/container/.tmp/req-no-torch.txt pandas
+rm -f /home/container/.tmp/req-no-torch.txt
+```
+
+### Langkah 3 — Konfigurasi `ml/.env`
+
+Buat file `/home/container/ml/.env` menggunakan nilai rahasia yang aman (jangan gunakan nilai asli di repository):
+
+| Variabel | Nilai / Keterangan |
 |---|---|
-| `ML_API_KEY` | Kunci rahasia acak panjang (harus **sama persis** dengan `ML_API_KEY` di Vercel) |
+| `ML_API_KEY` | `<ML_API_KEY>` *(kunci rahasia acak panjang, harus **sama persis** dengan `ML_API_KEY` di Vercel)* |
 | `REQUIRE_API_KEY` | `true` |
-| `GEMINI_API_KEY` | *(Opsional)* API Key Google Gemini untuk fallback nota dengan confidence rendah |
+| `AIR_MINERAL_PRICE` | `5000` |
+| `SYNC_CATALOG_FROM_PRISMA` | `false` |
+| `PORT` | `<PORT>` *(sesuai alokasi port container RyHarPanel)* |
+| `TORCH_NUM_THREADS` | `1` |
+| `FEEDBACK_STAGING_DIR` | `/home/container/ml/data/feedback_staging` |
+| `GEMINI_API_KEY` | `<GEMINI_API_KEY>` *(opsional; kosongkan jika hanya memakai Custom OCR lokal)* |
 | `ENABLE_GEMINI_FALLBACK` | `true` *(atau `false` jika tanpa `GEMINI_API_KEY`)* |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` |
 | `GEMINI_CONFIDENCE_THRESHOLD` | `0.80` |
 | `GEMINI_DAILY_MAX_CALLS` | `20` |
-| `GEMINI_TIMEOUT_SECONDS` | `30.0` |
-| `FEEDBACK_STAGING_DIR` | `/data/feedback_staging` |
+| `GEMINI_TIMEOUT_SECONDS` | `15.0` |
 
-### Langkah 2 — Deploy dari Folder `ml/`
-Jalankan perintah berikut dari direktori `ml/`:
+### Langkah 4 — Startup Script (`start.sh`)
+
+Buat `/home/container/start.sh` untuk membatasi thread BLAS/OpenMP/PyTorch pada container CPU dan menjalankan Uvicorn:
 
 ```bash
-cd ml
-pip install modal
-python -m modal setup
-python -m modal deploy modal_app.py
+#!/usr/bin/env bash
+set -e
+export TMPDIR=/home/container/.tmp
+export OMP_NUM_THREADS=1
+export MKL_NUM_THREADS=1
+export OPENBLAS_NUM_THREADS=1
+export TORCH_NUM_THREADS=1
+
+cd /home/container/ml
+exec python3 -m uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-8000}" --workers 1
 ```
 
-Setelah deploy selesai, Modal akan menampilkan URL publik ASGI berakhiran `modal.run`, misalnya:
-`https://<workspace>--mie-ayam-surabaya-ml-fastapi-app.modal.run`
-
-Verifikasi endpoint `/health`:
+Berikan izin eksekusi (`chmod +x /home/container/start.sh`), jalankan container, lalu verifikasi `/health`:
 ```bash
-curl https://<workspace>--mie-ayam-surabaya-ml-fastapi-app.modal.run/health
+curl http://<RYHARPANEL_HOST>:<PORT>/health
 ```
 
 > [!CAUTION]
-> **Jangan pernah** meng-commit atau mengunggah `.env`, `data/`, `app/ocr/backups/`, atau secret API key ke repository maupun environment publik.
+> **Jangan pernah** meng-commit atau mengunggah `.env`, `data/`, `app/ocr/backups/`, IP/port produksi pribadi, atau secret API key ke repository maupun environment publik.
 
 ---
 
-## 2. Menghubungkan `web/` di Vercel ke Modal
+## 2. Menghubungkan `web/` di Vercel ke ML Service
 
 Di **Vercel Project Settings -> Environment Variables** (untuk **`Root Directory = web`**), tambahkan / pastikan variabel berikut terpasang:
 
 | Nama | Nilai / Keterangan |
 |---|---|
-| `ML_SERVICE_URL` | URL `https://...modal.run` hasil `modal deploy` *(tanpa `/` di akhir)* |
-| `ML_API_KEY` | **Sama persis** dengan `ML_API_KEY` pada Secret `mie-ayam-ml-secrets` di Modal |
-| `GROQ_API_KEY` | API Key Groq untuk chatbot AI |
-| `CHATBOT_CATALOG_URL` | URL katalog chatbot (bila digunakan) |
-| `WHATSAPP_API_TOKEN` | Token integrasi WhatsApp |
-| `NEXT_PUBLIC_SUPABASE_URL` | URL project Supabase (`https://...supabase.co`) |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Publishable / anon key Supabase |
+| `ML_SERVICE_URL` | `http://<RYHARPANEL_HOST>:<PORT>` *(tanpa `/` di akhir)* |
+| `ML_API_KEY` | `<ML_API_KEY>` *(**sama persis** dengan `ML_API_KEY` di `ml/.env`)* |
+| `GROQ_API_KEY` | `<GROQ_API_KEY>` *(API Key Groq untuk Soft Conversational Pivot chatbot)* |
+| `GROQ_MODEL` | `openai/gpt-oss-20b` *(opsional)* |
+| `GEMINI_API_KEY` | `<GEMINI_API_KEY>` *(fallback LLM chatbot di `web/` bila Groq tidak tersedia)* |
+| `GEMINI_MODEL` | `gemini-4-hydrogen` *(opsional, default fallback Gemini di `web/`)* |
+| `CHATBOT_CATALOG_URL` | URL katalog chatbot *(opsional)* |
+| `WHATSAPP_API_TOKEN` | `<WHATSAPP_API_TOKEN>` *(token Bearer webhook WhatsApp)* |
+| `NEXT_PUBLIC_SUPABASE_URL` | `https://<PROJECT_REF>.supabase.co` |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | `<SUPABASE_PUBLISHABLE_KEY>` |
+| `NEXT_PUBLIC_APP_URL` | `https://mie-ayam-surabaya.vercel.app` |
+| `NEXT_PUBLIC_DUMMY_MODE` | `false` |
+| `NEXT_PUBLIC_SHOW_DEMO_CREDENTIALS` | `false` |
 
 Setelah menyimpan seluruh Environment Variables di Vercel, lakukan **Redeploy** pada project Vercel agar konfigurasi terbaru aktif.
 
-### Catatan Operasional Modal + Vercel
-- **Scale-to-Zero & Cold Start**: Container Modal otomatis turun ke 0 setelah `scaledown_window=60` detik tanpa traffic sehingga nyaris tidak memakan kredit saat idle; request pertama setelah idle dapat memakan waktu beberapa detik untuk cold start.
-- **Persistent Volume**: Data `feedback_staging` dan `gemini_quota.db` tersimpan di Modal Volume `mie-ayam-ml-data` (`/data/feedback_staging`), tidak hilang saat container scale-down.
-- **Katalog Menu di Vercel**: Jika `web/` berjalan di Vercel tanpa file SQLite `dev.db`, endpoint ekstraksi otomatis fallback ke katalog default `INITIAL_MENU` + `clientCatalog` dari browser tanpa error 500.
+### Catatan Operasional Produksi
+- **Katalog Menu di Vercel**: Endpoint `/api/orders/extract` mengambil katalog aktif dari Supabase `menu_items` dengan fallback otomatis ke katalog default `INITIAL_MENU` + `clientCatalog` dari browser tanpa membutuhkan SQLite `dev.db`.
+- **Alur Catat Pesanan**: Foto nota dari `/admin/pesanan/baru` dikirim ke `/api/orders/extract` -> `/api/v1/ai/ocr-recap`, sementara penyimpanan order ke Supabase tidak mengunggah foto nota ke Supabase Storage (`photo_url=null`).
 
 ---
 
-## 3. Opsi Alternatif: Docker / PaaS Berbayar (Railway / Koyeb / VPS)
+## 3. Opsi Alternatif: Modal (`modal_app.py`) & Docker (`Dockerfile`)
 
-[`Dockerfile`](Dockerfile) dan [`.dockerignore`](.dockerignore) tetap dipertahankan menggunakan **PyTorch & TorchVision CPU-only** (`python:3.12-slim`), berjalan sebagai non-root user (`uid=1000`), dan mendengarkan port dinamis `${PORT:-7860}`.
+### A. Modal (Serverless, [`modal_app.py`](modal_app.py))
+- **App**: `mie-ayam-surabaya-ml`
+- **Persistent Volume**: `mie-ayam-ml-data` di-mount ke `/data` agar `feedback_staging/` dan `gemini_quota.db` tersimpan di `/data/feedback_staging`.
+- **Image**: `python:3.12-slim` + PyTorch & TorchVision CPU-only, `cpu=0.5`, `memory=1024` MB, `scaledown_window=60` detik, `@modal.concurrent(max_inputs=10)`.
+- Buat Secret di Modal web bernama **`mie-ayam-ml-secrets`** (`ML_API_KEY`, `REQUIRE_API_KEY=true`, `TORCH_NUM_THREADS=1`, `GEMINI_API_KEY`, `ENABLE_GEMINI_FALLBACK=true`, `GEMINI_MODEL=gemini-3.5-flash-lite`, `GEMINI_CONFIDENCE_THRESHOLD=0.80`, `GEMINI_DAILY_MAX_CALLS=20`, `GEMINI_TIMEOUT_SECONDS=30.0`, `FEEDBACK_STAGING_DIR=/data/feedback_staging`), lalu deploy dari folder `ml/`:
+  ```bash
+  cd ml
+  pip install modal
+  python -m modal setup
+  python -m modal deploy modal_app.py
+  ```
+- Verifikasi endpoint `/health`:
+  ```bash
+  curl https://<workspace>--mie-ayam-surabaya-ml-fastapi-app.modal.run/health
+  ```
+- Jika memakai Modal, arahkan `ML_SERVICE_URL` di Vercel ke URL `https://...modal.run` tersebut.
 
-- **PaaS dengan `Root Directory` (Railway / Koyeb, RAM `>= 1–2 GB`)**: Sambungkan repo monorepo ini, atur **`Root Directory = ml`**, dan set Environment Variables (`ML_API_KEY`, `REQUIRE_API_KEY=true`, `GEMINI_*`, dll.).
+### B. Docker / PaaS CPU-only ([`Dockerfile`](Dockerfile))
+[`Dockerfile`](Dockerfile) dan [`.dockerignore`](.dockerignore) menggunakan **PyTorch & TorchVision CPU-only** (`python:3.12-slim`), berjalan sebagai non-root user (`uid=1000`), dan mendengarkan port dinamis `${PORT:-7860}`.
+
+- **PaaS dengan `Root Directory` (Railway / Koyeb / VPS)**: Sambungkan repo monorepo ini, atur **`Root Directory = ml`**, dan set Environment Variables (`ML_API_KEY`, `REQUIRE_API_KEY=true`, `TORCH_NUM_THREADS=1`, `GEMINI_*`, dll.).
 - **Menjalankan via Docker Lokal** (dari folder `ml/`):
   ```bash
   docker build -t mie-ayam-ml .
-  docker run --rm -p 8000:8000 -e PORT=8000 --env-file .env mie-ayam-ml
+  docker run --rm -p 8000:8000 -e PORT=8000 -e TORCH_NUM_THREADS=1 --env-file .env mie-ayam-ml
   ```
   Cek kesehatan container lokal:
   ```bash
