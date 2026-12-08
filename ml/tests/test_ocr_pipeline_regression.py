@@ -621,3 +621,113 @@ def test_close_right_price_after_short_code_on_downscaled_spiral_note():
         assert recap["grand_total"] == 70000
 
 
+def test_batch_extract_raw_rows_consistent_with_predict_crop_and_single_forward(monkeypatch):
+    """Batch inference pada extract_raw_rows() wajib hemat forward pass & konsisten dengan predict_crop()."""
+    import torch
+    from app.ocr.ocr_service import CustomOCRService, _LEGACY_TOKEN_MAP
+
+    monkeypatch.setenv("TORCH_NUM_THREADS", "1")
+    local_svc = CustomOCRService()
+    assert torch.get_num_threads() == 1
+    assert cv2.getNumThreads() == 1
+
+    blank = Image.new("RGB", (128, 64), color=(245, 245, 245))
+    assert local_svc._is_blank_pil_crop(blank) is True
+
+    note_bytes = _make_sample_note_image_bytes(
+        ["1 MA", "2 MP", "1 MB", "1 MK", "2 es teh", "3 air mineral"]
+    )
+
+    forward_batch_sizes = []
+    orig_forward = local_svc.model.forward
+
+    def _counting_forward(x, *args, **kwargs):
+        forward_batch_sizes.append(int(x.shape[0]))
+        return orig_forward(x, *args, **kwargs)
+
+    monkeypatch.setattr(local_svc.model, "forward", _counting_forward)
+    extracted = local_svc.extract_raw_rows(note_bytes, include_deskewed_image=True)
+
+    assert extracted["valid_image"] is True
+    assert len(extracted["items"]) == 6
+    assert len(forward_batch_sizes) == 1
+    assert forward_batch_sizes[0] > 1
+
+    deskewed_img = extracted["_deskewed_image"]
+    for item in extracted["items"]:
+        qty_bbox = item["qty_bbox"]
+        item_bbox = item["item_bbox"]
+        assert qty_bbox is not None and item_bbox is not None
+
+        qty_pil = local_svc._crop_bbox_pil(deskewed_img, qty_bbox, pad=3)
+        assert qty_pil is not None
+        assert local_svc._is_blank_pil_crop(qty_pil.convert("RGB")) is False
+        qty_lbl_raw, qty_conf_single = local_svc.predict_crop(
+            qty_pil, allowed_indices=local_svc._qty_indices
+        )
+        qty_lbl = _LEGACY_TOKEN_MAP.get(qty_lbl_raw, qty_lbl_raw)
+        assert qty_lbl == str(item["predicted_qty"])
+        assert round(float(qty_conf_single), 2) == item["qty_confidence"]
+
+        item_pil = local_svc._crop_bbox_pil(deskewed_img, item_bbox, pad=4)
+        assert item_pil is not None
+        item_lbl_raw, item_conf_single = local_svc.predict_crop(
+            item_pil, allowed_indices=local_svc._menu_indices
+        )
+        item_lbl = _LEGACY_TOKEN_MAP.get(item_lbl_raw, item_lbl_raw)
+        assert item_lbl == item["raw_text"].split(" ", 1)[1]
+        assert round(float(item_conf_single), 2) == item["item_confidence"]
+
+
+def test_extract_raw_rows_blank_corrupt_and_multi_row_receipt():
+    """extract_raw_rows() menangani input korup, gambar kosong, dan nota multi-baris secara konsisten."""
+    ocr = get_ocr_service()
+
+    corrupt = ocr.extract_raw_rows(b"not-an-image")
+    assert corrupt["valid_image"] is False
+    assert corrupt["items"] == []
+    assert corrupt["raw_text"] == ""
+    assert corrupt["perlu_tinjauan_manual"] is True
+
+    blank_img = np.full((640, 480, 3), 255, dtype=np.uint8)
+    blank_res = ocr.extract_raw_rows(_encode_jpg(blank_img))
+    assert blank_res["valid_image"] is True
+    assert blank_res["items"] == []
+    assert blank_res["raw_text"] == ""
+    assert blank_res["overall_confidence"] == 0.0
+    assert blank_res["perlu_tinjauan_manual"] is True
+
+    w, h = 720, 1080
+    receipt = np.full((h, w, 3), 236, dtype=np.uint8)
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    rows_text = [
+        ("1 MA", "20"),
+        ("2 MP", "50"),
+        ("1 MB", "25"),
+        ("1 MK", "30"),
+        ("2 es teh", "10"),
+        ("1 teh hangat", "5"),
+    ]
+    for idx, (left_txt, right_txt) in enumerate(rows_text):
+        y_pos = 150 + idx * 80
+        cv2.putText(receipt, left_txt, (90, y_pos), font, 0.95, (25, 25, 25), 2)
+        cv2.putText(receipt, right_txt, (520, y_pos), font, 0.95, (25, 25, 25), 2)
+
+    extracted = ocr.extract_raw_rows(_encode_jpg(receipt))
+    assert extracted["valid_image"] is True
+    assert len(extracted["items"]) == 6
+
+    recap = postprocess_extraction(extracted["items"], extracted["raw_text"], tanggal="2026-11-30")
+    assert [(it["menu_code"], it["qty"], it["matched"]) for it in recap["items"]] == [
+        ("MA", 1, True),
+        ("MP", 2, True),
+        ("MB", 1, True),
+        ("MK", 1, True),
+        ("es teh", 2, True),
+        ("teh hangat", 1, True),
+    ]
+    assert recap["grand_total"] == 140000
+    assert recap["perlu_tinjauan_manual"] is False
+
+
+

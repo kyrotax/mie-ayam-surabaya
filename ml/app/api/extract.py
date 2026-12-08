@@ -1,6 +1,7 @@
 """Endpoint modular Stage 1: ekstraksi teks mentah nota via Custom OCR lokal."""
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
 from app.core.auth import verify_api_key
 from app.pipeline.vision_extract import run_vision_extraction
 from app.schemas.order import ExtractResponse
@@ -21,7 +22,7 @@ async def extract_order(file: UploadFile = File(...)):
             detail="File gambar kosong.",
         )
 
-    result = run_vision_extraction(image_bytes)
+    result = await run_in_threadpool(run_vision_extraction, image_bytes)
     if not result.get("valid_image", True):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
