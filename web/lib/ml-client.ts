@@ -219,6 +219,23 @@ export async function callMlService<T = unknown>(
 
 export type ChatIntent = "tanya_produk" | "pemesanan" | "operasional" | "keluhan" | "oot";
 
+export interface RagHit {
+  chunk_id: string;
+  source: string;
+  title: string;
+  content: string;
+  score: number;
+  backend: string;
+}
+
+export interface RagRetrieveResponse {
+  status: string;
+  query: string;
+  vector_db: string;
+  embedding_backend: string;
+  hits: RagHit[];
+}
+
 export interface ChatIntentPrediction {
   intent: ChatIntent;
   confidence: number;
@@ -226,6 +243,8 @@ export interface ChatIntentPrediction {
   reply?: string;
   escalate_to_owner?: boolean;
   sources?: string[];
+  rag_backend?: string;
+  retrieved_chunks?: RagHit[];
 }
 
 interface MlChatApiResponse {
@@ -235,6 +254,8 @@ interface MlChatApiResponse {
   reply?: string;
   escalate_to_owner?: boolean;
   sources?: string[];
+  rag_backend?: string;
+  retrieved_chunks?: RagHit[];
 }
 
 function mapMlIntent(predictedIntent: string, escalateToOwner?: boolean): ChatIntent {
@@ -250,7 +271,10 @@ function mapMlIntent(predictedIntent: string, escalateToOwner?: boolean): ChatIn
   return "oot";
 }
 
-export async function predictChatIntent(message: string): Promise<ChatIntentPrediction> {
+export async function predictChatIntent(
+  message: string,
+  options?: { skipGeneration?: boolean }
+): Promise<ChatIntentPrediction> {
   const trimmed = message.trim();
   if (!trimmed) {
     throw new Error("Pesan tidak boleh kosong.");
@@ -259,7 +283,10 @@ export async function predictChatIntent(message: string): Promise<ChatIntentPred
   const data = await callMlService<MlChatApiResponse>("/api/v1/ai/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message: trimmed }),
+    body: JSON.stringify({
+      message: trimmed,
+      ...(options?.skipGeneration ? { skip_generation: true } : {}),
+    }),
     timeoutMs: 5000,
   });
 
@@ -283,7 +310,42 @@ export async function predictChatIntent(message: string): Promise<ChatIntentPred
       ? { escalate_to_owner: data.escalate_to_owner }
       : {}),
     ...(Array.isArray(data.sources) ? { sources: data.sources } : {}),
+    ...(typeof data.rag_backend === "string" ? { rag_backend: data.rag_backend } : {}),
+    ...(Array.isArray(data.retrieved_chunks)
+      ? { retrieved_chunks: data.retrieved_chunks }
+      : {}),
   };
+}
+
+export async function retrieveRagContext(
+  query: string,
+  intent?: ChatIntent,
+  topK = 3
+): Promise<RagRetrieveResponse | null> {
+  const trimmed = query.trim();
+  if (!trimmed) {
+    return null;
+  }
+
+  try {
+    const data = await callMlService<RagRetrieveResponse>("/api/v1/ai/rag/retrieve", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        query: trimmed,
+        top_k: topK,
+        ...(intent ? { intent } : {}),
+      }),
+      timeoutMs: 2500,
+    });
+    if (!Array.isArray(data?.hits)) {
+      return null;
+    }
+    return data;
+  } catch (err) {
+    console.warn("ML RAG retrieve unavailable, continuing without vector chunks:", err);
+    return null;
+  }
 }
 
 export type SentimentLabel = "positif" | "negatif";

@@ -49,8 +49,9 @@ data-science/dataset/ocr/test/
 data-science/dataset/ocr/_unknown_candidates/
 data-science/dataset/ocr/_stage0_synth/
 
-# Runtime Active Learning Feedback Staging & Model Backups (Tahap 4)
+# Runtime Active Learning Feedback Staging, RAG FAISS Index & Model Backups (Tahap 4)
 ml/data/feedback_staging/
+ml/data/rag_index/
 ml/app/ocr/backups/
 data-science/models/staging/
 

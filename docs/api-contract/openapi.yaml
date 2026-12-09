@@ -223,6 +223,62 @@ components:
           type: boolean
           example: false
 
+    RagHitItem:
+      type: object
+      properties:
+        chunk_id:
+          type: string
+          example: "faq_kustomisasi.md#2"
+        source:
+          type: string
+          example: "faq_kustomisasi.md"
+        title:
+          type: string
+          example: "Kustomisasi Pesanan (Kuah Dipisah, Tanpa Sayur, Level Pedas)"
+        content:
+          type: string
+        score:
+          type: number
+          format: float
+          example: 0.9232
+        backend:
+          type: string
+          example: "gemini_embedding_001"
+
+    RagRetrieveRequest:
+      type: object
+      required: [query]
+      properties:
+        query:
+          type: string
+          example: "bisa minta kuah dipisah tanpa sawi?"
+        top_k:
+          type: integer
+          default: 3
+        intent:
+          type: string
+          nullable: true
+          example: "tanya_produk"
+
+    RagRetrieveResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          example: success
+        query:
+          type: string
+        vector_db:
+          type: string
+          example: "faiss"
+        embedding_backend:
+          type: string
+          example: "gemini_embedding_001"
+        hits:
+          type: array
+          items:
+            $ref: '#/components/schemas/RagHitItem'
+
     ChatRequest:
       type: object
       required: [message]
@@ -230,6 +286,10 @@ components:
         message:
           type: string
           example: "kak mie ayam komplit harganya berapa ya?"
+        skip_generation:
+          type: boolean
+          default: false
+          description: Jika true, lewati generasi LLM di ML dan kembalikan hanya intent + retrieved_chunks untuk orkestrasi Web.
 
     ChatResponse:
       type: object
@@ -258,6 +318,18 @@ components:
           items:
             type: string
           example: ["menu_catalog.md"]
+        rag_backend:
+          type: string
+          nullable: true
+          example: "gemini_embedding_001"
+        generation_source:
+          type: string
+          nullable: true
+          example: "rag_gemini"
+        retrieved_chunks:
+          type: array
+          items:
+            $ref: '#/components/schemas/RagHitItem'
 
 paths:
   /health:
@@ -353,7 +425,7 @@ paths:
 
   /api/v1/ai/chat:
     post:
-      summary: Chatbot Intent Classifier & RAG Stub
+      summary: Chatbot Intent Classifier & RAG FAISS
       security:
         - ApiKeyAuth: []
       requestBody:
@@ -364,12 +436,59 @@ paths:
               $ref: '#/components/schemas/ChatRequest'
       responses:
         '200':
-          description: Hasil prediksi intent, balasan chatbot, dan status eskalasi pemilik
+          description: Hasil prediksi intent, retrieved chunks FAISS, balasan chatbot, dan status eskalasi pemilik
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ChatResponse'
         '400':
           description: Pesan kosong
+        '401':
+          description: Invalid API Key
+
+  /api/v1/ai/rag/retrieve:
+    post:
+      summary: Retrieval Top-K Knowledge Base dari Vector DB FAISS
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RagRetrieveRequest'
+      responses:
+        '200':
+          description: Daftar chunk pengetahuan relevan beserta skor kosinus FAISS
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RagRetrieveResponse'
+        '400':
+          description: Query kosong
+        '401':
+          description: Invalid API Key
+
+  /api/v1/ai/rag/rebuild:
+    post:
+      summary: Membangun ulang indeks FAISS dari dokumen knowledge base & katalog aktif
+      security:
+        - ApiKeyAuth: []
+      responses:
+        '200':
+          description: Indeks FAISS berhasil dibangun ulang
+        '401':
+          description: Invalid API Key
+
+  /api/v1/ai/sentiment:
+    post:
+      summary: Klasifikasi sentimen ulasan/pesan pelanggan (positif atau negatif)
+      security:
+        - ApiKeyAuth: []
+      responses:
+        '200':
+          description: Hasil prediksi sentimen dan probabilitas
+        '400':
+          description: Teks kosong
         '401':
           description: Invalid API Key

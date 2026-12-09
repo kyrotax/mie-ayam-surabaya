@@ -11,8 +11,10 @@ import {
 import {
   predictChatIntent,
   predictSentiment,
+  retrieveRagContext,
   type ChatIntent,
   type ChatIntentPrediction,
+  type RagHit,
   type SentimentLabel,
 } from "@/lib/ml-client";
 import { classifySentimentFallback } from "./sentiment-fallback";
@@ -191,7 +193,7 @@ async function classifyWithFallback(
   message: string
 ): Promise<{ prediction: ChatIntentPrediction; source: "ml" | "fallback" }> {
   try {
-    const prediction = await predictChatIntent(message);
+    const prediction = await predictChatIntent(message, { skipGeneration: true });
     if (prediction.confidence < 0.58) {
       const kwFallback = fallbackClassifyIntent(message);
       if (kwFallback.intent !== "oot" && kwFallback.intent !== prediction.intent) {
@@ -681,7 +683,8 @@ async function generateGroundedReply(
   normalizedText: string,
   intent: ChatIntent,
   ctx: StoreGroundingContext,
-  history: ChatHistoryMessage[] = []
+  history: ChatHistoryMessage[] = [],
+  ragHits: RagHit[] = []
 ): Promise<{ reply: string; source: "gemini" | "groq" | "db_fallback" }> {
   const groqKey = process.env.GROQ_API_KEY?.trim();
   const geminiKey = process.env.GEMINI_API_KEY?.trim();
@@ -710,6 +713,14 @@ async function generateGroundedReply(
     ctx.menuText,
   ];
 
+  if (ragHits.length > 0 && intent !== "oot") {
+    storeDataLines.push(
+      "",
+      "=== KONTEKS PENGETAHUAN & FAQ WARUNG (RAG FAISS) ===",
+      ...ragHits.map((hit) => `[${hit.source} - ${hit.title}]\n${hit.content}`)
+    );
+  }
+
   const instructionLines =
     intent === "oot"
       ? [
@@ -732,7 +743,7 @@ async function generateGroundedReply(
           '1. DILARANG memakai kata formal/kaku seperti "Anda", "Selamat menikmati!", atau "Coba nikmati".',
           "2. DILARANG memakai format Markdown apa pun (**, *, _, #, atau daftar bullet kaku berlebihan) karena chat hanya menampilkan teks biasa. Jika perlu menyebut beberapa menu, tulis secara ringkas dan rapi dalam teks biasa.",
           "3. Jangan mengulang jam buka, alamat, atau link wa.me di setiap balasan tanya menu/harga. Sebutkan jam buka, alamat, atau wa.me HANYA jika pelanggan memang menanyakannya, ingin memesan, atau saat warung sedang TUTUP.",
-          "4. Gunakan HANYA data faktual di === DATA REAL-TIME WARUNG ===. Jangan pernah mengarang menu, harga, promo, atau jam buka.",
+          "4. Gunakan === DATA REAL-TIME WARUNG === sebagai sumber utama status buka/tutup, jam hari ini, alamat, dan harga menu live, serta manfaatkan === KONTEKS PENGETAHUAN & FAQ WARUNG (RAG FAISS) === untuk detail kustomisasi (kuah pisah, tanpa sayur, pedas), kehalalan, metode bayar (Tunai/QRIS), dan katering/rombongan. Jangan mengarang data di luar konteks.",
           "5. Jika warung sedang TUTUP, sampaikan dengan ramah bahwa warung lagi tutup dan sebutkan info buka berikutnya.",
           "6. Jika pelanggan ingin memesan atau butuh konfirmasi langsung, arahkan ke WhatsApp warung.",
         ];
@@ -877,9 +888,13 @@ export async function handleIncomingChat(
   const [intentClassification, sentimentResult] = await Promise.all([
     locationQuestion
       ? Promise.resolve({
-          prediction: { intent: "operasional", confidence: 1, normalized_text: message },
-          source: "fallback",
-        } as const)
+          prediction: {
+            intent: "operasional",
+            confidence: 1,
+            normalized_text: message,
+          } as ChatIntentPrediction,
+          source: "fallback" as const,
+        })
       : classifyWithFallback(message),
     classifyChatSentiment(message),
   ]);
@@ -925,7 +940,12 @@ export async function handleIncomingChat(
       `Keluhan atau masukan kakak sudah kami catat untuk langsung dicek oleh pengelola warung. ` +
       `Kakak juga bisa memberikan ulasan atau saran langsung lewat Google Maps kami agar pelayanan warung terus membaik.\n` +
       `Google Maps: ${mapsUrl}`;
-  } else if (intent === "pemesanan") {
+  } else if (
+    intent === "pemesanan" &&
+    !/[?]|qris|tunai|transfer|bayar|katering|rombongan|h-1|gofood|grabfood|shopeefood|ongkir|cara|takeaway|bungkus/i.test(
+      message
+    )
+  ) {
     const ctx = await loadLiveStoreGrounding();
     const status = ctx.isOpenNow
       ? ""
@@ -935,13 +955,24 @@ export async function handleIncomingChat(
         ? `${status}Untuk memesan, silakan langsung kirim daftar menu, jumlah porsi, dan catatan (jika ada) di chat ini ya kak.`
         : `${status}Untuk pesan, langsung kirim aja nama menu sama jumlah porsinya ke WhatsApp kami di https://wa.me/${ctx.whatsappNumber} ya kak.`;
   } else {
-    const grounding = await loadLiveStoreGrounding();
+    const existingHits = prediction.retrieved_chunks;
+    const shouldFetchRag =
+      intent !== "oot" && (!Array.isArray(existingHits) || existingHits.length === 0);
+    const [grounding, ragResult] = await Promise.all([
+      loadLiveStoreGrounding(),
+      shouldFetchRag ? retrieveRagContext(message, intent, 3) : Promise.resolve(null),
+    ]);
+    const effectiveHits =
+      Array.isArray(existingHits) && existingHits.length > 0
+        ? existingHits
+        : (ragResult?.hits ?? []);
     const generated = await generateGroundedReply(
       message,
       normalizedText,
       intent,
       grounding,
-      history
+      history,
+      effectiveHits
     );
     botReply = generated.reply;
     replySource = generated.source;

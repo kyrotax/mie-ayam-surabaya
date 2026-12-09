@@ -21,12 +21,16 @@ class Settings(BaseSettings):
     PRISMA_DATABASE_PATH: Optional[str] = None
     SYNC_CATALOG_FROM_PRISMA: bool = False
     FEEDBACK_STAGING_DIR: Optional[str] = None
+    RAG_INDEX_DIR: Optional[str] = None
     FEEDBACK_RETRAIN_THRESHOLD: int = 50
     FEEDBACK_SNAPSHOT_TTL_HOURS: int = 72
     FEEDBACK_SNAPSHOT_MAX_COUNT: int = 200
     GEMINI_API_KEY: Optional[str] = None
     ENABLE_GEMINI_FALLBACK: bool = True
     GEMINI_MODEL: str = "gemini-3.5-flash-lite"
+    GEMINI_EMBEDDING_MODEL: str = "gemini-embedding-001"
+    GEMINI_EMBEDDING_DIM: int = 768
+    RAG_TOP_K: int = 3
     GEMINI_CONFIDENCE_THRESHOLD: float = 0.80
     GEMINI_DAILY_MAX_CALLS: int = 20
     GEMINI_TIMEOUT_SECONDS: float = 15.0
@@ -71,6 +75,13 @@ class Settings(BaseSettings):
         if raw_dir:
             return Path(raw_dir)
         return _ML_ROOT / "data" / "feedback_staging"
+
+    def get_rag_index_dir(self) -> Path:
+        """Mengembalikan direktori persisten indeks vektor FAISS RAG."""
+        raw_dir = os.getenv("RAG_INDEX_DIR") or self.RAG_INDEX_DIR
+        if raw_dir:
+            return Path(raw_dir)
+        return _ML_ROOT / "data" / "rag_index"
 
     def get_gemini_api_key(self) -> Optional[str]:
         """Mengembalikan GEMINI_API_KEY aktif yang valid (non-placeholder), tanpa pernah me-log nilainya."""

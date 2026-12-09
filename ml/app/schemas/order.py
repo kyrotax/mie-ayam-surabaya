@@ -251,10 +251,58 @@ class ReloadModelResponse(BaseModel):
     model_version: str
 
 
+class RagHitItem(BaseModel):
+    """Satu potongan dokumen hasil retrieval FAISS."""
+
+    chunk_id: str
+    source: str
+    title: str
+    content: str
+    score: float = Field(default=0.0, ge=0.0, le=1.0)
+    backend: str = "tfidf_local"
+
+
+class RagRetrieveRequest(BaseModel):
+    """Request body untuk endpoint POST /api/v1/ai/rag/retrieve."""
+
+    query: str = Field(..., min_length=1, max_length=2000)
+    top_k: int = Field(default=3, ge=1, le=10)
+    intent: Optional[str] = None
+
+
+class RagRetrieveResponse(BaseModel):
+    """Response endpoint POST /api/v1/ai/rag/retrieve."""
+
+    status: str = "success"
+    query: str
+    vector_db: str = "faiss"
+    embedding_backend: str
+    hits: List[RagHitItem] = Field(default_factory=list)
+
+
+class RagRebuildRequest(BaseModel):
+    """Request body untuk endpoint POST /api/v1/ai/rag/rebuild."""
+
+    force: bool = True
+
+
+class RagRebuildResponse(BaseModel):
+    """Response endpoint POST /api/v1/ai/rag/rebuild."""
+
+    status: str = "success"
+    vector_db: str = "faiss"
+    ready: bool = True
+    embedding_backend: str
+    chunk_count: int = 0
+    dim: int = 0
+    knowledge_hash: str = ""
+
+
 class ChatRequest(BaseModel):
     """Request body untuk endpoint POST /api/v1/ai/chat."""
 
     message: str = Field(..., min_length=1)
+    skip_generation: bool = False
 
 
 class ChatResponse(BaseModel):
@@ -267,6 +315,9 @@ class ChatResponse(BaseModel):
     reply: str
     escalate_to_owner: bool = False
     sources: List[str] = Field(default_factory=list)
+    rag_backend: Optional[str] = None
+    generation_source: Optional[str] = None
+    retrieved_chunks: List[RagHitItem] = Field(default_factory=list)
 
 
 class RecommendationOrderItemInput(BaseModel):

@@ -19,13 +19,21 @@ client = TestClient(app)
 
 
 @pytest.fixture(autouse=True)
-def reset_auth_settings(monkeypatch):
-    """Memastikan setiap test dimulai dengan kondisi auth bersih."""
+def reset_auth_settings(monkeypatch, tmp_path):
+    """Memastikan setiap test dimulai dengan kondisi auth & RAG offline yang bersih."""
     monkeypatch.delenv("ML_API_KEY", raising=False)
     monkeypatch.delenv("API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.setattr(settings, "ML_API_KEY", None)
     monkeypatch.setattr(settings, "REQUIRE_API_KEY", False)
     monkeypatch.setattr(settings, "API_KEY", "changeme")
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", None)
+    monkeypatch.setattr(settings, "RAG_INDEX_DIR", str(tmp_path / "rag_index"))
+    from app.rag.vector_store import reset_rag_store
+
+    reset_rag_store()
+    yield
+    reset_rag_store()
 
 
 # ---------------------------------------------------------------------------
@@ -193,26 +201,26 @@ def test_ai_chat_all_5_intents_end_to_end() -> None:
 
 def test_ai_chat_hard_negatives_and_guardrail_routing() -> None:
     cases = [
-        ("malam kakak", "oot", False, "greeting_template.md"),
-        ("cuaca surabaya hari ini hujan tidak", "oot", False, "guardrail_policy.md"),
-        ("ramalan cuaca surabaya besok cerah atau hujan", "oot", False, "guardrail_policy.md"),
-        ("bisa minta kuah dipisah tidak", "tanya_produk", False, "menu_catalog.md"),
-        ("kakak mau tanya sambal mie ayamnya pedas banget tidak", "tanya_produk", False, "menu_catalog.md"),
-        ("kalau beli 10 porsi ada potongan harga", "tanya_produk", False, "menu_catalog.md"),
-        ("jualan apa ya ini?", "tanya_produk", False, "menu_catalog.md"),
-        ("dodolan opo wae cak?", "tanya_produk", False, "menu_catalog.md"),
-        ("resep mie ayam enak buat jualan", "oot", False, "guardrail_policy.md"),
-        ("modal buka usaha mie ayam berapa?", "oot", False, "guardrail_policy.md"),
-        ("buatkan caption promosi jualan makanan", "oot", False, "guardrail_policy.md"),
+        ("malam kakak", "oot", False, {"greeting_template.md"}),
+        ("cuaca surabaya hari ini hujan tidak", "oot", False, {"guardrail_policy.md"}),
+        ("ramalan cuaca surabaya besok cerah atau hujan", "oot", False, {"guardrail_policy.md"}),
+        ("bisa minta kuah dipisah tidak", "tanya_produk", False, {"faq_kustomisasi.md", "menu_catalog.md"}),
+        ("kakak mau tanya sambal mie ayamnya pedas banget tidak", "tanya_produk", False, {"faq_kustomisasi.md", "menu_catalog.md"}),
+        ("kalau beli 10 porsi ada potongan harga", "tanya_produk", False, {"faq_kustomisasi.md", "menu_catalog.md"}),
+        ("jualan apa ya ini?", "tanya_produk", False, {"menu_catalog.md", "faq_kustomisasi.md"}),
+        ("dodolan opo wae cak?", "tanya_produk", False, {"menu_catalog.md", "faq_kustomisasi.md"}),
+        ("resep mie ayam enak buat jualan", "oot", False, {"guardrail_policy.md"}),
+        ("modal buka usaha mie ayam berapa?", "oot", False, {"guardrail_policy.md"}),
+        ("buatkan caption promosi jualan makanan", "oot", False, {"guardrail_policy.md"}),
     ]
 
-    for message, expected_intent, expected_escalate, expected_source in cases:
+    for message, expected_intent, expected_escalate, expected_sources in cases:
         res = client.post("/api/v1/ai/chat", json={"message": message})
         assert res.status_code == 200
         data = res.json()
         assert data["predicted_intent"] == expected_intent
         assert data["escalate_to_owner"] is expected_escalate
-        assert expected_source in data["sources"]
+        assert any(src in expected_sources for src in data["sources"])
 
     # Pastikan kata "jamur" tidak memicu substring match "jam" -> operational_hours.md
     jamur_res = client.post("/api/v1/ai/chat", json={"message": "topping jamur tiram masih tersedia?"})

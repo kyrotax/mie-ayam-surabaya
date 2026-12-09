@@ -1,28 +1,31 @@
-# Mie Ayam Surabaya ML Service (FastAPI + Custom OCR, Intent Chatbot, Sentiment Classifier, & Recommendation Engine)
+# Mie Ayam Surabaya ML Service (FastAPI + Custom OCR, Intent/Sentiment Chatbot, RAG FAISS, & Recommendation Engine)
 
-Layanan ML/AI terpadu berbasis FastAPI untuk ekstraksi nota tulisan tangan (Custom OCR 3-Stage Hybrid: MobileNetV2 + Menu Matcher + opsi fallback Gemini), active learning `feedback_staging`, klasifikasi 5 kelas intent chatbot dengan normalisasi dialek Suroboyoan, analisis sentimen ulasan & chat pelanggan (`positif` / `negatif`), serta endpoint rekomendasi bisnis mingguan berbasis forecasting.
+Layanan ML/AI terpadu berbasis FastAPI untuk ekstraksi nota tulisan tangan (Custom OCR 3-Stage Hybrid: MobileNetV2 + Menu Matcher + opsi fallback Gemini), active learning `feedback_staging`, klasifikasi 5 kelas intent & 2 kelas sentimen (`positif` / `negatif`) dengan normalisasi dialek Suroboyoan, sistem **RAG** (`FAISS IndexFlatIP` + `gemini-embedding-001` fallback `tfidf_local`), serta endpoint rekomendasi bisnis mingguan berbasis forecasting.
 
 ## Struktur Direktori `ml/`
 
 - `app/api/`: Router FastAPI (`app/main.py`):
-  - `GET /health` (`health.py`): status kesehatan service dan kesiapan model OCR, intent, & sentimen (`sentiment_ready`).
+  - `GET /health` (`health.py`): status kesehatan service serta kesiapan model OCR, intent, sentimen (`sentiment_ready`), dan indeks RAG FAISS (`rag_ready`).
   - `POST /extract` (`extract.py`): ekstraksi teks mentah nota via Custom OCR lokal (dengan `run_in_threadpool`).
   - `POST /match` (`match.py`): pencocokan item hasil ekstraksi ke katalog menu resmi.
   - `POST /api/v1/ai/ocr-recap` (`ai.py`): pipeline lengkap OCR 3-Stage Hybrid (lokal + matcher + opsi Gemini fallback).
-  - `POST /api/v1/ai/catalog/sync` (`ai.py`): sinkronisasi katalog menu & harga aktual dari `web/`.
+  - `POST /api/v1/ai/catalog/sync` (`ai.py`): sinkronisasi katalog menu & harga aktual dari `web/` sekaligus memperbarui indeks RAG FAISS.
   - `POST / GET / PATCH /api/v1/ai/feedback-staging*` (`ai.py`): karantina & kurasi koreksi kasir untuk active learning.
   - `POST /api/v1/ai/reload-model` (`ai.py`): hot-reload checkpoint `.pth` tanpa restart uvicorn.
-  - `POST /api/v1/ai/chat` (`ai.py`): klasifikasi 5 kelas intent chatbot + normalisasi dialek Suroboyoan.
+  - `POST /api/v1/ai/chat` (`ai.py`): klasifikasi 5 kelas intent + normalisasi dialek Suroboyoan + retrieval FAISS & grounded reply.
+  - `POST /api/v1/ai/rag/retrieve` & `POST /api/v1/ai/rag/rebuild` (`ai.py`): retrieval Top-K dokumen knowledge base dari FAISS dan pembangunan ulang indeks vektor.
   - `POST /api/v1/ai/sentiment` & `POST /api/v1/ai/sentiment/batch` (`ai.py`): klasifikasi sentimen 2 kelas (`positif` / `negatif`) tunggal maupun batch.
   - `POST /api/v1/ai/recommendations` (`ai.py`): insight bisnis mingguan dari `recommendation_service.py` (`data-science/analytics/` + `data-science/models/forecast_model_best.joblib`).
 - `app/ocr/` & `app/pipeline/`: Custom OCR CNN (`ocr_service.py`), preprocessing kolom kiri, menu matcher, `feedback_staging`, Gemini fallback, dan `recommendation_service.py`.
-- `app/classifier/`: Normalizer dialek Suroboyoan (`normalize.py`), service classifier intent 5 kelas (`intent_service.py`, `intent_model_best.joblib`), serta service classifier sentimen 2 kelas (`sentiment_service.py`, `sentiment_model.joblib`).
+- `app/classifier/`: Normalizer dialek Suroboyoan (`normalize.py`), service intent 5 kelas (`intent_service.py`, `intent_model_best.joblib`), serta service sentimen 2 kelas (`sentiment_service.py`, `sentiment_model.joblib`).
+- `app/rag/`: Pipeline RAG (`knowledge/*.md`, `knowledge_loader.py`, `embedder.py`, `vector_store.py`, `generator.py`) dengan **FAISS (`IndexFlatIP`)** persisten di `ml/data/rag_index/`.
 - `scripts/`: Skrip utilitas & training (`train_intent.py`, `curate_feedback_staging.py`, `retrain_from_feedback.py`).
-- `tests/`: Pengujian unit dan integrasi (`test_api.py`, `test_intent_chat.py`, `test_modal_app.py`, `test_feedback_staging.py`, `test_gemini_fallback.py`, `test_ocr_pipeline_regression.py`).
+- `tests/`: Pengujian unit dan integrasi (`test_api.py`, `test_intent_chat.py`, `test_rag.py`, `test_modal_app.py`, `test_feedback_staging.py`, `test_gemini_fallback.py`, `test_ocr_pipeline_regression.py`).
 
-Untuk melatih ulang model intent 5 kelas dari dataset gabungan `data-science/dataset/chat/intent_dataset.csv`:
+Untuk melatih ulang model intent 5 kelas dan sentimen 2 kelas:
 ```bash
 python ml/scripts/train_intent.py
+python data-science/evaluation/train_sentiment.py
 ```
 
 ---
@@ -88,6 +91,8 @@ Ringkasan performa model lokal pada *held-out test set* (detail arsitektur, prep
   - 5-Fold CV Macro-F1: **`0.9370 ± 0.0170`** | Holdout Accuracy: **`93.78%`** | Macro-F1: **`0.9379`** | Weighted-F1: **`0.9373`**
 - **Sentiment Classifier (`Word+Char TF-IDF + Calibrated Linear SVM C=1.0, balanced`, 2 kelas, `n=66` dari `326` sampel)** — [`sentiment_evaluation_report.md`](../data-science/evaluation/reports/sentiment_evaluation_report.md):
   - 5-Fold CV Macro-F1: **`0.8572 ± 0.0528`** | Holdout Accuracy: **`92.42%`** | Macro-F1: **`0.9241`**
+- **Sistem RAG Chatbot (`FAISS IndexFlatIP`, `13` chunk)** — [`rag_evaluation_report.md`](../data-science/evaluation/reports/rag_evaluation_report.md):
+  - `gemini_embedding_001` (`768` dim): **Hit@1 = `5/6`**, **Hit@3 = `6/6`** | Fallback `tfidf_local` (`5.126` dim): **Hit@1 = `6/6`**, **Hit@3 = `6/6`**
 
 ---
 
@@ -156,9 +161,13 @@ Buat file `/home/container/ml/.env` menggunakan nilai rahasia yang aman (jangan 
 | `PORT` | `<PORT>` *(sesuai alokasi port container RyHarPanel)* |
 | `TORCH_NUM_THREADS` | `1` |
 | `FEEDBACK_STAGING_DIR` | `/home/container/ml/data/feedback_staging` |
-| `GEMINI_API_KEY` | `<GEMINI_API_KEY>` *(opsional; kosongkan jika hanya memakai Custom OCR lokal)* |
+| `RAG_INDEX_DIR` | `/home/container/ml/data/rag_index` |
+| `GEMINI_API_KEY` | `<GEMINI_API_KEY>` *(opsional; dipakai untuk Stage 3 OCR & Gemini Embedding RAG — bila kosong otomatis pakai fallback lokal)* |
 | `ENABLE_GEMINI_FALLBACK` | `true` *(atau `false` jika tanpa `GEMINI_API_KEY`)* |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` |
+| `GEMINI_EMBEDDING_MODEL` | `gemini-embedding-001` |
+| `GEMINI_EMBEDDING_DIM` | `768` |
+| `RAG_TOP_K` | `3` |
 | `GEMINI_CONFIDENCE_THRESHOLD` | `0.80` |
 | `GEMINI_DAILY_MAX_CALLS` | `20` |
 | `GEMINI_TIMEOUT_SECONDS` | `15.0` |
@@ -222,7 +231,7 @@ Setelah menyimpan seluruh Environment Variables di Vercel, lakukan **Redeploy** 
 
 ### A. Modal (Serverless, [`modal_app.py`](modal_app.py))
 - **App**: `mie-ayam-surabaya-ml`
-- **Persistent Volume**: `mie-ayam-ml-data` di-mount ke `/data` agar `feedback_staging/` dan `gemini_quota.db` tersimpan di `/data/feedback_staging`.
+- **Persistent Volume**: `mie-ayam-ml-data` di-mount ke `/data` agar `feedback_staging/`, `rag_index/`, dan `gemini_quota.db` tersimpan di `/data/`.
 - **Image**: `python:3.12-slim` + PyTorch & TorchVision CPU-only, `cpu=0.5`, `memory=1024` MB, `scaledown_window=60` detik, `@modal.concurrent(max_inputs=10)`.
 - Buat Secret di Modal web bernama **`mie-ayam-ml-secrets`** (`ML_API_KEY`, `REQUIRE_API_KEY=true`, `TORCH_NUM_THREADS=1`, `GEMINI_API_KEY`, `ENABLE_GEMINI_FALLBACK=true`, `GEMINI_MODEL=gemini-3.5-flash-lite`, `GEMINI_CONFIDENCE_THRESHOLD=0.80`, `GEMINI_DAILY_MAX_CALLS=20`, `GEMINI_TIMEOUT_SECONDS=30.0`, `FEEDBACK_STAGING_DIR=/data/feedback_staging`), lalu deploy dari folder `ml/`:
   ```bash

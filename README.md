@@ -12,8 +12,8 @@ Monorepo sistem operasional & layanan pelanggan **Mie Ayam Surabaya**, mencakup 
     - *Stage 2*: Normalisasi & pencocokan menu katalog resmi (`app/matching/`).
     - *Stage 3 (Opsional)*: **Gemini Confidence Fallback** (`gemini-3.5-flash-lite`) dengan batas kuota harian (`GEMINI_DAILY_MAX_CALLS=20`), *hash cache*, dan ambang batas keyakinan (`GEMINI_CONFIDENCE_THRESHOLD=0.80`).
   - **Active Learning (`feedback_staging`)**: Kurasi koreksi kasir dari UI Review untuk retrain berkala ber-*gate*.
-  - **Chatbot Intent Classifier (5 Kelas)** (`app/classifier/`): Normalisasi dialek Suroboyoan/slang (`normalize.py`) + TF-IDF Word+Char & Calibrated Linear SVM (`intent_model_best.joblib`) untuk 5 kelas (`tanya_produk`, `pemesanan`, `operasional`, `keluhan`, `oot`).
-  - **Sentiment Classifier (`C15` — 2 Kelas)** (`app/classifier/sentiment_service.py`): Klasifikasi sentimen ulasan & pesan pelanggan (`positif` / `negatif`) menggunakan `Word+Char TF-IDF + Calibrated Linear SVM` (`sentiment_model.joblib`) melalui endpoint `POST /api/v1/ai/sentiment` & `POST /api/v1/ai/sentiment/batch` (status `sentiment_ready` di `/health`).
+  - **Chatbot Intent Classifier (5 Kelas) + RAG FAISS** (`app/classifier/`, `app/rag/`): Normalisasi dialek Suroboyoan/slang (`normalize.py`) + TF-IDF Word+Char & Calibrated Linear SVM (`intent_model_best.joblib`) untuk 5 kelas (`tanya_produk`, `pemesanan`, `operasional`, `keluhan`, `oot`), dipadukan dengan sistem **RAG** (`FAISS` + `gemini-embedding-001` dengan fallback `tfidf_local`) atas knowledge base `app/rag/knowledge/*.md`.
+  - **Sentiment Classifier (`C15` — 2 Kelas)** (`app/classifier/sentiment_service.py`): Klasifikasi sentimen ulasan & pesan pelanggan (`positif` / `negatif`) menggunakan `Word+Char TF-IDF + Calibrated Linear SVM` (`sentiment_model.joblib`) melalui endpoint `POST /api/v1/ai/sentiment` & `POST /api/v1/ai/sentiment/batch` (status `sentiment_ready` di `/health`, panel `/admin/sentimen`, dan monitoring di `/admin/chatbot`).
   - **Recommendation & Forecasting Service** (`app/pipeline/recommendation_service.py`): Endpoint `/api/v1/ai/recommendations` yang menghubungkan `data-science/analytics/` dan `data-science/models/forecast_model_best.joblib`.
 - `data-science/`: Dataset, skrip pelatihan & evaluasi (`evaluation/`), laporan metrik (`evaluation/reports/`), modul analitik (`analytics/`), dan artefak model (`models/`).
 
@@ -22,7 +22,7 @@ Monorepo sistem operasional & layanan pelanggan **Mie Ayam Surabaya**, mencakup 
 | Komponen / Model | Masalah UMKM yang Diselesaikan | Solusi Teknis |
 | :--- | :--- | :--- |
 | **Custom OCR 3-Stage Hybrid** | Pencatatan nota pesanan tulisan tangan di kasir lambat jika diinput manual dan rentan terhadap variasi pencahayaan/tulisan tangan. | Ekstraksi otomatis kolom kiri nota via MobileNetV2 (14 kelas) + pencocokan katalog + opsi fallback Gemini, disertai review kasir (*human-in-the-loop*). |
-| **Chatbot Intent Classifier (5-Kelas) + Soft Pivot** | Pertanyaan pelanggan via Web & WhatsApp memakai singkatan dan dialek Suroboyoan, sementara pertanyaan di luar topik (*OOT*) dan keluhan butuh penanganan berbeda. | Normalisasi dialek Suroboyoan + TF-IDF Word+Char & Calibrated Linear SVM untuk routing 5 intent (`keluhan` eskalasi ke owner; `oot` ditolak sopan / *soft pivot* ke menu via Groq). |
+| **Chatbot Intent (5-Kelas) + RAG FAISS** | Pertanyaan pelanggan via Web & WhatsApp memakai singkatan dan dialek Suroboyoan, serta butuh jawaban akurat seputar FAQ warung (halal, kuah pisah, QRIS, katering H-1). | Normalisasi dialek Suroboyoan + SVM 5-kelas untuk routing (`keluhan` eskalasi ke owner; `oot` *soft pivot*), dan retrieval **FAISS** (`gemini-embedding-001` / fallback `tfidf_local`) + Groq/Gemini untuk jawaban grounded. |
 | **Sentiment Classifier (`C15` — 2 Kelas)** | Pemilik usaha kesulitan memantau kecenderungan kepuasan pelanggan dari ulasan maupun log chat WhatsApp/Web yang masuk setiap hari. | Klasifikasi sentimen otomatis (`positif` / `negatif`) memakai Word+Char TF-IDF + Calibrated Linear SVM yang disajikan di `/admin/sentimen`, badge sentimen `/admin/chatbot`, dan guardrail eskalasi `hasStoreComplaintContext`. |
 | **Forecasting & Recommendation Engine** | Kesulitan memperkirakan kebutuhan porsi harian untuk perencanaan stok bahan baku dan strategi mingguan. | Proyeksi permintaan harian 7 hari ke depan (H+1 s/d H+7) menggunakan Ridge Regression yang disalurkan ke pop-up rekomendasi Dashboard Admin. |
 
@@ -32,7 +32,7 @@ Monorepo sistem operasional & layanan pelanggan **Mie Ayam Surabaya**, mencakup 
   - Foto nota dikirim ke layanan OCR (`/api/orders/extract` -> `/api/v1/ai/ocr-recap`) tanpa disimpan ke Supabase Storage (`photo_url=null` di tabel `orders`).
   - Preview foto terkompresi tetap disimpan sementara secara lokal di browser (`localStorage`) untuk ditampilkan pada halaman Review selama proses pengecekan & koreksi kasir.
 - **Chatbot Web (`ChatWidget`) & WhatsApp (`web/lib/whatsapp/index.ts`)**:
-  - Arsitektur hybrid: klasifikasi 5-kelas intent di layanan ML FastAPI (dengan normalisasi dialek Suroboyoan/slang) dipadukan dengan **Soft Conversational Pivot** via **Groq** (`GROQ_MODEL`, dengan fallback ke Gemini / `db_fallback` berbasis database) di sisi `web/`.
+  - Arsitektur hybrid: klasifikasi 5-kelas intent & analisis sentimen di layanan ML FastAPI, retrieval chunk pengetahuan **FAISS** (`/api/v1/ai/rag/retrieve`), lalu digabungkan dengan data live DB (`loadLiveStoreGrounding()`) dan gaya bahasa penjual ramah via **Groq** (`GROQ_MODEL`, dengan fallback Gemini / `db_fallback`).
   - `ChatWidget` (`web/components/public/ChatWidget.tsx`) memiliki **memori sesi sementara (*ephemeral*)** hingga **8 pesan terakhir** dalam state sesi aktif (otomatis hilang saat halaman di-refresh atau tab/browser ditutup).
   - Deteksi status buka/tutup warung otomatis berbasis zona waktu **WIB** (`computeIsOpenNow`) yang membaca `store_status` Supabase dan jadwal operasional.
   - Guardrail konteks keluhan (`hasStoreComplaintContext` di [`web/lib/whatsapp/index.ts`](web/lib/whatsapp/index.ts)) memadukan prediksi intent dengan skor sentimen: jika pesan terdeteksi `oot` namun bersentimen `negatif` kuat (`confidence >= 0.85`) dan mengandung konteks warung/produk, intent dialihkan ke `keluhan`; pesan curhat OOT bernada negatif tanpa konteks warung (mis. `"gaenak"` soal cuaca atau macet) tetap dipertahankan sebagai `oot`.
@@ -61,6 +61,7 @@ Monorepo sistem operasional & layanan pelanggan **Mie Ayam Surabaya**, mencakup 
   - **OCR**: Gabungan crop foto nota tulisan tangan asli UMKM Mie Ayam Surabaya (`961` crop real pada train/val/test, termasuk `366` crop real pada held-out test) dan dataset tulisan tangan sintetis/MNIST (`3.577` crop sintetis/MNIST pada train, `490` *unseen handwriting fonts* pada held-out test), serta ruang karantina *active learning* `ml/data/feedback_staging/`.
   - **Chatbot Intent**: [`data-science/dataset/chat/intent_dataset.csv`](data-science/dataset/chat/intent_dataset.csv) (`1.204` sampel unik ternormalisasi pada [`evaluation_summary.json`](data-science/evaluation/reports/evaluation_summary.json)), hasil penggabungan dataset `data-science/dataset/chat/` dan `ml-chatbot/dataset/` dengan perluasan dialek Suroboyoan, *hard negatives*, dan variasi OOT curhat cuaca/macet bernada negatif.
   - **Sentiment Analysis (`C15`)**: [`data-science/dataset/chat/sentiment_dataset.csv`](data-science/dataset/chat/sentiment_dataset.csv) (`326` sampel unik ternormalisasi bebas duplikasi & *data leakage*: `positif = 160`, `negatif = 166`).
+  - **RAG Knowledge Base**: Dokumen terstruktur UMKM di [`ml/app/rag/knowledge/`](ml/app/rag/knowledge/) (`faq_kustomisasi.md`, `operational_hours.md`, `order_guide.md`, `escalation_policy.md`) ditambah chunk dinamis `menu_catalog.md` dari katalog aktif (`13` chunk total).
   - **Forecasting**: Data transaksi historis 30 hari kalender penuh pada [`web/lib/admin/mock/seed.ts`](web/lib/admin/mock/seed.ts).
 - **API & Layanan Eksternal**:
   - **Groq API** (`GROQ_MODEL`, default `openai/gpt-oss-20b`): LLM utama untuk *Soft Conversational Pivot* & balasan ramah bergaya penjual di [`web/lib/whatsapp/index.ts`](web/lib/whatsapp/index.ts).
@@ -68,7 +69,7 @@ Monorepo sistem operasional & layanan pelanggan **Mie Ayam Surabaya**, mencakup 
   - **Supabase**: Autentikasi, RBAC (`user_profiles`), dan PostgreSQL database (`menu_items`, `orders`, `store_status`).
   - **Twilio / WhatsApp Webhook**: Integrasi kanal WhatsApp melalui [`web/app/api/whatsapp/twilio/route.ts`](web/app/api/whatsapp/twilio/route.ts) (`twilio` SDK) dan [`web/app/api/whatsapp/webhook/route.ts`](web/app/api/whatsapp/webhook/route.ts).
 - **Library Utama** (terverifikasi di [`ml/requirements.txt`](ml/requirements.txt) & [`web/package.json`](web/package.json)):
-  - **Backend ML (`ml/`)**: `torch>=2.2.0`, `torchvision>=0.17.0`, `opencv-python-headless>=4.9.0`, `pillow>=10.0.0`, `pillow-heif>=0.16.0`, `scikit-learn>=1.4.0`, `pandas>=2.2.0`, `numpy>=1.26.0`, `joblib>=1.3.0`, `fastapi>=0.100.0`, `uvicorn[standard]>=0.23.0`, `pydantic>=2.0.0`, `httpx>=0.27.0`, `pytest>=7.0.0`.
+  - **Backend ML (`ml/`)**: `torch>=2.2.0`, `torchvision>=0.17.0`, `opencv-python-headless>=4.9.0`, `pillow>=10.0.0`, `pillow-heif>=0.16.0`, `scikit-learn>=1.4.0`, `pandas>=2.2.0`, `numpy>=1.26.0`, `joblib>=1.3.0`, `fastapi>=0.100.0`, `uvicorn[standard]>=0.23.0`, `pydantic>=2.0.0`, `httpx>=0.27.0`, `faiss-cpu>=1.8.0`, `google-genai>=1.0.0`, `pytest>=7.0.0`.
   - **Frontend Web (`web/`)**: `next` (`^16.4.6`), `react` (`^18.3.1`), `@prisma/client` (`^5.21.1`), `@supabase/supabase-js` (`^2.119.2`), `@supabase/ssr` (`^0.12.7`), `@google/genai` (`^3.6.1`), `twilio` (`^6.3.1`), `whatsapp-web.js` (`^1.34.8`), `recharts` (`^3.10.1`), `zod` (`^4.6.7`).
 
 ### 3. Penanganan Class Imbalance, Augmentasi & Tuning Hyperparameter
@@ -115,12 +116,17 @@ Seluruh laporan evaluasi lengkap tersedia di [`data-science/evaluation/reports/`
 | Word+Char TF-IDF + Logistic Regression (`C=2.0`, `balanced`) | 0.8415 ± 0.0710 | 90.91% | 0.9088 | Kandidat Linear |
 | **Word+Char TF-IDF + Calibrated Linear SVM (`C=1.0`, `balanced`)** | **0.8572 ± 0.0528** | **92.42%** | **0.9241** | **Model Terpilih** — CV Macro-F1 tertinggi (`negatif` F1 `0.9275`, `positif` F1 `0.9206`) |
 
+- **Sistem RAG Chatbot (`FAISS IndexFlatIP`, `13` chunk)** ([`rag_evaluation_report.md`](data-science/evaluation/reports/rag_evaluation_report.md)):
+  - **`gemini_embedding_001` (`768` dimensi)**: **Hit@1 = `5/6` (`83.33%`)**, **Hit@3 = `6/6` (`100.00%`)** pada 6 skenario FAQ & menu UMKM.
+  - **Fallback Offline `tfidf_local` (`5.126` dimensi)**: **Hit@1 = `6/6` (`100.00%`)**, **Hit@3 = `6/6` (`100.00%`)**.
+
 ### 5. Fitur Chatbot, Keandalan API & Pengujian Out-Of-Topic (OOT)
 
-- **Routing 5 Intent & Prompt Gaya Penjual**:
-  - `tanya_produk`, `pemesanan`, dan `operasional` dijawab menggunakan data real-time warung (status buka/tutup WIB, jadwal, menu & harga) dengan instruksi gaya penjual santai/akrab di [`web/lib/whatsapp/index.ts`](web/lib/whatsapp/index.ts) (tanpa kata formal "Anda" dan tanpa Markdown kaku).
-  - `keluhan` otomatis memicu **`escalate_to_owner = true`** agar pemilik usaha segera menindaklanjuti.
-  - `oot` diproses melalui *Guardrail Anti-OOT* (`guardrail_policy.md` / `greeting_template.md`) dan *Soft Conversational Pivot* yang menolak sopan permintaan di luar topik warung lalu mengarahkan ringan ke menu Mie Ayam Surabaya.
+- **Routing 5 Intent, RAG FAISS, Sentimen & Prompt Gaya Penjual**:
+  - `tanya_produk`, `pemesanan`, dan `operasional` memanfaatkan retrieval **FAISS** (`/api/v1/ai/rag/retrieve`) untuk menarik FAQ warung (halal, kuah pisah, tanpa sawi, QRIS, GoFood/GrabFood, katering H-1) lalu digabung dengan data real-time warung (`loadLiveStoreGrounding()`) di [`web/lib/whatsapp/index.ts`](web/lib/whatsapp/index.ts).
+  - Setiap chat masuk dianalisis sentimennya secara paralel (`POST /api/v1/ai/sentiment`, tersimpan ke `ChatLog`) untuk monitoring rasio kepuasan pelanggan di `/admin/chatbot` dan `/admin/sentimen` (serta retensi log 90 hari untuk log terselesaikan).
+  - `keluhan` otomatis memicu **`escalate_to_owner = true`** dan mengarahkan pelanggan ke ulasan Google Maps agar pemilik usaha segera menindaklanjuti.
+  - `oot` diproses melalui *Guardrail Anti-OOT* (`guardrail_policy.md` / `greeting_template.md`, termasuk curhat cuaca/macet seperti `"jujur hari ini panasnya gaenak banget"`) dan *Soft Conversational Pivot*.
 - **Integrasi Kanal WhatsApp & Kontrak API**:
   - Endpoint webhook WhatsApp tersedia di [`web/app/api/whatsapp/webhook/route.ts`](web/app/api/whatsapp/webhook/route.ts) (autentikasi Bearer `WHATSAPP_API_TOKEN`, validasi `zod` maks. 1000 karakter) dan [`web/app/api/whatsapp/twilio/route.ts`](web/app/api/whatsapp/twilio/route.ts) (verifikasi `x-twilio-signature`), lengkap dengan batas `WHATSAPP_MAX_BOT_REPLIES=3` per jendela cooldown 30 menit.
   - Kontrak API terdokumentasi di [`docs/api-contract/openapi.yaml`](docs/api-contract/openapi.yaml), dan dokumentasi interaktif FastAPI tersedia melalui **Swagger UI (`/docs`)** serta skema **`/openapi.json`**.
@@ -200,6 +206,9 @@ TORCH_NUM_THREADS=1
 GEMINI_API_KEY=
 ENABLE_GEMINI_FALLBACK=true
 GEMINI_MODEL=gemini-3.5-flash-lite
+GEMINI_EMBEDDING_MODEL=gemini-embedding-001
+GEMINI_EMBEDDING_DIM=768
+RAG_TOP_K=3
 GEMINI_CONFIDENCE_THRESHOLD=0.80
 GEMINI_DAILY_MAX_CALLS=20
 GEMINI_TIMEOUT_SECONDS=15.0

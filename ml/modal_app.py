@@ -62,6 +62,7 @@ image = image.env(
         "PYTHONUNBUFFERED": "1",
         "PYTHONDONTWRITEBYTECODE": "1",
         "FEEDBACK_STAGING_DIR": "/data/feedback_staging",
+        "RAG_INDEX_DIR": "/data/rag_index",
     }
 ).workdir("/app")
 

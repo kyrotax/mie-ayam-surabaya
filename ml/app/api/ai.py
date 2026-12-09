@@ -2,6 +2,7 @@
 
 from datetime import date
 import json
+import logging
 from pathlib import Path
 import re
 from typing import Optional
@@ -15,11 +16,13 @@ from app.classifier.normalize import normalize_text
 from app.classifier.sentiment_service import get_sentiment_classifier
 from app.core.auth import verify_api_key
 from app.core.catalog import (
-    get_official_menu_specs,
     load_catalog_from_prisma_sqlite,
     set_synced_catalog,
 )
+from app.core.config import settings
 from app.ocr.ocr_service import reload_ocr_service
+from app.rag.generator import generate_rag_reply
+from app.rag.vector_store import RagSearchHit, get_rag_store, rebuild_rag_index
 from app.pipeline.feedback_staging import (
     compute_photo_hash,
     curate_sample,
@@ -46,6 +49,11 @@ from app.schemas.order import (
     FeedbackStagingSubmitResponse,
     FeedbackStagingSummaryResponse,
     OcrRecapResponse,
+    RagHitItem,
+    RagRebuildRequest,
+    RagRebuildResponse,
+    RagRetrieveRequest,
+    RagRetrieveResponse,
     RecommendationRequest,
     RecommendationResponse,
     ReloadModelRequest,
@@ -58,12 +66,8 @@ from app.schemas.order import (
 )
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
-_GREETING_KEYWORDS = (
-    "halo", "hai", "pagi", "siang", "sore", "malam", "assalamualaikum",
-    "waalaikumsalam", "permisi", "terima kasih", "makasih", "suwun", "nuwun",
-    "salam kenal", "noted", "siap", "oke",
-)
 _DOMAIN_KEYWORDS = (
     "mie", "ayam", "pangsit", "bakso", "komplit", "ceker", "teh", "teler", "jeruk", "mineral", "aqua",
     "ma", "mp", "mb", "mk", "map", "mab", "mak", "menu", "porsi", "porsinya", "pesen", "pesan", "pesanan", "order",
@@ -98,16 +102,23 @@ def _compile_keyword_pattern(keywords: tuple[str, ...]) -> re.Pattern[str]:
     return re.compile(r"\b(?:" + "|".join(escaped) + r")\b")
 
 
-_GREETING_PATTERN = _compile_keyword_pattern(_GREETING_KEYWORDS)
 _DOMAIN_PATTERN = _compile_keyword_pattern(_DOMAIN_KEYWORDS)
 _OOT_PATTERN = _compile_keyword_pattern(_OOT_KEYWORDS)
 _STRONG_OOT_PATTERN = _compile_keyword_pattern(_STRONG_OOT_PHRASES)
-_OPERATIONAL_HINT_PATTERN = _compile_keyword_pattern(
-    ("jam", "buka", "bukak", "tutup", "libur", "prei", "lokasi", "alamat")
-)
-_OOT_QUESTION_HINT_PATTERN = _compile_keyword_pattern(
-    ("apa manfaat", "kenapa", "berapa", "siapa", "dimana", "kapan", "gimana", "bagaimana", "tolong buatkan", "rekomendasi", "cara")
-)
+
+
+def _to_rag_hit_items(hits: list[RagSearchHit]) -> list[RagHitItem]:
+    return [
+        RagHitItem(
+            chunk_id=h.chunk_id,
+            source=h.source,
+            title=h.title,
+            content=h.content,
+            score=h.score,
+            backend=h.backend,
+        )
+        for h in hits
+    ]
 
 
 def _is_out_of_topic(message: str) -> bool:
@@ -119,88 +130,6 @@ def _is_out_of_topic(message: str) -> bool:
     has_oot = bool(_OOT_PATTERN.search(lower_msg) or (norm_msg and _OOT_PATTERN.search(norm_msg)))
     has_domain = bool(_DOMAIN_PATTERN.search(lower_msg) or (norm_msg and _DOMAIN_PATTERN.search(norm_msg)))
     return has_oot and not has_domain
-
-
-def _format_menu_list_reply() -> str:
-    specs = get_official_menu_specs()
-    lines = [f"- {item.name} ({item.code}): Rp{item.price:,}".replace(",", ".") for item in specs]
-    return "\n".join(lines)
-
-
-def _build_chat_reply(intent: str, message: str) -> tuple[str, bool, list[str]]:
-    """
-    Menghasilkan balasan chatbot terstruktur sementara (RAG stub) berdasarkan 5 kelas intent kanonik.
-    """
-    lower_msg = message.lower()
-
-    if intent == "keluhan":
-        return (
-            "Mohon maaf atas ketidaknyamanannya, Kak. Keluhan Kakak sudah kami catat dan segera "
-            "kami teruskan langsung ke pemilik Mie Ayam Surabaya agar cepat ditindaklanjuti.",
-            True,
-            ["escalation_policy.md"],
-        )
-
-    if intent == "pemesanan":
-        return (
-            "Halo Kak! Untuk pemesanan Mie Ayam Surabaya, Kakak bisa kirim format order lewat WhatsApp "
-            "(nama, daftar menu & jumlah, serta metode ambil/antar) atau pesan langsung melalui GoFood/GrabFood/ShopeeFood.",
-            False,
-            ["order_guide.md", "menu_catalog.md"],
-        )
-
-    if intent == "operasional":
-        return (
-            "Halo Kak! Mie Ayam Surabaya buka setiap hari pukul 09.00 - 21.00 WIB di "
-            "Jl. Raya Taman Pinang Indah, Sidoarjo. Silakan hubungi WhatsApp resmi kami bila ingin memastikan ketersediaan tempat atau jadwal hari ini.",
-            False,
-            ["operational_hours.md"],
-        )
-
-    if intent == "tanya_produk":
-        if _OPERATIONAL_HINT_PATTERN.search(lower_msg):
-            return (
-                "Halo Kak! Mie Ayam Surabaya buka setiap hari pukul 09.00 - 21.00 WIB di "
-                "Jl. Raya Taman Pinang Indah, Sidoarjo. Berikut daftar menu resmi kami:\n"
-                f"{_format_menu_list_reply()}",
-                False,
-                ["operational_hours.md", "menu_catalog.md"],
-            )
-        return (
-            "Halo Kak! Berikut daftar menu resmi Mie Ayam Surabaya beserta harganya:\n"
-            f"{_format_menu_list_reply()}\nSilakan kabari jika ingin memesan ya Kak!",
-            False,
-            ["menu_catalog.md"],
-        )
-
-    # Intent 'oot' (termasuk alias historis 'lainnya'): bedakan sapaan ramah vs anti-OOT guardrail
-    norm_msg = normalize_text(message)
-    has_greeting = bool(
-        _GREETING_PATTERN.search(lower_msg) or (norm_msg and _GREETING_PATTERN.search(norm_msg))
-    )
-    has_question_hint = bool(
-        _OOT_QUESTION_HINT_PATTERN.search(lower_msg)
-        or (norm_msg and _OOT_QUESTION_HINT_PATTERN.search(norm_msg))
-    )
-    if (
-        has_greeting
-        and not has_question_hint
-        and not _is_out_of_topic(message)
-        and len(lower_msg.split()) <= 8
-    ):
-        return (
-            "Halo Kak! Selamat datang di Mie Ayam Surabaya. Ada yang bisa dibantu terkait daftar menu, "
-            "harga, jam operasional, atau cara pemesanan?",
-            False,
-            ["greeting_template.md"],
-        )
-
-    return (
-        "Maaf Kak, asisten ini khusus melayani informasi seputar Mie Ayam Surabaya (daftar menu, harga, "
-        "jam operasional, lokasi, dan pemesanan). Jika ada pertanyaan di luar topik tersebut, mohon maaf kami belum bisa membantu.",
-        False,
-        ["guardrail_policy.md"],
-    )
 
 
 def _parse_catalog_form_param(catalog_raw: Optional[str]) -> Optional[list]:
@@ -255,6 +184,11 @@ async def sync_catalog(payload: CatalogSyncRequest):
     else:
         specs = set_synced_catalog(None)
         source = "default_reset"
+
+    try:
+        await run_in_threadpool(rebuild_rag_index, False)
+    except Exception as exc:
+        logger.warning("Best-effort RAG rebuild after catalog sync failed: %s", exc)
 
     return CatalogSyncResponse(
         status="success",
@@ -474,8 +408,8 @@ async def reload_ocr_model(payload: Optional[ReloadModelRequest] = Body(default=
 @router.post("/chat", response_model=ChatResponse, dependencies=[Depends(verify_api_key)])
 async def ai_chat(payload: ChatRequest):
     """
-    Mengklasifikasikan intent pesan pelanggan dan mengembalikan respon chatbot terstruktur
-    (dengan flag eskalasi otomatis bila intent = keluhan).
+    Mengklasifikasikan intent pesan pelanggan dan mengembalikan respon chatbot berbasis RAG
+    (FAISS vector retrieval + Gemini API / fallback lokal) atau eskalasi keluhan.
     """
     message = payload.message.strip()
     if not message:
@@ -488,22 +422,99 @@ async def ai_chat(payload: ChatRequest):
     pred = clf.predict(message)
     intent = pred["intent"]
     confidence = float(pred["confidence"])
+    normalized_text = str(pred.get("normalized_text", ""))
 
-    if _is_out_of_topic(message):
+    oot_blocked = _is_out_of_topic(message)
+    if oot_blocked:
         intent = "oot"
     elif intent == "lainnya":
         intent = "oot"
 
-    reply, escalate, sources = _build_chat_reply(intent, message)
+    hits: list[RagSearchHit] = []
+    if intent in ("tanya_produk", "pemesanan", "operasional"):
+        hits = await run_in_threadpool(
+            get_rag_store().search,
+            message,
+            settings.RAG_TOP_K,
+            intent,
+        )
+
+    if payload.skip_generation:
+        escalate = intent == "keluhan"
+        if intent == "keluhan":
+            sources = ["escalation_policy.md"]
+        elif intent == "oot":
+            sources = ["guardrail_policy.md"]
+        else:
+            sources = list(dict.fromkeys(h.source for h in hits)) or ["menu_catalog.md"]
+        reply = ""
+        generation_source = "skipped"
+    else:
+        reply, escalate, sources, generation_source = await run_in_threadpool(
+            generate_rag_reply,
+            intent,
+            message,
+            normalized_text,
+            hits,
+            oot_blocked,
+        )
+
+    retrieved_items = _to_rag_hit_items(hits)
+    rag_backend = hits[0].backend if hits else get_rag_store().get_status().get("embedding_backend")
 
     return ChatResponse(
         status="success",
         predicted_intent=intent,
         confidence=confidence,
-        normalized_text=str(pred.get("normalized_text", "")),
+        normalized_text=normalized_text,
         reply=reply,
         escalate_to_owner=escalate,
         sources=sources,
+        rag_backend=rag_backend,
+        generation_source=generation_source,
+        retrieved_chunks=retrieved_items,
+    )
+
+
+@router.post("/rag/retrieve", response_model=RagRetrieveResponse, dependencies=[Depends(verify_api_key)])
+async def ai_rag_retrieve(payload: RagRetrieveRequest):
+    """Mengambil Top-K potongan dokumen pengetahuan UMKM paling relevan dari FAISS."""
+    query = payload.query.strip()
+    if not query:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Query RAG tidak boleh kosong.",
+        )
+
+    hits = await run_in_threadpool(
+        get_rag_store().search,
+        query,
+        payload.top_k,
+        payload.intent,
+    )
+    status_info = get_rag_store().get_status()
+    return RagRetrieveResponse(
+        status="success",
+        query=query,
+        vector_db="faiss",
+        embedding_backend=str(status_info.get("embedding_backend", "tfidf_local")),
+        hits=_to_rag_hit_items(hits),
+    )
+
+
+@router.post("/rag/rebuild", response_model=RagRebuildResponse, dependencies=[Depends(verify_api_key)])
+async def ai_rag_rebuild(payload: Optional[RagRebuildRequest] = Body(default=None)):
+    """Membangun ulang indeks vektor FAISS dari dokumen knowledge base dan katalog menu aktif."""
+    force = payload.force if payload is not None else True
+    info = await run_in_threadpool(rebuild_rag_index, force)
+    return RagRebuildResponse(
+        status="success",
+        vector_db=str(info.get("vector_db", "faiss")),
+        ready=bool(info.get("ready", False)),
+        embedding_backend=str(info.get("embedding_backend", "tfidf_local")),
+        chunk_count=int(info.get("chunk_count", 0)),
+        dim=int(info.get("dim", 0)),
+        knowledge_hash=str(info.get("knowledge_hash", "")),
     )
 
 

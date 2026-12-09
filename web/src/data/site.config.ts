@@ -98,7 +98,7 @@ export const siteConfig: SiteConfig = {
       id: "esteler",
       nama: "Es Teler",
       deskripsi: "Alpukat, nangka harum, kelapa muda, dan susu kental manis.",
-      harga: 15000,
+      harga: 20000,
       foto: "/images/es-teler.png",
       badge: "Segar",
       isAvailable: true,

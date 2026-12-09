@@ -31,7 +31,7 @@ UNKNOWN_03_PATH = Path(
 
 
 @pytest.fixture(autouse=True)
-def reset_settings_and_env(monkeypatch):
+def reset_settings_and_env(monkeypatch, tmp_path):
     """Memastikan setiap test dimulai dengan konfigurasi bersih dan katalog default."""
     monkeypatch.delenv("ML_API_KEY", raising=False)
     monkeypatch.delenv("API_KEY", raising=False)
@@ -44,9 +44,14 @@ def reset_settings_and_env(monkeypatch):
     monkeypatch.setattr(settings, "SYNC_CATALOG_FROM_PRISMA", False)
     monkeypatch.setattr(settings, "ENABLE_GEMINI_FALLBACK", False)
     monkeypatch.setattr(settings, "GEMINI_API_KEY", None)
+    monkeypatch.setattr(settings, "RAG_INDEX_DIR", str(tmp_path / "rag_index"))
     set_synced_catalog(None)
+    from app.rag.vector_store import reset_rag_store
+
+    reset_rag_store()
     yield
     set_synced_catalog(None)
+    reset_rag_store()
 
 
 client = TestClient(app)
