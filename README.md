@@ -16,17 +16,115 @@ Monorepo sistem operasional & layanan pelanggan **Mie Ayam Surabaya**, mencakup 
   - **Recommendation & Forecasting Service** (`app/pipeline/recommendation_service.py`): Endpoint `/api/v1/ai/recommendations` yang menghubungkan `data-science/analytics/` dan `data-science/models/forecast_model_best.joblib`.
 - `data-science/`: Dataset, skrip pelatihan & evaluasi (`evaluation/`), laporan metrik (`evaluation/reports/`), modul analitik (`analytics/`), dan artefak model (`models/`).
 
+### Masalah UMKM yang Diselesaikan Tiap Model
+
+| Komponen / Model | Masalah UMKM yang Diselesaikan | Solusi Teknis |
+| :--- | :--- | :--- |
+| **Custom OCR 3-Stage Hybrid** | Pencatatan nota pesanan tulisan tangan di kasir lambat jika diinput manual dan rentan terhadap variasi pencahayaan/tulisan tangan. | Ekstraksi otomatis kolom kiri nota via MobileNetV2 (14 kelas) + pencocokan katalog + opsi fallback Gemini, disertai review kasir (*human-in-the-loop*). |
+| **Chatbot Intent Classifier (5-Kelas) + Soft Pivot** | Pertanyaan pelanggan via Web & WhatsApp memakai singkatan dan dialek Suroboyoan, sementara pertanyaan di luar topik (*OOT*) dan keluhan butuh penanganan berbeda. | Normalisasi dialek Suroboyoan + TF-IDF Word+Char & Calibrated Linear SVM untuk routing 5 intent (`keluhan` eskalasi ke owner; `oot` ditolak sopan / *soft pivot* ke menu via Groq). |
+| **Forecasting & Recommendation Engine** | Kesulitan memperkirakan kebutuhan porsi harian untuk perencanaan stok bahan baku dan strategi mingguan. | Proyeksi permintaan harian 7 hari ke depan (H+1 s/d H+7) menggunakan Ridge Regression yang disalurkan ke pop-up rekomendasi Dashboard Admin. |
+
 ### Ringkasan Alur Fitur Utama
 
 - **Alur Catat Pesanan (`/admin/pesanan/baru` -> `/admin/pesanan/[id]/review`)**:
   - Foto nota dikirim ke layanan OCR (`/api/orders/extract` -> `/api/v1/ai/ocr-recap`) tanpa disimpan ke Supabase Storage (`photo_url=null` di tabel `orders`).
   - Preview foto terkompresi tetap disimpan sementara secara lokal di browser (`localStorage`) untuk ditampilkan pada halaman Review selama proses pengecekan & koreksi kasir.
 - **Chatbot Web (`ChatWidget`) & WhatsApp (`web/lib/whatsapp/index.ts`)**:
-  - Arsitektur hybrid: klasifikasi 5-kelas intent di layanan ML FastAPI (dengan normalisasi dialek Suroboyoan/slang) dipadukan dengan **Soft Conversational Pivot** via **Groq** (`GROQ_MODEL`, dengan fallback ke Gemini / template DB) di sisi `web/`.
+  - Arsitektur hybrid: klasifikasi 5-kelas intent di layanan ML FastAPI (dengan normalisasi dialek Suroboyoan/slang) dipadukan dengan **Soft Conversational Pivot** via **Groq** (`GROQ_MODEL`, dengan fallback ke Gemini / `db_fallback` berbasis database) di sisi `web/`.
   - `ChatWidget` (`web/components/public/ChatWidget.tsx`) memiliki **memori sesi sementara (*ephemeral*)** hingga **8 pesan terakhir** dalam state sesi aktif (otomatis hilang saat halaman di-refresh atau tab/browser ditutup).
   - Deteksi status buka/tutup warung otomatis berbasis zona waktu **WIB** (`computeIsOpenNow`) yang membaca `store_status` Supabase dan jadwal operasional.
 - **Forecasting & Recommendation Engine**:
   - Proyeksi permintaan harian memakai model **Ridge Regression** (`MAE 5.43`, `RMSE 7.69`, `MAPE 33.08%`) untuk menyuplai insight bisnis mingguan di Dashboard Admin.
+
+---
+
+## Arsitektur Teknis Gen AI & Data Science
+
+### 1. Penyesuaian Model & Tahapan Preprocessing Data
+
+- **Custom OCR (14 Kelas Target)**: `1`, `2`, `3`, `4`, `5`, `MA`, `MB`, `MK`, `MP`, `air mineral`, `es teh`, `es teler`, `teh hangat`, dan `unknown`.
+  - **Preprocessing ([`ml/app/pipeline/preprocess.py`](ml/app/pipeline/preprocess.py))**: dekode gambar & koreksi rotasi EXIF (`decode_image_bytes`), pemotongan area kolom kiri nota & segmentasi baris, normalisasi pencahayaan (`illumination_normalize` + `CLAHE`), serta `normalize_crop_for_ocr` (`illumination_letterbox_v1`: normalisasi background Gaussian dengan `BORDER_REPLICATE`, *contrast stretching* persentil `p5–p85`, dan *letterbox padding* proporsional ke kanvas putih `128x64` agar proporsi tulisan tidak terdistorsi; disertai *deskewing* pada pipeline evaluasi).
+- **Chatbot Intent Classifier (5 Kelas Kanonik)**: `tanya_produk`, `pemesanan`, `operasional`, `keluhan`, dan `oot` (lihat [`data-science/dataset/chat/DATA_DICTIONARY_INTENT.md`](data-science/dataset/chat/DATA_DICTIONARY_INTENT.md)).
+  - **Preprocessing ([`ml/app/classifier/normalize.py`](ml/app/classifier/normalize.py))**: fungsi `normalize_text` melakukan *case folding*, penghapusan URL, peringkasan huruf berulang berlebihan (`"bukaaak"` -> `"bukak"`), penghapusan tanda baca, pemetaan frasa multi-kata (`PHRASE_MAP`, mis. `"nang ndi"` -> `"dimana"`, `"es teh manis"` -> `"es teh"`), serta kamus token singkatan chat & dialek Suroboyoan/Sidoarjo (`SLANG_MAP`, mis. `"mak"` -> `"mie ayam komplit"`, `"bukak"` -> `"buka"`, `"piro"`/`"regane"` -> `"berapa"`/`"harga"`, `"suwe"` -> `"lama"`).
+
+### 2. Sumber Dataset, API Eksternal & Library Utama
+
+- **Sumber Dataset**:
+  - **OCR**: Gabungan crop foto nota tulisan tangan asli UMKM Mie Ayam Surabaya (`961` crop real pada train/val/test, termasuk `366` crop real pada held-out test) dan dataset tulisan tangan sintetis/MNIST (`3.577` crop sintetis/MNIST pada train, `490` *unseen handwriting fonts* pada held-out test), serta ruang karantina *active learning* `ml/data/feedback_staging/`.
+  - **Chatbot Intent**: [`data-science/dataset/chat/intent_dataset.csv`](data-science/dataset/chat/intent_dataset.csv) (`1.196` sampel unik ternormalisasi pada [`evaluation_summary.json`](data-science/evaluation/reports/evaluation_summary.json)), hasil penggabungan dataset `data-science/dataset/chat/` dan `ml-chatbot/dataset/` dengan perluasan dialek Suroboyoan dan *hard negatives*.
+  - **Forecasting**: Data transaksi historis 30 hari kalender penuh pada [`web/lib/admin/mock/seed.ts`](web/lib/admin/mock/seed.ts).
+- **API & Layanan Eksternal**:
+  - **Groq API** (`GROQ_MODEL`, default `openai/gpt-oss-20b`): LLM utama untuk *Soft Conversational Pivot* & balasan ramah bergaya penjual di [`web/lib/whatsapp/index.ts`](web/lib/whatsapp/index.ts).
+  - **Google Gemini API** (`@google/genai`): Stage 3 OCR Confidence Fallback (`gemini-3.5-flash-lite` di `ml/`) dan LLM fallback chatbot di `web/` (`gemini-4-hydrogen`).
+  - **Supabase**: Autentikasi, RBAC (`user_profiles`), dan PostgreSQL database (`menu_items`, `orders`, `store_status`).
+  - **Twilio / WhatsApp Webhook**: Integrasi kanal WhatsApp melalui [`web/app/api/whatsapp/twilio/route.ts`](web/app/api/whatsapp/twilio/route.ts) (`twilio` SDK) dan [`web/app/api/whatsapp/webhook/route.ts`](web/app/api/whatsapp/webhook/route.ts).
+- **Library Utama** (terverifikasi di [`ml/requirements.txt`](ml/requirements.txt) & [`web/package.json`](web/package.json)):
+  - **Backend ML (`ml/`)**: `torch>=2.2.0`, `torchvision>=0.17.0`, `opencv-python-headless>=4.9.0`, `pillow>=10.0.0`, `pillow-heif>=0.16.0`, `scikit-learn>=1.4.0`, `pandas>=2.2.0`, `numpy>=1.26.0`, `joblib>=1.3.0`, `fastapi>=0.100.0`, `uvicorn[standard]>=0.23.0`, `pydantic>=2.0.0`, `httpx>=0.27.0`, `pytest>=7.0.0`.
+  - **Frontend Web (`web/`)**: `next` (`^16.4.6`), `react` (`^18.3.1`), `@prisma/client` (`^5.21.1`), `@supabase/supabase-js` (`^2.119.2`), `@supabase/ssr` (`^0.12.7`), `@google/genai` (`^3.6.1`), `twilio` (`^6.3.1`), `whatsapp-web.js` (`^1.34.8`), `recharts` (`^3.10.1`), `zod` (`^4.6.7`).
+
+### 3. Penanganan Class Imbalance, Augmentasi & Tuning Hyperparameter
+
+- **Custom OCR ([`data-science/evaluation/train_custom_ocr.py`](data-science/evaluation/train_custom_ocr.py))**:
+  - **Class Imbalance Real vs Sintetis**: Menggunakan `WeightedRandomSampler` dengan `real_share=0.55` agar `961` crop tulisan tangan asli memperoleh proporsi sampling ~55% per batch dan tidak tenggelam oleh `3.577` crop sintetis/MNIST.
+  - **Augmentasi Online & Tuning**: `train_transforms` menerapkan `RandomAffine(degrees=10, translate=(0.06, 0.06), scale=(0.88, 1.10), shear=8)`, `GaussianBlur(kernel_size=3, sigma=(0.15, 0.85), p=0.25)`, `ColorJitter(brightness=0.20, contrast=0.24)`, dan `RandomGaussianNoise(std_range=(0.01, 0.04), p=0.25)`. Model dilatih 12 epoch menggunakan `AdamW` (`weight_decay=1e-4`), `CosineAnnealingLR`, dan `CrossEntropyLoss(label_smoothing=0.05)`. Kombinasi ini menghasilkan akurasi **Real UMKM Held-Out `96.99%`** dan **Unseen Fonts `96.12%`**. Selain itu diterapkan *Promotion Gate* (anti-turun): run reproduksi staging epoch 11 (`val_acc=98.75%`) tidak dipromosikan karena held-out test (`96.03%`) masih di bawah baseline produksi (`96.50%`).
+- **Chatbot Intent ([`ml/scripts/train_intent.py`](ml/scripts/train_intent.py))**:
+  - **Class Imbalance**: Menggunakan `class_weight="balanced"` dan distribusi seimbang pada `1.196` sampel ([`evaluation_summary.json`](data-science/evaluation/reports/evaluation_summary.json)): `oot` (`253`), `tanya_produk` (`242`), `operasional` (`239`), `pemesanan` (`234`), dan `keluhan` (`228`), dibagi dengan *Stratified 80/20 Split* (`956` Train, `240` Held-Out Test, `overlap == 0`).
+  - **Fitur & Tuning Hyperparameter**: Penambahan fitur subword `char_wb` n-gram `(3, 5)` pada `FeatureUnion` bersama `word` n-gram `(1, 2)` menaikkan 5-Fold CV Macro-F1 dari `0.9270` (`Word-only SVM C=1.0`) menjadi `0.9303` (`Word+Char SVM C=1.0`), dan tuning regularisasi `C=2.0` menaikkan CV Macro-F1 menjadi **`0.9366 ± 0.0067`** (Held-Out Test Accuracy **`95.00%`**, Macro-F1 **`0.9501`**). Pada pengujian *stress-test unseen* yang tercatat di [`intent_evaluation_report.md`](data-science/evaluation/reports/intent_evaluation_report.md), perluasan fitur & data menaikkan skor dari `40/54` (`74.07%`) menjadi **`54/54` (`100.00%`)**.
+
+### 4. Perbandingan Model, Alasan Pemilihan & Ringkasan Hasil Held-Out Test
+
+Seluruh laporan evaluasi lengkap tersedia di [`data-science/evaluation/reports/`](data-science/evaluation/reports/):
+- **Custom OCR** ([`ocr_evaluation_report.md`](data-science/evaluation/reports/ocr_evaluation_report.md), [`evaluation_summary.json`](data-science/evaluation/reports/evaluation_summary.json)):
+
+| Nama Model / Konfigurasi | Validation Macro-F1 | Validation Akurasi | Real UMKM Val (331 crops) | Keterangan |
+| :--- | :---: | :---: | :---: | :--- |
+| **MobileNetV2 (Tuned)** | **0.9825** | **98.13%** | **99.40%** | **Model Terpilih** — unggul pada data Real UMKM & ringan untuk CPU-only |
+| **ResNet18 (Fine-Tuned)** | 0.9867 | 98.55% | 97.89% | Pembanding Deep CNN (lebih berat, akurasi Real UMKM lebih rendah) |
+
+  - **Ringkasan Held-Out Test Set OCR (`n=856`)**: Accuracy **`96.50%`**, Macro-F1 **`0.9668`**, Weighted-F1 **`0.9648`** (Real UMKM `96.99%` pada 366 crops; Unseen Handwriting Fonts `96.12%` pada 490 crops).
+
+- **Chatbot Intent Classifier** ([`intent_evaluation_report.md`](data-science/evaluation/reports/intent_evaluation_report.md), [`evaluation_summary.json`](data-science/evaluation/reports/evaluation_summary.json) — `1.196` sampel: `956` Train, `240` Held-Out Test):
+
+| Nama Model / Konfigurasi | 5-Fold CV Macro-F1 | Holdout Accuracy | Holdout Macro-F1 | Holdout Weighted-F1 | Keterangan |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| Word TF-IDF + Logistic Regression (`C=2.0`, `balanced`) | 0.9061 ± 0.0119 | 91.67% | 0.9170 | 0.9163 | Baseline Word-Only Linear |
+| Word TF-IDF + Calibrated Linear SVM (`C=1.0`, `balanced`) | 0.9270 ± 0.0030 | 92.92% | 0.9296 | 0.9289 | Baseline Word-Only SVM |
+| Word+Char TF-IDF + Logistic Regression (`C=2.0`, `balanced`) | 0.9272 ± 0.0113 | 92.92% | 0.9295 | 0.9288 | FeatureUnion Linear |
+| Word+Char TF-IDF + Calibrated Linear SVM (`C=0.5`, `balanced`) | 0.9272 ± 0.0071 | 94.58% | 0.9460 | 0.9452 | FeatureUnion SVM (`C=0.5`) |
+| Word+Char TF-IDF + Calibrated Linear SVM (`C=1.0`, `balanced`) | 0.9303 ± 0.0069 | 95.00% | 0.9501 | 0.9494 | FeatureUnion SVM (`C=1.0`) |
+| **Word+Char TF-IDF + Calibrated Linear SVM (`C=2.0`, `balanced`)** | **0.9366 ± 0.0067** | **95.00%** | **0.9501** | **0.9494** | **Model Terpilih** — CV Macro-F1 tertinggi & probabilitas terkalibrasi |
+
+  - **Ringkasan Held-Out Test Set Intent (`n=240`)**: Accuracy **`95.00%`**, Macro-F1 **`0.9501`**, Weighted-F1 **`0.9494`** (`keluhan` F1 `1.0000`, `operasional` F1 `0.9600`, `pemesanan` F1 `0.9485`, `oot` F1 `0.9307`, `tanya_produk` F1 `0.9111`).
+
+### 5. Fitur Chatbot, Keandalan API & Pengujian Out-Of-Topic (OOT)
+
+- **Routing 5 Intent & Prompt Gaya Penjual**:
+  - `tanya_produk`, `pemesanan`, dan `operasional` dijawab menggunakan data real-time warung (status buka/tutup WIB, jadwal, menu & harga) dengan instruksi gaya penjual santai/akrab di [`web/lib/whatsapp/index.ts`](web/lib/whatsapp/index.ts) (tanpa kata formal "Anda" dan tanpa Markdown kaku).
+  - `keluhan` otomatis memicu **`escalate_to_owner = true`** agar pemilik usaha segera menindaklanjuti.
+  - `oot` diproses melalui *Guardrail Anti-OOT* (`guardrail_policy.md` / `greeting_template.md`) dan *Soft Conversational Pivot* yang menolak sopan permintaan di luar topik warung lalu mengarahkan ringan ke menu Mie Ayam Surabaya.
+- **Integrasi Kanal WhatsApp & Kontrak API**:
+  - Endpoint webhook WhatsApp tersedia di [`web/app/api/whatsapp/webhook/route.ts`](web/app/api/whatsapp/webhook/route.ts) (autentikasi Bearer `WHATSAPP_API_TOKEN`, validasi `zod` maks. 1000 karakter) dan [`web/app/api/whatsapp/twilio/route.ts`](web/app/api/whatsapp/twilio/route.ts) (verifikasi `x-twilio-signature`), lengkap dengan batas `WHATSAPP_MAX_BOT_REPLIES=3` per jendela cooldown 30 menit.
+  - Kontrak API terdokumentasi di [`docs/api-contract/openapi.yaml`](docs/api-contract/openapi.yaml), dan dokumentasi interaktif FastAPI tersedia melalui **Swagger UI (`/docs`)** serta skema **`/openapi.json`**.
+- **Penanganan Input Tidak Valid, Kuota & Fallback**:
+  - Input kosong/spasi ditolak (`422`/`400`), input hanya tanda baca (`"???"`) otomatis fallback ke `oot`, dan request tanpa `X-API-Key` yang valid ditolak `401` saat proteksi aktif.
+  - Stage 3 OCR Gemini dibatasi kuota harian (`GEMINI_DAILY_MAX_CALLS=20`, *hash cache*, threshold `0.80`), dan jika layanan ML tidak terjangkau tersedia **fallback input manual kasir** (`/admin/pesanan/manual/review`).
+  - Pada chatbot `web/`, jika API Groq gagal/tidak dikonfigurasi, sistem fallback ke Gemini lalu ke template `db_fallback` berbasis data DB/seed lokal.
+- **Hasil Pengujian Pertanyaan Out-Of-Topic (OOT) Terverifikasi** (sumber: [`ml/tests/test_intent_chat.py`](ml/tests/test_intent_chat.py)):
+
+| No | Pertanyaan Uji (OOT) | Prediksi Intent | `escalate_to_owner` | Sumber / Perilaku Sistem |
+| :---: | :--- | :---: | :---: | :--- |
+| 1 | `"siapa juara piala dunia kemarin"` | `oot` | `false` | Penolakan sopan & *soft pivot* ke menu warung |
+| 2 | `"tolong buatkan kode python untuk sorting"` | `oot` | `false` | Penolakan sopan & *soft pivot* ke menu warung |
+| 3 | `"malam kakak"` | `oot` | `false` | `greeting_template.md` — sapaan ramah admin warung |
+| 4 | `"pagi min"` | `oot` | `false` | Sapaan ramah & *soft pivot* |
+| 5 | `"cuaca surabaya hari ini hujan tidak"` | `oot` | `false` | `guardrail_policy.md` — penolakan sopan di luar topik |
+| 6 | `"ramalan cuaca surabaya besok cerah atau hujan"` | `oot` | `false` | `guardrail_policy.md` — penolakan sopan di luar topik |
+| 7 | `"resep mie ayam enak buat jualan"` | `oot` | `false` | `guardrail_policy.md` — *hard negative* ditolak sopan |
+| 8 | `"modal buka usaha mie ayam berapa?"` | `oot` | `false` | `guardrail_policy.md` — *hard negative* ditolak sopan |
+| 9 | `"buatkan caption promosi jualan makanan"` | `oot` | `false` | `guardrail_policy.md` — *hard negative* ditolak sopan |
+| 10 | `"beli kaus kaki di mana?"` | `oot` | `false` | Penolakan sopan di luar topik |
+| 11 | `"siapa presiden indonesia sekarang"` | `oot` | `false` | Penolakan sopan di luar topik |
+| 12 | `"???"` | `oot` | `false` | Fallback input non-alfanumerik ke `oot` |
 
 ---
 
@@ -219,94 +317,22 @@ npm run build
 
 ## Deployment Produksi (RyHarPanel + Vercel + Supabase)
 
-Panduan lengkap konfigurasi runtime ML (`ml/`), opsi serverless Modal, dan Docker tersedia di [`ml/README.md`](ml/README.md).
+Panduan teknis lengkap instalasi container CPU-only (`curl` + `tar`, `pip install` CPU-only, `start.sh`), serta opsi alternatif **Modal** ([`ml/modal_app.py`](ml/modal_app.py)) dan **Docker** ([`ml/Dockerfile`](ml/Dockerfile)) tersedia di [`ml/README.md`](ml/README.md).
 
 ### Arsitektur 3 Komponen Produksi
 
-1. **Frontend Web (`web/` di Vercel)**:
-   - Terdeploy di `https://mie-ayam-surabaya.vercel.app` dengan **`Root Directory = web`**.
-   - Menangani Company Profile, `ChatWidget` (memori sesi *ephemeral* 8 pesan + Soft Conversational Pivot via Groq), webhook WhatsApp, Dashboard Admin, serta proxy API ke layanan ML (`/api/orders/extract`, `/api/chat`, `/api/recommendations`, `/api/feedback-staging`).
-2. **Database & Auth/RBAC (Supabase)**:
-   - Menyimpan data operasional pada tabel `menu_items`, `orders` (`photo_url=null` untuk nota OCR baru), `store_status`, dan `user_profiles` (RBAC Owner & Admin melalui skrip [`web/supabase-auth-rbac.sql`](web/supabase-auth-rbac.sql)).
-3. **ML Service (`ml/` di RyHarPanel — Container Pterodactyl Python 3.12 CPU-only)**:
-   - Menjalankan FastAPI (`uvicorn app.main:app`) secara persisten untuk OCR 3-Stage Hybrid, Chatbot Intent Classifier 5 kelas, Active Learning `feedback_staging`, dan Recommendation Engine.
+1. **Frontend Web (`web/` di Vercel)**: Terdeploy di `https://mie-ayam-surabaya.vercel.app` dengan **`Root Directory = web`**. Menangani Company Profile, `ChatWidget` (memori sesi *ephemeral* 8 pesan + *Soft Conversational Pivot* via Groq), webhook WhatsApp, Dashboard Admin, serta proxy API ke layanan ML (`/api/orders/extract`, `/api/chat`, `/api/recommendations`, `/api/feedback-staging`).
+2. **Database & Auth/RBAC (Supabase)**: Menyimpan data operasional pada tabel `menu_items`, `orders` (`photo_url=null` untuk nota OCR baru), `store_status`, dan `user_profiles` (RBAC Owner & Admin melalui [`web/supabase-auth-rbac.sql`](web/supabase-auth-rbac.sql)).
+3. **ML Service (`ml/` di RyHarPanel — Container Python 3.12 CPU-only)**: Menjalankan FastAPI (`uvicorn app.main:app`) secara persisten untuk OCR 3-Stage Hybrid, Chatbot Intent Classifier 5 kelas, Active Learning `feedback_staging`, dan Recommendation Engine (memuat `data-science/analytics/` & `data-science/models/`).
 
-### A. Setup & Update ML Service di RyHarPanel (Tanpa `git`)
-
-Container Python di RyHarPanel umumnya tidak menyediakan `git` dan memiliki batas `/tmp` kecil, sehingga kode diambil menggunakan `curl` + `tar` dan direktori temporer diarahkan ke `/home/container/.tmp`.
-
-1. **Siapkan direktori kerja & unduh source terbaru dari branch `main`:**
-   ```bash
-   cd /home/container
-   mkdir -p /home/container/.tmp
-   export TMPDIR=/home/container/.tmp
-
-   curl -L https://github.com/kyrotax/mie-ayam-surabaya/archive/refs/heads/main.tar.gz -o /home/container/.tmp/repo.tar.gz
-   tar -xzf /home/container/.tmp/repo.tar.gz --strip-components=1 -C /home/container \
-     mie-ayam-surabaya-main/ml \
-     mie-ayam-surabaya-main/data-science/dataset/chat \
-     mie-ayam-surabaya-main/data-science/analytics \
-     mie-ayam-surabaya-main/data-science/models
-   rm -f /home/container/.tmp/repo.tar.gz
-   ```
-   *(Folder `data-science/analytics` dan `data-science/models` wajib ikut diekstrak agar endpoint `/api/v1/ai/recommendations` dapat memuat `forecasting_engine.py`, `recommendation_engine.py`, dan `forecast_model_best.joblib`.)*
-
-2. **Install dependencies Python (CPU-only + `requirements.txt` + `pandas`):**
-   ```bash
-   cd /home/container
-   python3 -m pip install --no-cache-dir --upgrade pip
-   python3 -m pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu \
-     "torch>=2.2.0" "torchvision>=0.17.0"
-   grep -vE '^(torch|torchvision)([<>=!~[:space:]]|$)' ml/requirements.txt > /home/container/.tmp/req-no-torch.txt
-   python3 -m pip install --no-cache-dir -r /home/container/.tmp/req-no-torch.txt pandas
-   rm -f /home/container/.tmp/req-no-torch.txt
-   ```
-
-3. **Konfigurasi `ml/.env` di `/home/container/ml/.env`:**
-   ```env
-   ML_API_KEY=<ML_API_KEY>
-   REQUIRE_API_KEY=true
-   AIR_MINERAL_PRICE=5000
-   SYNC_CATALOG_FROM_PRISMA=false
-   PORT=<PORT>
-   TORCH_NUM_THREADS=1
-   FEEDBACK_STAGING_DIR=/home/container/ml/data/feedback_staging
-   GEMINI_API_KEY=<GEMINI_API_KEY>
-   ENABLE_GEMINI_FALLBACK=true
-   GEMINI_MODEL=gemini-3.5-flash-lite
-   GEMINI_CONFIDENCE_THRESHOLD=0.80
-   GEMINI_DAILY_MAX_CALLS=20
-   GEMINI_TIMEOUT_SECONDS=15.0
-   ```
-
-4. **Buat `start.sh` di `/home/container/start.sh` untuk membatasi thread CPU:**
-   ```bash
-   #!/usr/bin/env bash
-   set -e
-   export TMPDIR=/home/container/.tmp
-   export OMP_NUM_THREADS=1
-   export MKL_NUM_THREADS=1
-   export OPENBLAS_NUM_THREADS=1
-   export TORCH_NUM_THREADS=1
-
-   cd /home/container/ml
-   exec python3 -m uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-8000}" --workers 1
-   ```
-   Beri izin eksekusi (`chmod +x /home/container/start.sh`) lalu verifikasi kesehatan service:
-   ```bash
-   curl http://<RYHARPANEL_HOST>:<PORT>/health
-   ```
-
-### B. Environment Variables di Vercel (`Root Directory = web`)
-
-Di **Vercel Project Settings -> Environment Variables**, atur variabel berikut lalu lakukan **Redeploy**:
+### Environment Variables Penting di Vercel (`Root Directory = web`)
 
 | Variabel | Nilai / Keterangan |
 |---|---|
 | `ML_SERVICE_URL` | `http://<RYHARPANEL_HOST>:<PORT>` *(tanpa `/` di akhir)* |
 | `ML_API_KEY` | `<ML_API_KEY>` *(harus sama persis dengan `ml/.env`)* |
 | `GROQ_API_KEY` | API Key Groq untuk **Soft Conversational Pivot** chatbot |
-| `GROQ_MODEL` | `openai/gpt-oss-20b` *(opsional, sesuai default di `web/lib/whatsapp/index.ts`)* |
+| `GROQ_MODEL` | `openai/gpt-oss-20b` *(opsional, default di `web/lib/whatsapp/index.ts`)* |
 | `GEMINI_API_KEY` | API Key Gemini *(fallback chatbot di `web/` bila Groq tidak diisi)* |
 | `GEMINI_MODEL` | `gemini-4-hydrogen` *(default fallback Gemini di `web/`)* |
 | `NEXT_PUBLIC_SUPABASE_URL` | URL project Supabase (`https://<PROJECT_REF>.supabase.co`) |
@@ -316,11 +342,6 @@ Di **Vercel Project Settings -> Environment Variables**, atur variabel berikut l
 | `NEXT_PUBLIC_APP_URL` | `https://mie-ayam-surabaya.vercel.app` |
 | `NEXT_PUBLIC_DUMMY_MODE` | `false` di lingkungan produksi |
 | `NEXT_PUBLIC_SHOW_DEMO_CREDENTIALS` | `false` di lingkungan produksi |
-
-### C. Opsi Alternatif Deployment ML
-
-- **Modal (Serverless)**: Menggunakan [`ml/modal_app.py`](ml/modal_app.py) dengan persistent volume `/data` (`python -m modal deploy modal_app.py`).
-- **Docker / PaaS CPU-only**: Menggunakan [`ml/Dockerfile`](ml/Dockerfile) (`Root Directory = ml`). Detail langkah Modal & Docker tersedia di [`ml/README.md`](ml/README.md).
 
 ---
 
@@ -354,7 +375,7 @@ NEXT_PUBLIC_SHOW_DEMO_CREDENTIALS=false
 Modul forecasting (`data-science/analytics/forecasting_engine.py`) berjalan secara internal di balik layar menggunakan artefak `data-science/models/forecast_model_best.joblib` untuk menyuplai proyeksi permintaan harian ke `recommendation_engine.py`, yang menghasilkan insight bisnis mingguan terstruktur ke pop-up rekomendasi di Dashboard Admin.
 
 ### Perbandingan Model Forecasting (Out-of-Sample 7 Hari Terakhir)
-Sumber lengkap: `data-science/evaluation/reports/forecasting_evaluation_report.md` (Temporal Holdout Split, bebas *data leakage*).
+Sumber lengkap: [`data-science/evaluation/reports/forecasting_evaluation_report.md`](data-science/evaluation/reports/forecasting_evaluation_report.md) (Temporal Holdout Split, bebas *data leakage*).
 
 | Nama Model / Konfigurasi | Tipe | MAE (Porsi) | RMSE (Porsi) | MAPE (%) | Keterangan |
 | :--- | :--- | :---: | :---: | :---: | :--- |
