@@ -1,11 +1,11 @@
 # Mie Ayam System
 
-Monorepo sistem operasional & layanan pelanggan **Mie Ayam Surabaya**, mencakup company profile publik, dashboard admin/kasir berbasis Supabase Auth & RBAC, layanan ML FastAPI (Custom OCR 3-Stage Hybrid, Chatbot Intent 5-Kelas, & Forecasting/Recommendation Engine), serta pipeline evaluasi Data Science.
+Monorepo sistem operasional & layanan pelanggan **Mie Ayam Surabaya**, mencakup company profile publik, dashboard admin/kasir berbasis Supabase Auth & RBAC, layanan ML FastAPI (Custom OCR 3-Stage Hybrid, Chatbot Intent 5-Kelas, Analisis Sentimen Pelanggan `C15`, & Forecasting/Recommendation Engine), serta pipeline evaluasi Data Science.
 
 ## Struktur Direktori & Kapabilitas Utama
 
 - `docs/`: Dokumentasi API contract ([`docs/api-contract/openapi.yaml`](docs/api-contract/openapi.yaml)), ERD ([`docs/erd.md`](docs/erd.md)), dan alur sistem ([`docs/flows.md`](docs/flows.md)).
-- `web/`: Aplikasi Next.js (Company Profile, `ChatWidget`, webhook WhatsApp, dan Dashboard Admin terintegrasi Supabase Auth/RBAC & Database).
+- `web/`: Aplikasi Next.js (Company Profile, `ChatWidget`, webhook WhatsApp, dan Dashboard Admin terintegrasi Supabase Auth/RBAC & Database, termasuk halaman `/admin/sentimen` dan badge sentimen di `/admin/chatbot`).
 - `ml/`: FastAPI ML service terpadu untuk:
   - **Custom OCR 3-Stage Hybrid** (`app/ocr/`, `app/pipeline/`):
     - *Stage 1*: Custom OCR lokal berbasis OpenCV + PyTorch **MobileNetV2** (14 kelas: `1`–`5`, `MA`, `MB`, `MK`, `MP`, `air mineral`, `es teh`, `es teler`, `teh hangat`, `unknown`) dengan *batch inference* (`_OCR_BATCH_SIZE=64`), deduplikasi *forward pass* per *crop*, `TORCH_NUM_THREADS=1` agar ringan di 1-vCPU tanpa retrain, serta `run_in_threadpool` agar server tetap responsif.
@@ -13,6 +13,7 @@ Monorepo sistem operasional & layanan pelanggan **Mie Ayam Surabaya**, mencakup 
     - *Stage 3 (Opsional)*: **Gemini Confidence Fallback** (`gemini-3.5-flash-lite`) dengan batas kuota harian (`GEMINI_DAILY_MAX_CALLS=20`), *hash cache*, dan ambang batas keyakinan (`GEMINI_CONFIDENCE_THRESHOLD=0.80`).
   - **Active Learning (`feedback_staging`)**: Kurasi koreksi kasir dari UI Review untuk retrain berkala ber-*gate*.
   - **Chatbot Intent Classifier (5 Kelas)** (`app/classifier/`): Normalisasi dialek Suroboyoan/slang (`normalize.py`) + TF-IDF Word+Char & Calibrated Linear SVM (`intent_model_best.joblib`) untuk 5 kelas (`tanya_produk`, `pemesanan`, `operasional`, `keluhan`, `oot`).
+  - **Sentiment Classifier (`C15` — 2 Kelas)** (`app/classifier/sentiment_service.py`): Klasifikasi sentimen ulasan & pesan pelanggan (`positif` / `negatif`) menggunakan `Word+Char TF-IDF + Calibrated Linear SVM` (`sentiment_model.joblib`) melalui endpoint `POST /api/v1/ai/sentiment` & `POST /api/v1/ai/sentiment/batch` (status `sentiment_ready` di `/health`).
   - **Recommendation & Forecasting Service** (`app/pipeline/recommendation_service.py`): Endpoint `/api/v1/ai/recommendations` yang menghubungkan `data-science/analytics/` dan `data-science/models/forecast_model_best.joblib`.
 - `data-science/`: Dataset, skrip pelatihan & evaluasi (`evaluation/`), laporan metrik (`evaluation/reports/`), modul analitik (`analytics/`), dan artefak model (`models/`).
 
@@ -22,6 +23,7 @@ Monorepo sistem operasional & layanan pelanggan **Mie Ayam Surabaya**, mencakup 
 | :--- | :--- | :--- |
 | **Custom OCR 3-Stage Hybrid** | Pencatatan nota pesanan tulisan tangan di kasir lambat jika diinput manual dan rentan terhadap variasi pencahayaan/tulisan tangan. | Ekstraksi otomatis kolom kiri nota via MobileNetV2 (14 kelas) + pencocokan katalog + opsi fallback Gemini, disertai review kasir (*human-in-the-loop*). |
 | **Chatbot Intent Classifier (5-Kelas) + Soft Pivot** | Pertanyaan pelanggan via Web & WhatsApp memakai singkatan dan dialek Suroboyoan, sementara pertanyaan di luar topik (*OOT*) dan keluhan butuh penanganan berbeda. | Normalisasi dialek Suroboyoan + TF-IDF Word+Char & Calibrated Linear SVM untuk routing 5 intent (`keluhan` eskalasi ke owner; `oot` ditolak sopan / *soft pivot* ke menu via Groq). |
+| **Sentiment Classifier (`C15` — 2 Kelas)** | Pemilik usaha kesulitan memantau kecenderungan kepuasan pelanggan dari ulasan maupun log chat WhatsApp/Web yang masuk setiap hari. | Klasifikasi sentimen otomatis (`positif` / `negatif`) memakai Word+Char TF-IDF + Calibrated Linear SVM yang disajikan di `/admin/sentimen`, badge sentimen `/admin/chatbot`, dan guardrail eskalasi `hasStoreComplaintContext`. |
 | **Forecasting & Recommendation Engine** | Kesulitan memperkirakan kebutuhan porsi harian untuk perencanaan stok bahan baku dan strategi mingguan. | Proyeksi permintaan harian 7 hari ke depan (H+1 s/d H+7) menggunakan Ridge Regression yang disalurkan ke pop-up rekomendasi Dashboard Admin. |
 
 ### Ringkasan Alur Fitur Utama
@@ -33,6 +35,10 @@ Monorepo sistem operasional & layanan pelanggan **Mie Ayam Surabaya**, mencakup 
   - Arsitektur hybrid: klasifikasi 5-kelas intent di layanan ML FastAPI (dengan normalisasi dialek Suroboyoan/slang) dipadukan dengan **Soft Conversational Pivot** via **Groq** (`GROQ_MODEL`, dengan fallback ke Gemini / `db_fallback` berbasis database) di sisi `web/`.
   - `ChatWidget` (`web/components/public/ChatWidget.tsx`) memiliki **memori sesi sementara (*ephemeral*)** hingga **8 pesan terakhir** dalam state sesi aktif (otomatis hilang saat halaman di-refresh atau tab/browser ditutup).
   - Deteksi status buka/tutup warung otomatis berbasis zona waktu **WIB** (`computeIsOpenNow`) yang membaca `store_status` Supabase dan jadwal operasional.
+  - Guardrail konteks keluhan (`hasStoreComplaintContext` di [`web/lib/whatsapp/index.ts`](web/lib/whatsapp/index.ts)) memadukan prediksi intent dengan skor sentimen: jika pesan terdeteksi `oot` namun bersentimen `negatif` kuat (`confidence >= 0.85`) dan mengandung konteks warung/produk, intent dialihkan ke `keluhan`; pesan curhat OOT bernada negatif tanpa konteks warung (mis. `"gaenak"` soal cuaca atau macet) tetap dipertahankan sebagai `oot`.
+- **Analisis Sentimen Pelanggan (`C15`) (`/admin/sentimen` & `/admin/chatbot`)**:
+  - Setiap pesan chat disimpan beserta `ChatLog.sentiment` dan `sentimentConfidence` di Prisma/PostgreSQL, serta ditampilkan sebagai badge sentimen di `/admin/chatbot` dan ringkasan sentimen ulasan + chat di `/admin/sentimen` (`/api/admin/sentiment`).
+  - Apabila layanan ML FastAPI tidak dapat dihubungi, sistem `web/` beralih ke keyword fallback di [`web/lib/whatsapp/sentiment-fallback.ts`](web/lib/whatsapp/sentiment-fallback.ts).
 - **Forecasting & Recommendation Engine**:
   - Proyeksi permintaan harian memakai model **Ridge Regression** (`MAE 5.43`, `RMSE 7.69`, `MAPE 33.08%`) untuk menyuplai insight bisnis mingguan di Dashboard Admin.
 
@@ -46,12 +52,15 @@ Monorepo sistem operasional & layanan pelanggan **Mie Ayam Surabaya**, mencakup 
   - **Preprocessing ([`ml/app/pipeline/preprocess.py`](ml/app/pipeline/preprocess.py))**: dekode gambar & koreksi rotasi EXIF (`decode_image_bytes`), pemotongan area kolom kiri nota & segmentasi baris, normalisasi pencahayaan (`illumination_normalize` + `CLAHE`), serta `normalize_crop_for_ocr` (`illumination_letterbox_v1`: normalisasi background Gaussian dengan `BORDER_REPLICATE`, *contrast stretching* persentil `p5–p85`, dan *letterbox padding* proporsional ke kanvas putih `128x64` agar proporsi tulisan tidak terdistorsi; disertai *deskewing* pada pipeline evaluasi).
 - **Chatbot Intent Classifier (5 Kelas Kanonik)**: `tanya_produk`, `pemesanan`, `operasional`, `keluhan`, dan `oot` (lihat [`data-science/dataset/chat/DATA_DICTIONARY_INTENT.md`](data-science/dataset/chat/DATA_DICTIONARY_INTENT.md)).
   - **Preprocessing ([`ml/app/classifier/normalize.py`](ml/app/classifier/normalize.py))**: fungsi `normalize_text` melakukan *case folding*, penghapusan URL, peringkasan huruf berulang berlebihan (`"bukaaak"` -> `"bukak"`), penghapusan tanda baca, pemetaan frasa multi-kata (`PHRASE_MAP`, mis. `"nang ndi"` -> `"dimana"`, `"es teh manis"` -> `"es teh"`), serta kamus token singkatan chat & dialek Suroboyoan/Sidoarjo (`SLANG_MAP`, mis. `"mak"` -> `"mie ayam komplit"`, `"bukak"` -> `"buka"`, `"piro"`/`"regane"` -> `"berapa"`/`"harga"`, `"suwe"` -> `"lama"`).
+- **Sentiment Classifier (`C15` — 2 Kelas)**: `positif` dan `negatif` (lihat [`data-science/evaluation/train_sentiment.py`](data-science/evaluation/train_sentiment.py)).
+  - **Preprocessing & Deduplikasi**: Menggunakan `normalize_text` dari [`ml/app/classifier/normalize.py`](ml/app/classifier/normalize.py) pada [`data-science/dataset/chat/sentiment_dataset.csv`](data-science/dataset/chat/sentiment_dataset.csv), diikuti deduplikasi berbasis `clean_text` sebelum *stratified 80/20 split* (`260` train / `66` held-out test) agar bebas duplikasi dan *data leakage*.
 
 ### 2. Sumber Dataset, API Eksternal & Library Utama
 
 - **Sumber Dataset**:
   - **OCR**: Gabungan crop foto nota tulisan tangan asli UMKM Mie Ayam Surabaya (`961` crop real pada train/val/test, termasuk `366` crop real pada held-out test) dan dataset tulisan tangan sintetis/MNIST (`3.577` crop sintetis/MNIST pada train, `490` *unseen handwriting fonts* pada held-out test), serta ruang karantina *active learning* `ml/data/feedback_staging/`.
-  - **Chatbot Intent**: [`data-science/dataset/chat/intent_dataset.csv`](data-science/dataset/chat/intent_dataset.csv) (`1.196` sampel unik ternormalisasi pada [`evaluation_summary.json`](data-science/evaluation/reports/evaluation_summary.json)), hasil penggabungan dataset `data-science/dataset/chat/` dan `ml-chatbot/dataset/` dengan perluasan dialek Suroboyoan dan *hard negatives*.
+  - **Chatbot Intent**: [`data-science/dataset/chat/intent_dataset.csv`](data-science/dataset/chat/intent_dataset.csv) (`1.204` sampel unik ternormalisasi pada [`evaluation_summary.json`](data-science/evaluation/reports/evaluation_summary.json)), hasil penggabungan dataset `data-science/dataset/chat/` dan `ml-chatbot/dataset/` dengan perluasan dialek Suroboyoan, *hard negatives*, dan variasi OOT curhat cuaca/macet bernada negatif.
+  - **Sentiment Analysis (`C15`)**: [`data-science/dataset/chat/sentiment_dataset.csv`](data-science/dataset/chat/sentiment_dataset.csv) (`326` sampel unik ternormalisasi bebas duplikasi & *data leakage*: `positif = 160`, `negatif = 166`).
   - **Forecasting**: Data transaksi historis 30 hari kalender penuh pada [`web/lib/admin/mock/seed.ts`](web/lib/admin/mock/seed.ts).
 - **API & Layanan Eksternal**:
   - **Groq API** (`GROQ_MODEL`, default `openai/gpt-oss-20b`): LLM utama untuk *Soft Conversational Pivot* & balasan ramah bergaya penjual di [`web/lib/whatsapp/index.ts`](web/lib/whatsapp/index.ts).
@@ -68,8 +77,11 @@ Monorepo sistem operasional & layanan pelanggan **Mie Ayam Surabaya**, mencakup 
   - **Class Imbalance Real vs Sintetis**: Menggunakan `WeightedRandomSampler` dengan `real_share=0.55` agar `961` crop tulisan tangan asli memperoleh proporsi sampling ~55% per batch dan tidak tenggelam oleh `3.577` crop sintetis/MNIST.
   - **Augmentasi Online & Tuning**: `train_transforms` menerapkan `RandomAffine(degrees=10, translate=(0.06, 0.06), scale=(0.88, 1.10), shear=8)`, `GaussianBlur(kernel_size=3, sigma=(0.15, 0.85), p=0.25)`, `ColorJitter(brightness=0.20, contrast=0.24)`, dan `RandomGaussianNoise(std_range=(0.01, 0.04), p=0.25)`. Model dilatih 12 epoch menggunakan `AdamW` (`weight_decay=1e-4`), `CosineAnnealingLR`, dan `CrossEntropyLoss(label_smoothing=0.05)`. Kombinasi ini menghasilkan akurasi **Real UMKM Held-Out `96.99%`** dan **Unseen Fonts `96.12%`**. Selain itu diterapkan *Promotion Gate* (anti-turun): run reproduksi staging epoch 11 (`val_acc=98.75%`) tidak dipromosikan karena held-out test (`96.03%`) masih di bawah baseline produksi (`96.50%`).
 - **Chatbot Intent ([`ml/scripts/train_intent.py`](ml/scripts/train_intent.py))**:
-  - **Class Imbalance**: Menggunakan `class_weight="balanced"` dan distribusi seimbang pada `1.196` sampel ([`evaluation_summary.json`](data-science/evaluation/reports/evaluation_summary.json)): `oot` (`253`), `tanya_produk` (`242`), `operasional` (`239`), `pemesanan` (`234`), dan `keluhan` (`228`), dibagi dengan *Stratified 80/20 Split* (`956` Train, `240` Held-Out Test, `overlap == 0`).
-  - **Fitur & Tuning Hyperparameter**: Penambahan fitur subword `char_wb` n-gram `(3, 5)` pada `FeatureUnion` bersama `word` n-gram `(1, 2)` menaikkan 5-Fold CV Macro-F1 dari `0.9270` (`Word-only SVM C=1.0`) menjadi `0.9303` (`Word+Char SVM C=1.0`), dan tuning regularisasi `C=2.0` menaikkan CV Macro-F1 menjadi **`0.9366 ± 0.0067`** (Held-Out Test Accuracy **`95.00%`**, Macro-F1 **`0.9501`**). Pada pengujian *stress-test unseen* yang tercatat di [`intent_evaluation_report.md`](data-science/evaluation/reports/intent_evaluation_report.md), perluasan fitur & data menaikkan skor dari `40/54` (`74.07%`) menjadi **`54/54` (`100.00%`)**.
+  - **Class Imbalance**: Menggunakan `class_weight="balanced"` dan distribusi seimbang pada `1.204` sampel ([`evaluation_summary.json`](data-science/evaluation/reports/evaluation_summary.json)): `oot` (`261`), `tanya_produk` (`242`), `operasional` (`239`), `pemesanan` (`234`), dan `keluhan` (`228`), dibagi dengan *Stratified 80/20 Split* (`963` Train, `241` Held-Out Test, `overlap == 0`).
+  - **Fitur & Tuning Hyperparameter**: Penambahan fitur subword `char_wb` n-gram `(3, 5)` pada `FeatureUnion` bersama `word` n-gram `(1, 2)` menaikkan 5-Fold CV Macro-F1 dari `0.9152` (`Word-only SVM C=1.0`) menjadi `0.9329` (`Word+Char SVM C=1.0`), dan tuning regularisasi `C=2.0` menaikkan CV Macro-F1 menjadi **`0.9370 ± 0.0170`** (Held-Out Test Accuracy **`93.78%`**, Macro-F1 **`0.9379`**, Weighted-F1 **`0.9373`**).
+- **Sentiment Classifier (`C15` — [`data-science/evaluation/train_sentiment.py`](data-science/evaluation/train_sentiment.py))**:
+  - **Class Imbalance**: Menggunakan `class_weight="balanced"` pada `326` sampel unik (`positif=160`, `negatif=166`), dibagi dengan *Stratified 80/20 Split* (`260` Train, `66` Held-Out Test, `random_state=42`).
+  - **Fitur & Tuning**: Menggabungkan fitur `Word+Char TF-IDF` (`word` n-gram `(1, 3)` + `char_wb` n-gram `(3, 5)`), kemudian membandingkan `Logistic Regression (C=2.0)` vs `Calibrated Linear SVM (C=1.0)` via Stratified 5-Fold CV.
 
 ### 4. Perbandingan Model, Alasan Pemilihan & Ringkasan Hasil Held-Out Test
 
@@ -83,18 +95,25 @@ Seluruh laporan evaluasi lengkap tersedia di [`data-science/evaluation/reports/`
 
   - **Ringkasan Held-Out Test Set OCR (`n=856`)**: Accuracy **`96.50%`**, Macro-F1 **`0.9668`**, Weighted-F1 **`0.9648`** (Real UMKM `96.99%` pada 366 crops; Unseen Handwriting Fonts `96.12%` pada 490 crops).
 
-- **Chatbot Intent Classifier** ([`intent_evaluation_report.md`](data-science/evaluation/reports/intent_evaluation_report.md), [`evaluation_summary.json`](data-science/evaluation/reports/evaluation_summary.json) — `1.196` sampel: `956` Train, `240` Held-Out Test):
+- **Chatbot Intent Classifier** ([`intent_evaluation_report.md`](data-science/evaluation/reports/intent_evaluation_report.md), [`evaluation_summary.json`](data-science/evaluation/reports/evaluation_summary.json) — `1.204` sampel: `963` Train, `241` Held-Out Test):
 
 | Nama Model / Konfigurasi | 5-Fold CV Macro-F1 | Holdout Accuracy | Holdout Macro-F1 | Holdout Weighted-F1 | Keterangan |
 | :--- | :---: | :---: | :---: | :---: | :--- |
-| Word TF-IDF + Logistic Regression (`C=2.0`, `balanced`) | 0.9061 ± 0.0119 | 91.67% | 0.9170 | 0.9163 | Baseline Word-Only Linear |
-| Word TF-IDF + Calibrated Linear SVM (`C=1.0`, `balanced`) | 0.9270 ± 0.0030 | 92.92% | 0.9296 | 0.9289 | Baseline Word-Only SVM |
-| Word+Char TF-IDF + Logistic Regression (`C=2.0`, `balanced`) | 0.9272 ± 0.0113 | 92.92% | 0.9295 | 0.9288 | FeatureUnion Linear |
-| Word+Char TF-IDF + Calibrated Linear SVM (`C=0.5`, `balanced`) | 0.9272 ± 0.0071 | 94.58% | 0.9460 | 0.9452 | FeatureUnion SVM (`C=0.5`) |
-| Word+Char TF-IDF + Calibrated Linear SVM (`C=1.0`, `balanced`) | 0.9303 ± 0.0069 | 95.00% | 0.9501 | 0.9494 | FeatureUnion SVM (`C=1.0`) |
-| **Word+Char TF-IDF + Calibrated Linear SVM (`C=2.0`, `balanced`)** | **0.9366 ± 0.0067** | **95.00%** | **0.9501** | **0.9494** | **Model Terpilih** — CV Macro-F1 tertinggi & probabilitas terkalibrasi |
+| Word TF-IDF + Logistic Regression (`C=2.0`, `balanced`) | 0.9037 ± 0.0299 | 90.87% | 0.9090 | 0.9080 | Baseline Word-Only Linear |
+| Word TF-IDF + Calibrated Linear SVM (`C=1.0`, `balanced`) | 0.9152 ± 0.0200 | 92.53% | 0.9255 | 0.9249 | Baseline Word-Only SVM |
+| Word+Char TF-IDF + Logistic Regression (`C=2.0`, `balanced`) | 0.9256 ± 0.0159 | 92.53% | 0.9254 | 0.9244 | FeatureUnion Linear |
+| Word+Char TF-IDF + Calibrated Linear SVM (`C=0.5`, `balanced`) | 0.9309 ± 0.0209 | 93.78% | 0.9379 | 0.9371 | FeatureUnion SVM (`C=0.5`) |
+| Word+Char TF-IDF + Calibrated Linear SVM (`C=1.0`, `balanced`) | 0.9329 ± 0.0214 | 93.78% | 0.9379 | 0.9373 | FeatureUnion SVM (`C=1.0`) |
+| **Word+Char TF-IDF + Calibrated Linear SVM (`C=2.0`, `balanced`)** | **0.9370 ± 0.0170** | **93.78%** | **0.9379** | **0.9373** | **Model Terpilih** — CV Macro-F1 tertinggi & probabilitas terkalibrasi |
 
-  - **Ringkasan Held-Out Test Set Intent (`n=240`)**: Accuracy **`95.00%`**, Macro-F1 **`0.9501`**, Weighted-F1 **`0.9494`** (`keluhan` F1 `1.0000`, `operasional` F1 `0.9600`, `pemesanan` F1 `0.9485`, `oot` F1 `0.9307`, `tanya_produk` F1 `0.9111`).
+  - **Ringkasan Held-Out Test Set Intent (`n=241`)**: Accuracy **`93.78%`**, Macro-F1 **`0.9379`**, Weighted-F1 **`0.9373`** (`keluhan` F1 `0.9787`, `operasional` F1 `0.9583`, `pemesanan` F1 `0.9375`, `oot` F1 `0.9216`, `tanya_produk` F1 `0.8936`).
+
+- **Sentiment Classifier (`C15`)** ([`sentiment_evaluation_report.md`](data-science/evaluation/reports/sentiment_evaluation_report.md) — `326` sampel: `260` Train, `66` Held-Out Test):
+
+| Nama Model / Konfigurasi | 5-Fold CV Macro-F1 | Holdout Accuracy | Holdout Macro-F1 | Keterangan |
+| :--- | :---: | :---: | :---: | :--- |
+| Word+Char TF-IDF + Logistic Regression (`C=2.0`, `balanced`) | 0.8415 ± 0.0710 | 90.91% | 0.9088 | Kandidat Linear |
+| **Word+Char TF-IDF + Calibrated Linear SVM (`C=1.0`, `balanced`)** | **0.8572 ± 0.0528** | **92.42%** | **0.9241** | **Model Terpilih** — CV Macro-F1 tertinggi (`negatif` F1 `0.9275`, `positif` F1 `0.9206`) |
 
 ### 5. Fitur Chatbot, Keandalan API & Pengujian Out-Of-Topic (OOT)
 
@@ -109,7 +128,7 @@ Seluruh laporan evaluasi lengkap tersedia di [`data-science/evaluation/reports/`
   - Input kosong/spasi ditolak (`422`/`400`), input hanya tanda baca (`"???"`) otomatis fallback ke `oot`, dan request tanpa `X-API-Key` yang valid ditolak `401` saat proteksi aktif.
   - Stage 3 OCR Gemini dibatasi kuota harian (`GEMINI_DAILY_MAX_CALLS=20`, *hash cache*, threshold `0.80`), dan jika layanan ML tidak terjangkau tersedia **fallback input manual kasir** (`/admin/pesanan/manual/review`).
   - Pada chatbot `web/`, jika API Groq gagal/tidak dikonfigurasi, sistem fallback ke Gemini lalu ke template `db_fallback` berbasis data DB/seed lokal.
-- **Hasil Pengujian Pertanyaan Out-Of-Topic (OOT) Terverifikasi** (sumber: [`ml/tests/test_intent_chat.py`](ml/tests/test_intent_chat.py)):
+- **Hasil Pengujian Pertanyaan Out-Of-Topic (OOT) Terverifikasi** (sumber: [`ml/tests/test_intent_chat.py`](ml/tests/test_intent_chat.py) & [`ml/tests/test_api.py`](ml/tests/test_api.py)):
 
 | No | Pertanyaan Uji (OOT) | Prediksi Intent | `escalate_to_owner` | Sumber / Perilaku Sistem |
 | :---: | :--- | :---: | :---: | :--- |
@@ -125,6 +144,8 @@ Seluruh laporan evaluasi lengkap tersedia di [`data-science/evaluation/reports/`
 | 10 | `"beli kaus kaki di mana?"` | `oot` | `false` | Penolakan sopan di luar topik |
 | 11 | `"siapa presiden indonesia sekarang"` | `oot` | `false` | Penolakan sopan di luar topik |
 | 12 | `"???"` | `oot` | `false` | Fallback input non-alfanumerik ke `oot` |
+| 13 | `"jujur hari ini panasnya gaenak banget"` | `oot` | `false` | OOT bernada negatif (`gaenak` cuaca) — tidak dieskalasi (`test_api.py`) |
+| 14 | `"hari ini jalanan macet banget bikin pusing"` | `oot` | `false` | OOT bernada negatif (macet) — tidak dieskalasi (`test_api.py`) |
 
 ---
 
@@ -321,7 +342,7 @@ Panduan teknis lengkap instalasi container CPU-only (`curl` + `tar`, `pip instal
 
 ### Arsitektur 3 Komponen Produksi
 
-1. **Frontend Web (`web/` di Vercel)**: Terdeploy di `https://mie-ayam-surabaya.vercel.app` dengan **`Root Directory = web`**. Menangani Company Profile, `ChatWidget` (memori sesi *ephemeral* 8 pesan + *Soft Conversational Pivot* via Groq), webhook WhatsApp, Dashboard Admin, serta proxy API ke layanan ML (`/api/orders/extract`, `/api/chat`, `/api/recommendations`, `/api/feedback-staging`).
+1. **Frontend Web (`web/` di Vercel)**: Terdeploy di `https://www.mieayamsurabaya.web.id/` (dan `https://mie-ayam-surabaya.vercel.app`) dengan **`Root Directory = web`**. Menangani Company Profile, `ChatWidget` (memori sesi *ephemeral* 8 pesan + *Soft Conversational Pivot* via Groq), webhook WhatsApp, Dashboard Admin, serta proxy API ke layanan ML (`/api/orders/extract`, `/api/chat`, `/api/recommendations`, `/api/feedback-staging`).
 2. **Database & Auth/RBAC (Supabase)**: Menyimpan data operasional pada tabel `menu_items`, `orders` (`photo_url=null` untuk nota OCR baru), `store_status`, dan `user_profiles` (RBAC Owner & Admin melalui [`web/supabase-auth-rbac.sql`](web/supabase-auth-rbac.sql)).
 3. **ML Service (`ml/` di RyHarPanel — Container Python 3.12 CPU-only)**: Menjalankan FastAPI (`uvicorn app.main:app`) secara persisten untuk OCR 3-Stage Hybrid, Chatbot Intent Classifier 5 kelas, Active Learning `feedback_staging`, dan Recommendation Engine (memuat `data-science/analytics/` & `data-science/models/`).
 
@@ -339,7 +360,7 @@ Panduan teknis lengkap instalasi container CPU-only (`curl` + `tar`, `pip instal
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Publishable / anon key Supabase |
 | `WHATSAPP_API_TOKEN` | Token Bearer untuk webhook WhatsApp (`/api/whatsapp/webhook`) |
 | `CHATBOT_CATALOG_URL` | URL katalog menu publik untuk lampiran tautan chatbot *(opsional)* |
-| `NEXT_PUBLIC_APP_URL` | `https://mie-ayam-surabaya.vercel.app` |
+| `NEXT_PUBLIC_APP_URL` | `https://www.mieayamsurabaya.web.id/` *(atau `https://mie-ayam-surabaya.vercel.app`)* |
 | `NEXT_PUBLIC_DUMMY_MODE` | `false` di lingkungan produksi |
 | `NEXT_PUBLIC_SHOW_DEMO_CREDENTIALS` | `false` di lingkungan produksi |
 

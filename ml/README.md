@@ -1,11 +1,11 @@
-# Mie Ayam Surabaya ML Service (FastAPI + Custom OCR, Intent Chatbot, & Recommendation Engine)
+# Mie Ayam Surabaya ML Service (FastAPI + Custom OCR, Intent Chatbot, Sentiment Classifier, & Recommendation Engine)
 
-Layanan ML/AI terpadu berbasis FastAPI untuk ekstraksi nota tulisan tangan (Custom OCR 3-Stage Hybrid: MobileNetV2 + Menu Matcher + opsi fallback Gemini), active learning `feedback_staging`, klasifikasi 5 kelas intent chatbot dengan normalisasi dialek Suroboyoan, serta endpoint rekomendasi bisnis mingguan berbasis forecasting.
+Layanan ML/AI terpadu berbasis FastAPI untuk ekstraksi nota tulisan tangan (Custom OCR 3-Stage Hybrid: MobileNetV2 + Menu Matcher + opsi fallback Gemini), active learning `feedback_staging`, klasifikasi 5 kelas intent chatbot dengan normalisasi dialek Suroboyoan, analisis sentimen ulasan & chat pelanggan (`positif` / `negatif`), serta endpoint rekomendasi bisnis mingguan berbasis forecasting.
 
 ## Struktur Direktori `ml/`
 
 - `app/api/`: Router FastAPI (`app/main.py`):
-  - `GET /health` (`health.py`): status kesehatan service dan kesiapan model OCR & intent.
+  - `GET /health` (`health.py`): status kesehatan service dan kesiapan model OCR, intent, & sentimen (`sentiment_ready`).
   - `POST /extract` (`extract.py`): ekstraksi teks mentah nota via Custom OCR lokal (dengan `run_in_threadpool`).
   - `POST /match` (`match.py`): pencocokan item hasil ekstraksi ke katalog menu resmi.
   - `POST /api/v1/ai/ocr-recap` (`ai.py`): pipeline lengkap OCR 3-Stage Hybrid (lokal + matcher + opsi Gemini fallback).
@@ -13,9 +13,10 @@ Layanan ML/AI terpadu berbasis FastAPI untuk ekstraksi nota tulisan tangan (Cust
   - `POST / GET / PATCH /api/v1/ai/feedback-staging*` (`ai.py`): karantina & kurasi koreksi kasir untuk active learning.
   - `POST /api/v1/ai/reload-model` (`ai.py`): hot-reload checkpoint `.pth` tanpa restart uvicorn.
   - `POST /api/v1/ai/chat` (`ai.py`): klasifikasi 5 kelas intent chatbot + normalisasi dialek Suroboyoan.
+  - `POST /api/v1/ai/sentiment` & `POST /api/v1/ai/sentiment/batch` (`ai.py`): klasifikasi sentimen 2 kelas (`positif` / `negatif`) tunggal maupun batch.
   - `POST /api/v1/ai/recommendations` (`ai.py`): insight bisnis mingguan dari `recommendation_service.py` (`data-science/analytics/` + `data-science/models/forecast_model_best.joblib`).
 - `app/ocr/` & `app/pipeline/`: Custom OCR CNN (`ocr_service.py`), preprocessing kolom kiri, menu matcher, `feedback_staging`, Gemini fallback, dan `recommendation_service.py`.
-- `app/classifier/`: Normalizer dialek Suroboyoan (`normalize.py`), service classifier 5 kelas (`intent_service.py`), dan artefak model (`intent_model_best.joblib`).
+- `app/classifier/`: Normalizer dialek Suroboyoan (`normalize.py`), service classifier intent 5 kelas (`intent_service.py`, `intent_model_best.joblib`), serta service classifier sentimen 2 kelas (`sentiment_service.py`, `sentiment_model.joblib`).
 - `scripts/`: Skrip utilitas & training (`train_intent.py`, `curate_feedback_staging.py`, `retrain_from_feedback.py`).
 - `tests/`: Pengujian unit dan integrasi (`test_api.py`, `test_intent_chat.py`, `test_modal_app.py`, `test_feedback_staging.py`, `test_gemini_fallback.py`, `test_ocr_pipeline_regression.py`).
 
@@ -83,8 +84,10 @@ Ringkasan performa model lokal pada *held-out test set* (detail arsitektur, prep
 - **Custom OCR (`mobilenet_v2`, 14 kelas, `n=856`)** — [`ocr_evaluation_report.md`](../data-science/evaluation/reports/ocr_evaluation_report.md):
   - Overall Test Accuracy: **`96.50%`** | Macro-F1: **`0.9668`** | Weighted-F1: **`0.9648`**
   - Real UMKM Held-Out (`n=366`): **`96.99%`** | Unseen Handwriting Fonts (`n=490`): **`96.12%`**
-- **Chatbot Intent Classifier (`Word+Char TF-IDF + Calibrated Linear SVM C=2.0, balanced`, 5 kelas, `n=240` dari `1.196` sampel)** — [`intent_evaluation_report.md`](../data-science/evaluation/reports/intent_evaluation_report.md), [`evaluation_summary.json`](../data-science/evaluation/reports/evaluation_summary.json):
-  - 5-Fold CV Macro-F1: **`0.9366 ± 0.0067`** | Holdout Accuracy: **`95.00%`** | Macro-F1: **`0.9501`** | Weighted-F1: **`0.9494`**
+- **Chatbot Intent Classifier (`Word+Char TF-IDF + Calibrated Linear SVM C=2.0, balanced`, 5 kelas, `n=241` dari `1.204` sampel)** — [`intent_evaluation_report.md`](../data-science/evaluation/reports/intent_evaluation_report.md), [`evaluation_summary.json`](../data-science/evaluation/reports/evaluation_summary.json):
+  - 5-Fold CV Macro-F1: **`0.9370 ± 0.0170`** | Holdout Accuracy: **`93.78%`** | Macro-F1: **`0.9379`** | Weighted-F1: **`0.9373`**
+- **Sentiment Classifier (`Word+Char TF-IDF + Calibrated Linear SVM C=1.0, balanced`, 2 kelas, `n=66` dari `326` sampel)** — [`sentiment_evaluation_report.md`](../data-science/evaluation/reports/sentiment_evaluation_report.md):
+  - 5-Fold CV Macro-F1: **`0.8572 ± 0.0528`** | Holdout Accuracy: **`92.42%`** | Macro-F1: **`0.9241`**
 
 ---
 
@@ -103,7 +106,7 @@ Ringkasan performa model lokal pada *held-out test set* (detail arsitektur, prep
 
 ## 1. Deployment Produksi Utama: RyHarPanel (CPU Container) + Vercel
 
-Jalur produksi utama menjalankan service FastAPI ML secara persisten di container Python 3.12 CPU-only **RyHarPanel** (Pterodactyl) dan menghubungkannya ke frontend Next.js (`web/`) di **Vercel** (`https://mie-ayam-surabaya.vercel.app`).
+Jalur produksi utama menjalankan service FastAPI ML secara persisten di container Python 3.12 CPU-only **RyHarPanel** (Pterodactyl) dan menghubungkannya ke frontend Next.js (`web/`) di **Vercel** (`https://www.mieayamsurabaya.web.id/` / `https://mie-ayam-surabaya.vercel.app`).
 
 ### Langkah 1 — Unduh Source dari `main` Tanpa `git` (`curl` + `tar`)
 
@@ -203,7 +206,7 @@ Di **Vercel Project Settings -> Environment Variables** (untuk **`Root Directory
 | `WHATSAPP_API_TOKEN` | `<WHATSAPP_API_TOKEN>` *(token Bearer webhook WhatsApp)* |
 | `NEXT_PUBLIC_SUPABASE_URL` | `https://<PROJECT_REF>.supabase.co` |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | `<SUPABASE_PUBLISHABLE_KEY>` |
-| `NEXT_PUBLIC_APP_URL` | `https://mie-ayam-surabaya.vercel.app` |
+| `NEXT_PUBLIC_APP_URL` | `https://www.mieayamsurabaya.web.id/` *(atau `https://mie-ayam-surabaya.vercel.app`)* |
 | `NEXT_PUBLIC_DUMMY_MODE` | `false` |
 | `NEXT_PUBLIC_SHOW_DEMO_CREDENTIALS` | `false` |
 
