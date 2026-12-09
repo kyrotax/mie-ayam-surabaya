@@ -24,6 +24,70 @@ Untuk melatih ulang model intent 5 kelas dari dataset gabungan `data-science/dat
 python ml/scripts/train_intent.py
 ```
 
+---
+
+## Install & Menjalankan Secara Lokal (`ml/`)
+
+1. **Buat dan aktifkan virtual environment (`.venv`)**, lalu install dependensi dari `ml/requirements.txt`:
+
+   **Windows (PowerShell):**
+   ```powershell
+   py -3.12 -m venv .venv
+   .\.venv\Scripts\Activate.ps1
+   python -m pip install --upgrade pip
+   pip install -r ml/requirements.txt
+   ```
+
+   **Linux / macOS:**
+   ```bash
+   python3 -m venv .venv
+   source .venv/bin/activate
+   python -m pip install --upgrade pip
+   pip install -r ml/requirements.txt
+   ```
+
+2. **Salin `.env.example` menjadi `ml/.env`:**
+   ```powershell
+   # Windows (PowerShell)
+   Copy-Item ml/.env.example ml/.env
+   ```
+   ```bash
+   # Linux / macOS
+   cp ml/.env.example ml/.env
+   ```
+   *(Secara default `REQUIRE_API_KEY=false` sehingga endpoint lokal dapat diuji tanpa header `X-API-Key`, dan `GEMINI_API_KEY` boleh dikosongkan bila hanya menjalankan Custom OCR lokal.)*
+
+3. **Jalankan server FastAPI lokal (Port `8000`):**
+   ```bash
+   cd ml
+   uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+   ```
+   *(Di Windows bila `uvicorn` tidak langsung dikenali di PATH: `py -3.12 -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload`.)*
+
+4. **Verifikasi endpoint & dokumentasi API interaktif:**
+   - **Health check**: `http://127.0.0.1:8000/health` (`curl http://127.0.0.1:8000/health`)
+   - **Swagger UI interaktif**: `http://127.0.0.1:8000/docs`
+   - **Skema OpenAPI JSON**: `http://127.0.0.1:8000/openapi.json` (kontrak spesifikasi juga terdokumentasi di [`../docs/api-contract/openapi.yaml`](../docs/api-contract/openapi.yaml))
+
+5. **Jalankan unit & integration tests (dari root repo):**
+   ```bash
+   pytest ml/tests/ -v
+   ```
+
+---
+
+## Evaluasi Model & Rujukan Laporan
+
+Ringkasan performa model lokal pada *held-out test set* (detail arsitektur, preprocessing, *class imbalance*, dan perbandingan kandidat tersedia di [`../README.md`](../README.md) serta [`../data-science/evaluation/reports/`](../data-science/evaluation/reports/)):
+
+- **Custom OCR (`mobilenet_v2`, 14 kelas, `n=856`)** — [`ocr_evaluation_report.md`](../data-science/evaluation/reports/ocr_evaluation_report.md):
+  - Overall Test Accuracy: **`96.50%`** | Macro-F1: **`0.9668`** | Weighted-F1: **`0.9648`**
+  - Real UMKM Held-Out (`n=366`): **`96.99%`** | Unseen Handwriting Fonts (`n=490`): **`96.12%`**
+- **Chatbot Intent Classifier (`Word+Char TF-IDF + Calibrated Linear SVM C=2.0, balanced`, 5 kelas, `n=240` dari `1.196` sampel)** — [`intent_evaluation_report.md`](../data-science/evaluation/reports/intent_evaluation_report.md), [`evaluation_summary.json`](../data-science/evaluation/reports/evaluation_summary.json):
+  - 5-Fold CV Macro-F1: **`0.9366 ± 0.0067`** | Holdout Accuracy: **`95.00%`** | Macro-F1: **`0.9501`** | Weighted-F1: **`0.9494`**
+
+---
+
 ### Optimasi CPU Runtime & Dependensi Rekomendasi
 
 - **Optimasi Inferensi CPU (`app/ocr/ocr_service.py` & `app/api/extract.py`)**:
