@@ -2,7 +2,11 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import {
+  detailHref, historyHref, readOrderHistory, rememberSequence, selectHistoryOrders, sequenceStorageKey, toWibDateKey,
+  type OrderHistory, type SortField, type SortOrder,
+} from "@/lib/admin/order-history";
 import { FeedbackStagingSummary, MenuItem, Order, OrderItem } from "@/lib/admin/types";
 import { deleteOrderService, getOrdersService } from "@/lib/admin/services/order-service";
 import { getMenuListService } from "@/lib/admin/services/menu-service";
@@ -40,14 +44,6 @@ import {
   TrendingUp,
   UtensilsCrossed,
 } from "lucide-react";
-
-type DateRangeFilter = "today" | "7d" | "30d" | "custom" | "all";
-type SourceFilter = "all" | "foto" | "manual";
-type SortField = "orderNumber" | "createdAt" | "total";
-type SortOrder = "desc" | "asc";
-
-const toWibDateKey = (value: string | Date) =>
-  new Date(value).toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
 
 function SortableHeader({
   label,
@@ -101,14 +97,17 @@ export default function AdminPesananPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
   const [orders, setOrders] = useState<Order[]>([]);
-  const [dateRangeFilter, setDateRangeFilter] = useState<DateRangeFilter>("30d");
-  const [customStartDate, setCustomStartDate] = useState("");
-  const [customEndDate, setCustomEndDate] = useState("");
-  const [sourceFilter, setSourceFilter] = useState<SourceFilter>("all");
-  const [sortField, setSortField] = useState<SortField>("createdAt");
-  const [sortOrder, setSortOrder] = useState<SortOrder>("desc");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [currentPage, setCurrentPage] = useState(1);
+  const params = useSearchParams();
+  const [history, setHistory] = useState(() => readOrderHistory(params));
+  useEffect(() => {
+    setHistory(readOrderHistory(new URLSearchParams(window.location.search)));
+  }, [params]);
+  const { dateRangeFilter, customStartDate, customEndDate, sourceFilter, sortField, sortOrder, searchQuery, currentPage } = history;
+  const updateHistory = (changes: Partial<OrderHistory>) => {
+    const next = { ...history, currentPage: 1, ...changes };
+    setHistory(next);
+    window.history.replaceState(null, "", historyHref(next));
+  };
   const [isManualModalOpen, setIsManualModalOpen] = useState(false);
   const [stagingSummary, setStagingSummary] = useState<FeedbackStagingSummary | null>(null);
 
@@ -242,71 +241,23 @@ export default function AdminPesananPage() {
   };
 
   const handleSortToggle = (field: SortField) => {
-    if (sortField === field) {
-      setSortOrder((prev) => (prev === "desc" ? "asc" : "desc"));
-    } else {
-      setSortField(field);
-      setSortOrder(field === "orderNumber" ? "asc" : "desc");
-    }
-    setCurrentPage(1);
+    const direction = sortField === field
+      ? (sortOrder === "desc" ? "asc" : "desc")
+      : (field === "orderNumber" ? "asc" : "desc");
+    updateHistory({ sortField: field, sortOrder: direction });
   };
 
-  const filteredAndSortedOrders = useMemo(() => {
-    const now = Date.now();
-    const today = new Date();
-
-    const filtered = orders.filter((order) => {
-      const orderTime = new Date(order.createdAt).getTime();
-
-      if (dateRangeFilter === "today") {
-        const created = new Date(order.createdAt);
-        if (
-          created.getFullYear() !== today.getFullYear() ||
-          created.getMonth() !== today.getMonth() ||
-          created.getDate() !== today.getDate()
-        ) {
-          return false;
-        }
-      } else if (dateRangeFilter === "7d") {
-        if (now - orderTime > 7 * 24 * 60 * 60 * 1000) return false;
-      } else if (dateRangeFilter === "30d") {
-        if (now - orderTime > 30 * 24 * 60 * 60 * 1000) return false;
-      } else if (dateRangeFilter === "custom") {
-        const orderKey = toWibDateKey(order.createdAt);
-        if (customStartDate && orderKey < customStartDate) return false;
-        if (customEndDate && orderKey > customEndDate) return false;
-      }
-
-      if (sourceFilter !== "all" && order.source !== sourceFilter) {
-        return false;
-      }
-
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const matchNum = order.orderNumber.toLowerCase().includes(q);
-        const matchMenu = order.items.some((i) => i.name.toLowerCase().includes(q));
-        const matchCashier = order.createdBy.toLowerCase().includes(q);
-        if (!matchNum && !matchMenu && !matchCashier) return false;
-      }
-
-      return true;
-    });
-
-    return [...filtered].sort((a, b) => {
-      let comparison = 0;
-      if (sortField === "orderNumber") {
-        comparison = a.orderNumber.localeCompare(b.orderNumber, "id", { numeric: true });
-      } else if (sortField === "total") {
-        comparison = a.total - b.total;
-      } else {
-        comparison = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
-      }
-      return sortOrder === "asc" ? comparison : -comparison;
-    });
-  }, [orders, dateRangeFilter, customStartDate, customEndDate, sourceFilter, searchQuery, sortField, sortOrder]);
+  const filteredAndSortedOrders = useMemo(() => selectHistoryOrders(orders, history), [orders, history]);
+  const sequence = useMemo(() => ({
+    key: Math.random().toString(36).slice(2),
+    ids: filteredAndSortedOrders.map((order) => order.id),
+  }), [filteredAndSortedOrders]);
 
   const totalPages = Math.ceil(filteredAndSortedOrders.length / pageSize) || 1;
   const safePage = Math.min(currentPage, totalPages);
+  const origin = { ...history, currentPage: safePage };
+  const orderHref = (id: string) => detailHref(id, origin, sequence.key);
+  const saveSequence = () => rememberSequence(sequenceStorageKey(panelUser?.uid, origin, sequence.key), sequence.ids);
   const paginatedOrders = filteredAndSortedOrders.slice(
     (safePage - 1) * pageSize,
     safePage * pageSize
@@ -483,7 +434,8 @@ export default function AdminPesananPage() {
       render: (o) => (
         <div className="inline-flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
           <Link
-            href={`/admin/pesanan/${o.id}`}
+            href={orderHref(o.id)}
+            onClick={saveSequence}
             className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-[#51463E] hover:bg-[#FAF7F5] hover:text-[#1F1514]"
             title="Lihat detail pesanan"
           >
@@ -653,10 +605,7 @@ export default function AdminPesananPage() {
               type="text"
               value={searchQuery}
               aria-label="Cari nomor pesanan, nama menu, atau kasir"
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                setCurrentPage(1);
-              }}
+              onChange={(e) => updateHistory({ searchQuery: e.target.value })}
               placeholder="Cari No. #ORD, nama menu, atau kasir..."
               className="h-11 w-full rounded-[11px] border border-[#CFC7BF] bg-[#FAF7F5] pl-10 pr-3 text-xs text-[#1F1514] placeholder:text-[#7B6E64] focus:border-[#C8101A] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C8101A]/15"
             />
@@ -679,13 +628,12 @@ export default function AdminPesananPage() {
                   type="button"
                   aria-pressed={dateRangeFilter === d.id}
                   onClick={() => {
-                    setDateRangeFilter(d.id);
-                    if (d.id === "custom" && !customStartDate && !customEndDate) {
-                      const todayKey = toWibDateKey(new Date());
-                      setCustomStartDate(todayKey);
-                      setCustomEndDate(todayKey);
-                    }
-                    setCurrentPage(1);
+                    const initDates = d.id === "custom" && !customStartDate && !customEndDate;
+                    const today = toWibDateKey(new Date());
+                    updateHistory({
+                      dateRangeFilter: d.id,
+                      ...(initDates && { customStartDate: today, customEndDate: today }),
+                    });
                   }}
                   className={`min-h-8 rounded-[8px] px-3 py-1 font-semibold transition-colors ${
                     dateRangeFilter === d.id
@@ -710,10 +658,7 @@ export default function AdminPesananPage() {
                   key={s.id}
                   type="button"
                   aria-pressed={sourceFilter === s.id}
-                  onClick={() => {
-                    setSourceFilter(s.id);
-                    setCurrentPage(1);
-                  }}
+                  onClick={() => updateHistory({ sourceFilter: s.id })}
                   className={`min-h-8 rounded-[8px] px-3 py-1 font-semibold transition-colors ${
                     sourceFilter === s.id
                       ? "bg-[#2A0709] text-white"
@@ -742,10 +687,7 @@ export default function AdminPesananPage() {
                 type="date"
                 value={customStartDate}
                 max={customEndDate || undefined}
-                onChange={(e) => {
-                  setCustomStartDate(e.target.value);
-                  setCurrentPage(1);
-                }}
+                onChange={(e) => updateHistory({ customStartDate: e.target.value })}
                 className="h-9 rounded-[9px] border border-[#CFC7BF] bg-white px-2.5 text-xs text-[#1F1514] focus:border-[#C8101A] focus:outline-none"
               />
             </div>
@@ -758,21 +700,13 @@ export default function AdminPesananPage() {
                 type="date"
                 value={customEndDate}
                 min={customStartDate || undefined}
-                onChange={(e) => {
-                  setCustomEndDate(e.target.value);
-                  setCurrentPage(1);
-                }}
+                onChange={(e) => updateHistory({ customEndDate: e.target.value })}
                 className="h-9 rounded-[9px] border border-[#CFC7BF] bg-white px-2.5 text-xs text-[#1F1514] focus:border-[#C8101A] focus:outline-none"
               />
             </div>
             <button
               type="button"
-              onClick={() => {
-                setCustomStartDate("");
-                setCustomEndDate("");
-                setDateRangeFilter("30d");
-                setCurrentPage(1);
-              }}
+              onClick={() => updateHistory({ customStartDate: "", customEndDate: "", dateRangeFilter: "30d" })}
               className="min-h-9 rounded-[9px] border border-[#D4CBC2] bg-white px-3 font-semibold text-[#51463E] hover:bg-[#F5F2EE]"
             >
               Reset
@@ -807,7 +741,10 @@ export default function AdminPesananPage() {
           minTableWidth="min-w-[54rem] table-fixed"
           scrollRegion={{ label: "Riwayat pesanan", className: styles.scrollRegion }}
           scrollHint="Tabel lengkap dapat digeser ke kanan dan kiri"
-          onRowClick={(order) => router.push(`/admin/pesanan/${order.id}`)}
+          onRowClick={(order) => {
+            saveSequence();
+            router.push(orderHref(order.id));
+          }}
           emptyMessage="Belum ada pesanan pada rentang filter ini."
           emptyAction={
             <Link
@@ -832,7 +769,7 @@ export default function AdminPesananPage() {
             <button
               type="button"
               disabled={safePage <= 1}
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              onClick={() => updateHistory({ currentPage: safePage - 1 })}
               className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-[#D4CBC2] disabled:opacity-35 hover:bg-[#FAF7F5]"
               aria-label="Halaman sebelumnya"
             >
@@ -841,7 +778,7 @@ export default function AdminPesananPage() {
             <button
               type="button"
               disabled={safePage >= totalPages}
-              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              onClick={() => updateHistory({ currentPage: safePage + 1 })}
               className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-[#D4CBC2] disabled:opacity-35 hover:bg-[#FAF7F5]"
               aria-label="Halaman berikutnya"
             >
@@ -856,11 +793,7 @@ export default function AdminPesananPage() {
         onClose={() => setIsManualModalOpen(false)}
         onSaved={(order) => {
           setOrders((current) => [order, ...current]);
-          setDateRangeFilter("all");
-          setSourceFilter("all");
-          setSortField("createdAt");
-          setSortOrder("desc");
-          setCurrentPage(1);
+          updateHistory({ dateRangeFilter: "all", sourceFilter: "all", sortField: "createdAt", sortOrder: "desc" });
         }}
       />
 
