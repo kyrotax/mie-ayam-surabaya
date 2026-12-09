@@ -43,11 +43,37 @@ interface RealChatLog {
   botReply: string;
   escalateToOwner: boolean;
   isResolved: boolean;
+  sentiment?: string | null;
+  sentimentConfidence?: number | null;
   createdAt: string;
 }
 
 type LogStatusFilter = "all" | "escalated" | "unresolved" | "resolved";
 type IntentFilter = "all" | "tanya_produk" | "pemesanan" | "operasional" | "keluhan" | "oot";
+type SentimentFilter = "all" | "positif" | "negatif";
+
+interface SentimentSummary {
+  totalAnalyzed: number;
+  positifCount: number;
+  negatifCount: number;
+  positifPct: number;
+  negatifPct: number;
+}
+
+function getSentimentBadgeProps(
+  sentiment?: string | null,
+  confidence?: number | null
+): { label: string; style: string } {
+  if (sentiment === "positif") {
+    const pct = typeof confidence === "number" ? ` (${Math.round(confidence * 100)}%)` : "";
+    return { label: `Positif${pct}`, style: "bg-[#E4F2E5] text-[#276B2B]" };
+  }
+  if (sentiment === "negatif") {
+    const pct = typeof confidence === "number" ? ` (${Math.round(confidence * 100)}%)` : "";
+    return { label: `Negatif${pct}`, style: "bg-[#FBE4E1] text-[#B42318]" };
+  }
+  return { label: "Belum dianalisis", style: "bg-stone-100 text-stone-600" };
+}
 
 const INTENT_LABELS: Record<string, { label: string; style: string }> = {
   tanya_produk: { label: "Tanya Produk", style: "bg-[#E4F2E5] text-[#276B2B]" },
@@ -82,6 +108,14 @@ export default function AdminChatbotPage() {
   const [escalatedOpenCount, setEscalatedOpenCount] = useState(0);
   const [statusFilter, setStatusFilter] = useState<LogStatusFilter>("all");
   const [intentFilter, setIntentFilter] = useState<IntentFilter>("all");
+  const [sentimentFilter, setSentimentFilter] = useState<SentimentFilter>("all");
+  const [sentimentSummary, setSentimentSummary] = useState<SentimentSummary>({
+    totalAnalyzed: 0,
+    positifCount: 0,
+    negatifCount: 0,
+    positifPct: 0,
+    negatifPct: 0,
+  });
   const [selectedLog, setSelectedLog] = useState<RealChatLog | null>(null);
   const [resolvingId, setResolvingId] = useState<number | null>(null);
 
@@ -98,13 +132,18 @@ export default function AdminChatbotPage() {
   const [deleteFaqTarget, setDeleteFaqTarget] = useState<Faq | null>(null);
 
   const fetchRealLogs = useCallback(
-    async (nextStatus: LogStatusFilter, nextIntent: IntentFilter) => {
+    async (
+      nextStatus: LogStatusFilter,
+      nextIntent: IntentFilter,
+      nextSentiment: SentimentFilter
+    ) => {
       setLogsLoading(true);
       setLogsError(null);
       try {
         const params = new URLSearchParams({
           filter: nextStatus,
           intent: nextIntent,
+          sentiment: nextSentiment,
         });
         const res = await fetch(`/api/chatbot/logs?${params.toString()}`, {
           cache: "no-store",
@@ -116,6 +155,9 @@ export default function AdminChatbotPage() {
         setLogs(Array.isArray(data.logs) ? data.logs : []);
         setTotalLogCount(data.summary?.total ?? 0);
         setEscalatedOpenCount(data.summary?.escalatedOpen ?? 0);
+        if (data.summary?.sentiment) {
+          setSentimentSummary(data.summary.sentiment);
+        }
       } catch (err) {
         setLogsError(
           err instanceof Error ? err.message : "Gagal memuat data log percakapan."
@@ -146,8 +188,8 @@ export default function AdminChatbotPage() {
   }, []);
 
   useEffect(() => {
-    void fetchRealLogs(statusFilter, intentFilter);
-  }, [fetchRealLogs, statusFilter, intentFilter]);
+    void fetchRealLogs(statusFilter, intentFilter, sentimentFilter);
+  }, [fetchRealLogs, statusFilter, intentFilter, sentimentFilter]);
 
   const handleMarkResolved = async (logId: number) => {
     setResolvingId(logId);
@@ -358,6 +400,42 @@ export default function AdminChatbotPage() {
       {/* Tab 1: Real ChatLog */}
       {activeTab === "logs" && (
         <div className="space-y-4">
+          {/* Rasio Sentimen Chat */}
+          <div className="rounded-[16px] border border-[#DED8D1] bg-white p-4 shadow-[0_4px_14px_rgba(46,31,21,0.03)]">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="text-xs font-bold uppercase tracking-wide text-[#51463E]">
+                  Rasio Sentimen Chat Masuk
+                </h2>
+                <p className="text-[11px] text-[#71645B]">
+                  {sentimentSummary.totalAnalyzed > 0
+                    ? `${sentimentSummary.totalAnalyzed} percakapan teranalisis (Web & WhatsApp)`
+                    : "Belum ada percakapan yang memiliki label sentimen."}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-3 text-xs font-semibold">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E4F2E5] px-2.5 py-1 text-[#276B2B]">
+                  Positif: {sentimentSummary.positifPct}% ({sentimentSummary.positifCount})
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FBE4E1] px-2.5 py-1 text-[#B42318]">
+                  Negatif: {sentimentSummary.negatifPct}% ({sentimentSummary.negatifCount})
+                </span>
+              </div>
+            </div>
+            {sentimentSummary.totalAnalyzed > 0 && (
+              <div className="mt-3 flex h-2 w-full overflow-hidden rounded-full bg-[#F2ECE6]">
+                <div
+                  className="h-full bg-[#276B2B] transition-all"
+                  style={{ width: `${sentimentSummary.positifPct}%` }}
+                />
+                <div
+                  className="h-full bg-[#B42318] transition-all"
+                  style={{ width: `${sentimentSummary.negatifPct}%` }}
+                />
+              </div>
+            )}
+          </div>
+
           {/* Filter Controls */}
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 rounded-[16px] border border-[#DED8D1] bg-white p-3.5 shadow-[0_4px_14px_rgba(46,31,21,0.03)]">
             <div className="inline-flex flex-wrap items-center gap-1 rounded-[12px] border border-[#E5DFD8] bg-[#FAF7F5] p-1">
@@ -402,9 +480,23 @@ export default function AdminChatbotPage() {
                 <option value="oot">Di Luar Topik</option>
               </select>
 
+              <label htmlFor="sentiment-filter" className="text-xs font-semibold text-[#635552]">
+                Sentimen:
+              </label>
+              <select
+                id="sentiment-filter"
+                value={sentimentFilter}
+                onChange={(e) => setSentimentFilter(e.target.value as SentimentFilter)}
+                className="min-h-[40px] rounded-[10px] border border-[#CFC7BF] bg-white px-3 text-xs font-semibold text-[#1F1514] focus:border-[#C8101A] focus:outline-none focus:ring-2 focus:ring-[#C8101A]/15"
+              >
+                <option value="all">Semua Sentimen</option>
+                <option value="positif">Positif</option>
+                <option value="negatif">Negatif</option>
+              </select>
+
               <button
                 type="button"
-                onClick={() => void fetchRealLogs(statusFilter, intentFilter)}
+                onClick={() => void fetchRealLogs(statusFilter, intentFilter, sentimentFilter)}
                 disabled={logsLoading}
                 className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#3B2416]/15 bg-white hover:bg-[#FAF8F5] text-xs font-semibold text-[#3B2416] disabled:opacity-50"
               >
@@ -432,7 +524,7 @@ export default function AdminChatbotPage() {
               <p className="font-bold">{logsError}</p>
               <button
                 type="button"
-                onClick={() => void fetchRealLogs(statusFilter, intentFilter)}
+                onClick={() => void fetchRealLogs(statusFilter, intentFilter, sentimentFilter)}
                 className="min-h-[44px] px-4 py-2 rounded-xl bg-[#8D0D00] text-white font-semibold"
               >
                 Coba Muat Ulang
@@ -449,12 +541,13 @@ export default function AdminChatbotPage() {
               <p className="mx-auto mt-2 max-w-md text-xs leading-5 text-[#635552]">
                 Percakapan baru akan tercatat otomatis saat pelanggan mengirim pesan melalui widget chat di beranda atau webhook WhatsApp.
               </p>
-              {(statusFilter !== "all" || intentFilter !== "all") && (
+              {(statusFilter !== "all" || intentFilter !== "all" || sentimentFilter !== "all") && (
                 <button
                   type="button"
                   onClick={() => {
                     setStatusFilter("all");
                     setIntentFilter("all");
+                    setSentimentFilter("all");
                   }}
                   className="mt-5 inline-flex min-h-11 items-center rounded-[11px] border border-[#D4CBC2] bg-white px-5 text-xs font-semibold text-[#1F1514] transition-colors hover:border-[#C8101A] hover:bg-[#FAF7F5] hover:text-[#A30D15]"
                 >
@@ -472,6 +565,7 @@ export default function AdminChatbotPage() {
                       <th className="py-3.5 px-4 whitespace-nowrap">Pengirim</th>
                       <th className="py-3.5 px-4">Pesan Pelanggan</th>
                       <th className="py-3.5 px-4 whitespace-nowrap">Intent</th>
+                      <th className="py-3.5 px-4 whitespace-nowrap">Sentimen</th>
                       <th className="py-3.5 px-4 whitespace-nowrap">Status</th>
                       <th className="py-3.5 px-4 text-right whitespace-nowrap">Aksi</th>
                     </tr>
@@ -482,6 +576,7 @@ export default function AdminChatbotPage() {
                       label: log.detectedIntent,
                       style: "bg-stone-100 text-stone-700",
                     };
+                    const sentimentInfo = getSentimentBadgeProps(log.sentiment, log.sentimentConfidence);
                     const needsAction = log.escalateToOwner && !log.isResolved;
 
                     return (
@@ -521,6 +616,13 @@ export default function AdminChatbotPage() {
                             className={`inline-block text-[11px] px-2.5 py-0.5 rounded-full font-bold ${intentInfo.style}`}
                           >
                             {intentInfo.label} ({Math.round(log.confidence * 100)}%)
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          <span
+                            className={`inline-block text-[11px] px-2.5 py-0.5 rounded-full font-bold ${sentimentInfo.style}`}
+                          >
+                            {sentimentInfo.label}
                           </span>
                         </td>
                         <td className="py-3 px-4 whitespace-nowrap">
@@ -569,6 +671,7 @@ export default function AdminChatbotPage() {
                     label: log.detectedIntent,
                     style: "bg-stone-100 text-stone-700",
                   };
+                  const sentimentInfo = getSentimentBadgeProps(log.sentiment, log.sentimentConfidence);
                   const needsAction = log.escalateToOwner && !log.isResolved;
 
                   return (
@@ -594,6 +697,11 @@ export default function AdminChatbotPage() {
                           className={`text-[11px] px-2.5 py-0.5 rounded-full font-bold ${intentInfo.style}`}
                         >
                           {intentInfo.label} ({Math.round(log.confidence * 100)}%)
+                        </span>
+                        <span
+                          className={`text-[11px] px-2.5 py-0.5 rounded-full font-bold ${sentimentInfo.style}`}
+                        >
+                          {sentimentInfo.label}
                         </span>
                         {needsAction ? (
                           <span className="text-[11px] px-2.5 py-0.5 rounded-full font-bold bg-[#FBE4E1] text-[#B42318]">
@@ -828,6 +936,10 @@ export default function AdminChatbotPage() {
             label: selectedLog.detectedIntent,
             style: "bg-stone-100 text-stone-700",
           };
+          const sentimentInfo = getSentimentBadgeProps(
+            selectedLog.sentiment,
+            selectedLog.sentimentConfidence
+          );
           const needsAction = selectedLog.escalateToOwner && !selectedLog.isResolved;
           const waReplyUrl = getSafeWhatsAppUrl(selectedLog.platform, selectedLog.senderId);
           const hasDifferentNormalized =
@@ -872,6 +984,11 @@ export default function AdminChatbotPage() {
                     className={`inline-block text-[11px] px-2.5 py-0.5 rounded-full font-bold ${intentInfo.style}`}
                   >
                     {intentInfo.label} ({Math.round(selectedLog.confidence * 100)}%)
+                  </span>
+                  <span
+                    className={`inline-block text-[11px] px-2.5 py-0.5 rounded-full font-bold ${sentimentInfo.style}`}
+                  >
+                    {sentimentInfo.label}
                   </span>
                   {needsAction ? (
                     <span className="inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-full font-bold bg-[#FBE4E1] text-[#B42318]">

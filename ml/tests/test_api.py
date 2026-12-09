@@ -460,6 +460,8 @@ def test_chat_endpoint_intents_and_escalation():
     for oot_msg in (
         "min cuaca di sidoarjo sekarang mendung gak ya?",
         "berapa harga saham bbca hari ini?",
+        "jujur hari ini panasnya gaenak banget",
+        "hari ini jalanan macet banget bikin pusing",
     ):
         res_oot = client.post(
             "/api/v1/ai/chat",
@@ -470,3 +472,42 @@ def test_chat_endpoint_intents_and_escalation():
         assert body_oot["predicted_intent"] == "oot"
         assert body_oot["escalate_to_owner"] is False
         assert "Mie Ayam Surabaya" in body_oot["reply"]
+
+
+# ---------------------------------------------------------------------------
+# 6. Sentiment Classifier Endpoints /api/v1/ai/sentiment
+# ---------------------------------------------------------------------------
+
+def test_sentiment_endpoint_single_and_batch():
+    res_pos = client.post(
+        "/api/v1/ai/sentiment",
+        json={"text": "mie ayamnya enak banget kuah kaldunya gurih dan pelayanan ramah"},
+    )
+    assert res_pos.status_code == 200
+    body_pos = res_pos.json()
+    assert body_pos["sentiment"] == "positif"
+    assert 0.5 <= body_pos["confidence"] <= 1.0
+
+    res_neg = client.post(
+        "/api/v1/ai/sentiment",
+        json={"text": "kecewa banget mie nya lembek kuah keasinan dan nunggu lama"},
+    )
+    assert res_neg.status_code == 200
+    body_neg = res_neg.json()
+    assert body_neg["sentiment"] == "negatif"
+    assert 0.5 <= body_neg["confidence"] <= 1.0
+
+    res_batch = client.post(
+        "/api/v1/ai/sentiment/batch",
+        json={
+            "texts": [
+                "pangsit gorengnya renyah gurih mantap banget",
+                "kuahnya dingin hambar dan pelayanannya lambat sekali",
+            ]
+        },
+    )
+    assert res_batch.status_code == 200
+    batch_body = res_batch.json()
+    assert batch_body["total"] == 2
+    assert batch_body["positif_count"] == 1
+    assert batch_body["negatif_count"] == 1

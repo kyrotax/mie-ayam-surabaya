@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse
 
 from app.classifier.intent_service import get_intent_classifier
 from app.classifier.normalize import normalize_text
+from app.classifier.sentiment_service import get_sentiment_classifier
 from app.core.auth import verify_api_key
 from app.core.catalog import (
     get_official_menu_specs,
@@ -49,6 +50,11 @@ from app.schemas.order import (
     RecommendationResponse,
     ReloadModelRequest,
     ReloadModelResponse,
+    SentimentBatchItem,
+    SentimentBatchRequest,
+    SentimentBatchResponse,
+    SentimentRequest,
+    SentimentResponse,
 )
 
 router = APIRouter()
@@ -60,17 +66,21 @@ _GREETING_KEYWORDS = (
 )
 _DOMAIN_KEYWORDS = (
     "mie", "ayam", "pangsit", "bakso", "komplit", "ceker", "teh", "teler", "jeruk", "mineral", "aqua",
-    "ma", "mp", "mb", "mk", "map", "mab", "mak", "menu", "porsi", "pesen", "pesan", "order",
-    "buka", "bukak", "tutup", "libur", "prei", "jam", "lokasi", "alamat", "warung", "toko",
-    "gofood", "grabfood", "shopeefood", "gojek", "grab", "wa", "whatsapp", "halal", "kuah",
+    "ma", "mp", "mb", "mk", "map", "mab", "mak", "menu", "porsi", "porsinya", "pesen", "pesan", "pesanan", "order",
+    "buka", "bukak", "tutup", "libur", "prei", "jam", "lokasi", "alamat", "warung", "toko", "tempat",
+    "gofood", "grabfood", "shopeefood", "gojek", "grab", "wa", "whatsapp", "halal", "kuah", "kuahnya",
     "sambal", "sambel", "keluhan", "komplain", "rego", "regane", "piro", "qris", "delivery", "ongkir",
     "takeaway", "booking", "reservasi", "dinein", "dine in", "parkir", "mushola", "musholla",
     "toilet", "sawi", "kecap", "topping", "mangkok", "kembalian", "struk", "nota", "catering",
-    "cabang", "antrian", "potongan harga", "diskon", "promo",
+    "cabang", "antrian", "antrean", "potongan harga", "diskon", "promo",
+    "pelayanan", "pelayan", "kasir", "driver", "rasa", "rasanya", "makanan", "minuman",
+    "lembek", "basi", "keasinan", "asin", "hambar",
+    "kotor", "lalat", "rambut", "tumpah", "bocor", "ketukar", "keliru", "meja", "kursi",
 )
 _OOT_KEYWORDS = (
     "saham", "crypto", "bitcoin", "politik", "presiden", "pemilu", "pilkada", "gubernur", "walikota",
-    "menteri", "cuaca", "hujan", "mendung", "banjir", "suhu udara", "bmkg", "bola", "sepak bola",
+    "menteri", "cuaca", "hujan", "mendung", "banjir", "suhu udara", "bmkg", "panasnya", "gerah",
+    "sumuk", "terik", "macet", "jalanan", "lalu lintas", "bola", "sepak bola",
     "persebaya", "timnas", "liga", "piala dunia", "film", "coding", "python", "javascript", "html",
     "css", "mysql", "docker", "excel", "vlookup", "api rest", "matematika", "pr sekolah", "dollar",
     "dolar", "kurs", "emas", "antam", "beasiswa", "lpdp", "cpns", "wisata", "kereta api",
@@ -479,7 +489,7 @@ async def ai_chat(payload: ChatRequest):
     intent = pred["intent"]
     confidence = float(pred["confidence"])
 
-    if intent != "keluhan" and _is_out_of_topic(message):
+    if _is_out_of_topic(message):
         intent = "oot"
     elif intent == "lainnya":
         intent = "oot"
@@ -527,3 +537,68 @@ async def ai_recommendations(payload: RecommendationRequest):
         ) from exc
 
     return RecommendationResponse(**result)
+
+
+@router.post(
+    "/sentiment",
+    response_model=SentimentResponse,
+    dependencies=[Depends(verify_api_key)],
+)
+async def ai_sentiment(payload: SentimentRequest):
+    """Mengklasifikasikan sentimen ulasan/pesan pelanggan menjadi 'positif' atau 'negatif'."""
+    text = payload.text.strip()
+    if not text:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Teks ulasan tidak boleh kosong.",
+        )
+
+    clf = get_sentiment_classifier()
+    pred = clf.predict(text)
+    return SentimentResponse(
+        status="success",
+        sentiment=pred["sentiment"],
+        confidence=float(pred["confidence"]),
+        normalized_text=str(pred.get("normalized_text", "")),
+        scores=pred.get("scores", {}),
+    )
+
+
+@router.post(
+    "/sentiment/batch",
+    response_model=SentimentBatchResponse,
+    dependencies=[Depends(verify_api_key)],
+)
+async def ai_sentiment_batch(payload: SentimentBatchRequest):
+    """Mengklasifikasikan sentimen sekumpulan ulasan pelanggan sekaligus."""
+    clf = get_sentiment_classifier()
+    items: list[SentimentBatchItem] = []
+    positif_count = 0
+    negatif_count = 0
+
+    for raw in payload.texts:
+        cleaned = raw.strip()
+        if not cleaned:
+            continue
+        pred = clf.predict(cleaned)
+        if pred["sentiment"] == "positif":
+            positif_count += 1
+        else:
+            negatif_count += 1
+        items.append(
+            SentimentBatchItem(
+                text=cleaned,
+                sentiment=pred["sentiment"],
+                confidence=float(pred["confidence"]),
+                normalized_text=str(pred.get("normalized_text", "")),
+                scores=pred.get("scores", {}),
+            )
+        )
+
+    return SentimentBatchResponse(
+        status="success",
+        total=len(items),
+        positif_count=positif_count,
+        negatif_count=negatif_count,
+        items=items,
+    )

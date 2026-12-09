@@ -13,6 +13,7 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const filter = searchParams.get("filter") || "all";
     const intent = searchParams.get("intent") || "all";
+    const sentiment = searchParams.get("sentiment") || "all";
 
     const where: Record<string, unknown> = {};
     if (filter === "escalated") {
@@ -27,24 +28,41 @@ export async function GET(req: Request) {
     if (intent !== "all") {
       where.detectedIntent = intent;
     }
+    if (sentiment === "positif" || sentiment === "negatif") {
+      where.sentiment = sentiment;
+    }
 
-    const [logs, totalCount, escalatedOpenCount] = await Promise.all([
-      prisma.chatLog.findMany({
-        where,
-        orderBy: { createdAt: "desc" },
-        take: 100,
-      }),
-      prisma.chatLog.count(),
-      prisma.chatLog.count({
-        where: { escalateToOwner: true, isResolved: false },
-      }),
-    ]);
+    const [logs, totalCount, escalatedOpenCount, positifCount, negatifCount] =
+      await Promise.all([
+        prisma.chatLog.findMany({
+          where,
+          orderBy: { createdAt: "desc" },
+          take: 100,
+        }),
+        prisma.chatLog.count(),
+        prisma.chatLog.count({
+          where: { escalateToOwner: true, isResolved: false },
+        }),
+        prisma.chatLog.count({ where: { sentiment: "positif" } }),
+        prisma.chatLog.count({ where: { sentiment: "negatif" } }),
+      ]);
+
+    const totalAnalyzed = positifCount + negatifCount;
 
     return NextResponse.json({
       logs,
       summary: {
         total: totalCount,
         escalatedOpen: escalatedOpenCount,
+        sentiment: {
+          totalAnalyzed,
+          positifCount,
+          negatifCount,
+          positifPct:
+            totalAnalyzed > 0 ? Math.round((positifCount / totalAnalyzed) * 100) : 0,
+          negatifPct:
+            totalAnalyzed > 0 ? Math.round((negatifCount / totalAnalyzed) * 100) : 0,
+        },
       },
       source: "prisma_sqlite",
     });
@@ -58,6 +76,13 @@ export async function GET(req: Request) {
       summary: {
         total: 0,
         escalatedOpen: 0,
+        sentiment: {
+          totalAnalyzed: 0,
+          positifCount: 0,
+          negatifCount: 0,
+          positifPct: 0,
+          negatifPct: 0,
+        },
       },
       source: "unavailable",
     });

@@ -14,6 +14,7 @@ import {
   MessageSquare,
   LogOut,
   Settings,
+  SmilePlus,
   Store,
   UtensilsCrossed,
 } from "lucide-react";
@@ -54,6 +55,7 @@ const managementItems: NavItem[] = [
   { href: "/admin/toko", label: "Toko dan jadwal", icon: Store },
   { href: "/admin/menu", label: "Menu dan harga", icon: UtensilsCrossed },
   { href: "/admin/chatbot", label: "Pesan otomatis", icon: MessageSquare },
+  { href: "/admin/sentimen", label: "Sentimen ulasan", icon: SmilePlus },
 ];
 
 const settingsItem: NavItem = {

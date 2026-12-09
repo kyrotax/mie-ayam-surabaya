@@ -84,7 +84,9 @@ model ChatLog {
   detectedIntent    String
   confidence        Float
   botReply          String
-  escalateToOwner   Boolean  @default(false)
-  isResolved        Boolean  @default(false)
-  createdAt         DateTime @default(now())
+  escalateToOwner     Boolean  @default(false)
+  isResolved          Boolean  @default(false)
+  sentiment           String?
+  sentimentConfidence Float?
+  createdAt           DateTime @default(now())
 }

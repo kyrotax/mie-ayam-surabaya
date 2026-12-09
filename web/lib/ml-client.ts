@@ -286,6 +286,74 @@ export async function predictChatIntent(message: string): Promise<ChatIntentPred
   };
 }
 
+export type SentimentLabel = "positif" | "negatif";
+
+export interface SentimentPrediction {
+  sentiment: SentimentLabel;
+  confidence: number;
+  normalized_text: string;
+  scores: Record<string, number>;
+}
+
+interface MlSentimentApiResponse {
+  sentiment?: string;
+  confidence?: number;
+  normalized_text?: string;
+  scores?: Record<string, number>;
+}
+
+export interface SentimentBatchResponse {
+  total: number;
+  positif_count: number;
+  negatif_count: number;
+  items: Array<{
+    text: string;
+    sentiment: SentimentLabel;
+    confidence: number;
+    normalized_text: string;
+    scores: Record<string, number>;
+  }>;
+}
+
+export async function predictSentiment(text: string): Promise<SentimentPrediction> {
+  const trimmed = text.trim();
+  if (!trimmed) {
+    throw new Error("Teks ulasan tidak boleh kosong.");
+  }
+
+  const data = await callMlService<MlSentimentApiResponse>("/api/v1/ai/sentiment", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: trimmed }),
+    timeoutMs: 5000,
+  });
+
+  if (typeof data?.sentiment !== "string" || typeof data.confidence !== "number") {
+    throw new Error("Format respons sentimen dari ML service tidak valid.");
+  }
+
+  return {
+    sentiment: data.sentiment === "negatif" ? "negatif" : "positif",
+    confidence: Math.max(0, Math.min(1, data.confidence)),
+    normalized_text: typeof data.normalized_text === "string" ? data.normalized_text : trimmed,
+    scores: data.scores && typeof data.scores === "object" ? data.scores : {},
+  };
+}
+
+export async function predictSentimentBatch(texts: string[]): Promise<SentimentBatchResponse> {
+  const cleaned = texts.map((t) => t.trim()).filter(Boolean);
+  if (cleaned.length === 0) {
+    return { total: 0, positif_count: 0, negatif_count: 0, items: [] };
+  }
+
+  return callMlService<SentimentBatchResponse>("/api/v1/ai/sentiment/batch", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ texts: cleaned }),
+    timeoutMs: 8000,
+  });
+}
+
 export async function extractOrderRecapFromMl(params: {
   file: Blob;
   filename: string;

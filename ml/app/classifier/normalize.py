@@ -47,6 +47,9 @@ SLANG_MAP: dict[str, str] = {
     "baksone": "baksonya",
     "pedes": "pedas",
     "mateng": "matang",
+    "gaenak": "tidak enak",
+    "gakenak": "tidak enak",
+    "gkenak": "tidak enak",
     "gede": "besar",
     # Harga & ketersediaan
     "brp": "berapa",

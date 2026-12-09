@@ -334,3 +334,45 @@ class RecommendationResponse(BaseModel):
     message: str
     metadata: RecommendationMetadata
     data: List[RecommendationInsightItem] = Field(default_factory=list)
+
+
+class SentimentRequest(BaseModel):
+    """Request body untuk endpoint POST /api/v1/ai/sentiment."""
+
+    text: str = Field(..., min_length=1, max_length=2000)
+
+
+class SentimentResponse(BaseModel):
+    """Response endpoint POST /api/v1/ai/sentiment."""
+
+    status: str = "success"
+    sentiment: str
+    confidence: float = Field(default=0.0, ge=0.0, le=1.0)
+    normalized_text: str = ""
+    scores: dict = Field(default_factory=dict)
+
+
+class SentimentBatchRequest(BaseModel):
+    """Request body untuk analisis sentimen banyak ulasan sekaligus."""
+
+    texts: List[str] = Field(..., min_length=1, max_length=100)
+
+
+class SentimentBatchItem(BaseModel):
+    """Satu item hasil klasifikasi sentimen batch."""
+
+    text: str
+    sentiment: str
+    confidence: float = Field(default=0.0, ge=0.0, le=1.0)
+    normalized_text: str = ""
+    scores: dict = Field(default_factory=dict)
+
+
+class SentimentBatchResponse(BaseModel):
+    """Response endpoint POST /api/v1/ai/sentiment/batch."""
+
+    status: str = "success"
+    total: int = 0
+    positif_count: int = 0
+    negatif_count: int = 0
+    items: List[SentimentBatchItem] = Field(default_factory=list)
