@@ -22,6 +22,7 @@ export function DataTable<T extends { id?: string | number }>({
   minTableWidth,
   alwaysTable = false,
   scrollHint,
+  scrollRegion,
 }: {
   data: T[];
   columns: Column<T>[];
@@ -33,6 +34,7 @@ export function DataTable<T extends { id?: string | number }>({
   minTableWidth?: string;
   alwaysTable?: boolean;
   scrollHint?: string;
+  scrollRegion?: { label: string; className: string };
 }) {
   if (isLoading) {
     return (
@@ -58,7 +60,12 @@ export function DataTable<T extends { id?: string | number }>({
             <span aria-hidden="true" className="font-semibold text-[#A30D15]">← Geser →</span>
           </div>
         )}
-        <div className="overflow-x-auto">
+        <div
+          className={`overflow-x-auto ${scrollRegion?.className ?? ""}`}
+          role={scrollRegion ? "region" : undefined}
+          aria-label={scrollRegion?.label}
+          tabIndex={scrollRegion ? 0 : undefined}
+        >
           <table className={`w-full border-collapse text-left text-sm ${minTableWidth || ""}`}>
             <thead>
               <tr className="border-b border-[#DED8D1] bg-[#F5F2EE] text-[11px] font-semibold text-[#51463E]">
@@ -75,7 +82,7 @@ export function DataTable<T extends { id?: string | number }>({
                   key={row.id ?? rIdx}
                   onClick={() => onRowClick?.(row)}
                   onKeyDown={(e) => {
-                    if (!onRowClick) return;
+                    if (!onRowClick || e.target !== e.currentTarget) return;
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
                       onRowClick(row);

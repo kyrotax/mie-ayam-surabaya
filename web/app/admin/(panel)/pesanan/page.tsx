@@ -12,6 +12,7 @@ import { can } from "@/lib/admin/permissions";
 import { usePanelUser } from "@/components/admin/shell/PanelShell";
 import { PageHeader } from "@/components/admin/ui/PageHeader";
 import { DataTable, Column } from "@/components/admin/ui/DataTable";
+import styles from "./orders-table.module.css";
 import { ErrorState } from "@/components/admin/ui/ErrorState";
 import { Skeleton } from "@/components/admin/ui/Skeleton";
 import { ConfirmDialog } from "@/components/admin/ui/ConfirmDialog";
@@ -77,7 +78,7 @@ function SortableHeader({
       onClick={() => onToggle(field)}
       aria-label={nextLabel}
       title={nextLabel}
-      className={`inline-flex items-center gap-1.5 rounded-md px-1 py-0.5 text-[11px] font-semibold transition-colors hover:text-[#A30D15] ${
+      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md py-1 text-[11px] font-semibold transition-colors hover:text-[#A30D15] ${
         align === "right" ? "ml-auto justify-end" : ""
       } ${isActive ? "text-[#A30D15]" : "text-[#51463E]"}`}
     >
@@ -371,9 +372,9 @@ export default function AdminPesananPage() {
           onToggle={handleSortToggle}
         />
       ),
-      className: "whitespace-nowrap font-mono text-xs font-bold text-[#1F1514]",
+      className: "w-[11%] text-xs",
       render: (o) => (
-        <span className="inline-flex items-center rounded-md bg-[#FAF7F5] px-2 py-1 font-mono text-xs font-bold text-[#1F1514] ring-1 ring-[#E7E0D8]">
+        <span className="inline-block max-w-full rounded-md bg-[#FAF7F5] px-2 py-1 font-mono text-xs font-bold text-[#1F1514] ring-1 ring-[#E7E0D8] [overflow-wrap:anywhere]">
           {o.orderNumber}
         </span>
       ),
@@ -388,36 +389,38 @@ export default function AdminPesananPage() {
           onToggle={handleSortToggle}
         />
       ),
-      className: "whitespace-nowrap",
+      className: "w-[10%]",
       render: (o) => (
-        <span className="text-xs font-medium text-[#51463E]">
+        <time dateTime={o.createdAt} className="block text-xs font-medium tabular-nums text-[#51463E]">
           {new Date(o.createdAt).toLocaleDateString("id-ID", {
             day: "numeric",
             month: "short",
             year: "numeric",
-            hour: "2-digit",
-            minute: "2-digit",
             timeZone: "Asia/Jakarta",
-          })}{" "}
-          WIB
-        </span>
+          })}
+          <span className="block whitespace-nowrap">
+            {new Date(o.createdAt).toLocaleTimeString("id-ID", {
+              hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta",
+            })} WIB
+          </span>
+        </time>
       ),
     },
     {
       header: "Sumber",
-      className: "whitespace-nowrap",
+      className: "w-[12%] whitespace-nowrap",
       render: (o) => (
         <span
-          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+          className={`inline-flex items-center gap-1 rounded-full px-1.5 py-1 text-[11px] font-semibold ${
             o.source === "foto"
               ? "bg-[#FDECEB] text-[#A30D15]"
               : "bg-[#F3EFE9] text-[#51463E]"
           }`}
         >
           {o.source === "foto" ? (
-            <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+            <Camera className="h-3 w-3" aria-hidden="true" />
           ) : (
-            <PenLine className="h-3.5 w-3.5" aria-hidden="true" />
+            <PenLine className="h-3 w-3" aria-hidden="true" />
           )}
           {o.source === "foto" ? "Foto Catatan" : "Manual"}
         </span>
@@ -425,32 +428,22 @@ export default function AdminPesananPage() {
     },
     {
       header: "Rincian Menu",
-      className: "min-w-[230px]",
+      className: "w-[18%]",
       render: (o) => {
-        if (!o.items.length) {
-          return <span className="text-xs text-[#635552]">Tidak ada rincian item</span>;
-        }
-        const preview = o.items
-          .slice(0, 2)
-          .map((i) => `${i.name} ×${i.qty}`)
-          .join(", ");
-        const extra = o.items.length > 2 ? ` +${o.items.length - 2} lainnya` : "";
+        const first = o.items[0];
+        const portions = o.items.reduce((sum, item) => sum + item.qty, 0);
         return (
-          <div className="max-w-[300px]">
-            <p className="truncate text-xs font-medium text-[#1F1514]">{preview}{extra}</p>
-            <p className="mt-0.5 text-[11px] text-[#635552]">{o.items.length} jenis menu</p>
+          <div className="text-xs tabular-nums">
+            <p className="flex items-baseline gap-1 font-medium">
+              <span className="truncate" title={first?.name}>{first?.name ?? "Tidak ada rincian item"}</span>
+              {first && <span className="shrink-0">×{first.qty}</span>}
+            </p>
+            <p className="mt-0.5 text-[11px] text-[#635552]">
+              {o.items.length > 1 && `+${o.items.length - 1} menu lainnya · `}{portions} porsi
+            </p>
           </div>
         );
       },
-    },
-    {
-      header: "Total Porsi",
-      className: "whitespace-nowrap",
-      render: (o) => (
-        <span className="text-xs font-medium text-[#51463E] tabular-nums">
-          {o.items.reduce((sum, i) => sum + i.qty, 0)} porsi
-        </span>
-      ),
     },
     {
       header: (
@@ -463,7 +456,7 @@ export default function AdminPesananPage() {
           align="right"
         />
       ),
-      className: "whitespace-nowrap text-right",
+      className: "w-[11%] whitespace-nowrap text-right",
       render: (o) => (
         <span className="text-xs font-bold text-[#A30D15] tabular-nums">
           Rp {o.total.toLocaleString("id-ID")}
@@ -472,9 +465,9 @@ export default function AdminPesananPage() {
     },
     {
       header: "Status",
-      className: "whitespace-nowrap",
+      className: "w-[11%] whitespace-nowrap",
       render: () => (
-        <span className="inline-flex items-center rounded-full bg-[#E4F2E5] px-2.5 py-1 text-[11px] font-semibold text-[#276B2B]">
+        <span className="inline-flex items-center rounded-full bg-[#E4F2E5] px-1.5 py-1 text-[11px] font-semibold text-[#276B2B]">
           Terkonfirmasi
         </span>
       ),
@@ -482,11 +475,11 @@ export default function AdminPesananPage() {
     {
       header: "Kasir",
       accessorKey: "createdBy",
-      className: "whitespace-nowrap text-xs text-[#635552]",
+      className: "w-[12%] text-xs text-[#635552] [overflow-wrap:anywhere]",
     },
     {
       header: "Aksi",
-      className: "whitespace-nowrap text-right",
+      className: "w-[15%] whitespace-nowrap text-right",
       render: (o) => (
         <div className="inline-flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
           <Link
@@ -495,7 +488,6 @@ export default function AdminPesananPage() {
             title="Lihat detail pesanan"
           >
             <span>Detail</span>
-            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
           </Link>
           <button
             type="button"
@@ -807,12 +799,13 @@ export default function AdminPesananPage() {
       </section>
 
       {/* Tabel Horizontal Scrollable */}
-      <div className="[&_thead_tr]:bg-[#FAF5EE] [&_tbody_tr]:transition-all [&_tbody_tr]:duration-150 [&_tbody_tr:hover]:-translate-y-[1px] [&_tbody_tr:hover]:bg-[#FFF9F6] [&_tbody_tr:hover]:shadow-[0_4px_14px_rgba(46,31,21,0.06)]">
+      <div className="[&_thead_tr]:bg-[#FAF5EE] [&_tbody_tr:hover]:bg-[#FFF9F6]">
         <DataTable
           data={paginatedOrders}
           columns={columns}
           alwaysTable
-          minTableWidth="min-w-[1020px]"
+          minTableWidth="min-w-[54rem] table-fixed"
+          scrollRegion={{ label: "Riwayat pesanan", className: styles.scrollRegion }}
           scrollHint="Tabel lengkap dapat digeser ke kanan dan kiri"
           onRowClick={(order) => router.push(`/admin/pesanan/${order.id}`)}
           emptyMessage="Belum ada pesanan pada rentang filter ini."

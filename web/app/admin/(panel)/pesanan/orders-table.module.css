@@ -1,0 +1,41 @@
+.scrollRegion {
+  overscroll-behavior-x: contain;
+}
+
+.scrollRegion :is(th, td) {
+  padding-inline: clamp(6px, 0.65vw, 12px);
+}
+
+.scrollRegion:focus-visible,
+.scrollRegion tr:focus-visible {
+  outline: 2px solid #a30d15;
+  outline-offset: -2px;
+}
+
+.scrollRegion::-webkit-scrollbar {
+  height: 8px;
+}
+
+.scrollRegion::-webkit-scrollbar-track {
+  background: #f5f2ee;
+}
+
+.scrollRegion::-webkit-scrollbar-thumb {
+  background: #8a7e75;
+  border-radius: 4px;
+}
+
+.scrollRegion::-webkit-scrollbar-thumb:hover {
+  background: #71645b;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .scrollRegion {
+    scrollbar-width: thin;
+    scrollbar-color: #8a7e75 #f5f2ee;
+  }
+
+  .scrollRegion:hover {
+    scrollbar-color: #71645b #f5f2ee;
+  }
+}
