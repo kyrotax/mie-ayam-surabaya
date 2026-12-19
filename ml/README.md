@@ -71,7 +71,7 @@ python data-science/evaluation/train_sentiment.py
 4. **Verifikasi endpoint & dokumentasi API interaktif:**
    - **Health check**: `http://127.0.0.1:8000/health` (`curl http://127.0.0.1:8000/health`)
    - **Swagger UI interaktif**: `http://127.0.0.1:8000/docs`
-   - **Skema OpenAPI JSON**: `http://127.0.0.1:8000/openapi.json` (kontrak spesifikasi juga terdokumentasi di [`../docs/api-contract/openapi.yaml`](../docs/api-contract/openapi.yaml))
+   - **Skema OpenAPI JSON**: `http://127.0.0.1:8000/openapi.json` (kontrak spesifikasi juga terdokumentasi di [`../docs/api-contract/openapi.yaml`](../docs/api-contract/openapi.yaml), disinkronkan penuh dari 4 endpoint kerangka awal `8fcfe98` `2026-11-13` ke seluruh 17 endpoint FastAPI aktif)
 
 5. **Jalankan unit & integration tests (dari root repo):**
    ```bash

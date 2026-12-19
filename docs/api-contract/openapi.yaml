@@ -1,32 +1,211 @@
 openapi: 3.0.3
 info:
   title: Mie Ayam Surabaya ML & AI Service API Contract
-  version: 1.1.0
+  version: 2.0.0
   description: >
-    Kontrak API internal layanan FastAPI ML/AI (Port 8000) untuk arsitektur 3-Stage Hybrid OCR
-    (Custom OCR lokal -> Gemini text-only -> Local rule fallback), Menu Matching 8 item resmi,
-    serta Chatbot Intent Classification.
+    Kontrak API internal layanan FastAPI ML/AI (Port 8000) untuk arsitektur Custom OCR
+    3-Stage Hybrid (Custom OCR lokal MobileNetV2 14-kelas -> Menu Matcher katalog resmi/tersinkron
+    -> opsional Gemini Confidence Fallback dengan daily quota cap), Active Learning
+    feedback_staging & hot-reload model, Chatbot Intent 5-kelas + RAG FAISS
+    (gemini-embedding-001 fallback tfidf_local), Sentiment Classifier 2-kelas (C15), serta
+    Recommendation & Forecasting Engine.
+    Catatan sinkronisasi: kontrak awal pada commit 8fcfe98 (2026-11-13) berisi 4 endpoint kerangka
+    (/extract, /match, /status, /orders); spesifikasi ini telah disinkronkan penuh dengan seluruh
+    17 endpoint FastAPI aktif pada ml/app/main.py dan modul router (health.py, extract.py, match.py, ai.py).
+
 servers:
-  - url: http://localhost:8000
+  - url: http://127.0.0.1:8000
     description: Local ML FastAPI Service
+
+tags:
+  - name: Health
+    description: Pemeriksaan kesehatan layanan dan kesiapan model lokal.
+  - name: Extraction
+    description: Stage 1 ekstraksi teks mentah nota via Custom OCR lokal.
+  - name: Matching
+    description: Pencocokan item hasil ekstraksi terhadap katalog menu resmi/tersinkron.
+  - name: AI Endpoints
+    description: Endpoint terpadu OCR Recap, sinkronisasi katalog, active learning feedback_staging, reload model, chatbot intent + RAG FAISS, rekomendasi bisnis, dan analisis sentimen.
 
 components:
   securitySchemes:
     ApiKeyAuth:
       type: apiKey
       in: header
-      name: x-api-key
-      description: Wajib diisi bila API_KEY / REQUIRE_API_KEY diaktifkan pada environment ML service.
+      name: X-API-Key
+      description: >
+        Wajib diisi bila REQUIRE_API_KEY=true atau ML_API_KEY/API_KEY non-placeholder dikonfigurasi
+        pada environment ML service (lihat ml/app/core/auth.py).
 
   schemas:
+    ErrorResponse:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          type: string
+          example: "Invalid API Key"
+
+    ValidationErrorItem:
+      type: object
+      required: [loc, msg, type]
+      properties:
+        loc:
+          type: array
+          items:
+            oneOf:
+              - type: string
+              - type: integer
+        msg:
+          type: string
+        type:
+          type: string
+
+    HTTPValidationError:
+      type: object
+      properties:
+        detail:
+          type: array
+          items:
+            $ref: '#/components/schemas/ValidationErrorItem'
+
+    HealthModelsStatus:
+      type: object
+      required: [ocr_ready, intent_ready, sentiment_ready, rag_ready]
+      properties:
+        ocr_ready:
+          type: boolean
+          example: true
+        intent_ready:
+          type: boolean
+          example: true
+        sentiment_ready:
+          type: boolean
+          example: true
+        rag_ready:
+          type: boolean
+          example: true
+
+    HealthRagStatus:
+      type: object
+      required: [vector_db, embedding_backend, chunk_count]
+      properties:
+        vector_db:
+          type: string
+          example: "faiss"
+        embedding_backend:
+          type: string
+          enum: [gemini_embedding_001, tfidf_local, uninitialized]
+          example: "tfidf_local"
+        chunk_count:
+          type: integer
+          example: 13
+
+    HealthResponse:
+      type: object
+      required: [status, ocr_engine, api_key_enforced, models, rag, catalog_count]
+      properties:
+        status:
+          type: string
+          enum: [healthy, degraded]
+          example: "healthy"
+        ocr_engine:
+          type: string
+          example: "custom_ocr_local"
+        api_key_enforced:
+          type: boolean
+          example: false
+        models:
+          $ref: '#/components/schemas/HealthModelsStatus'
+        rag:
+          $ref: '#/components/schemas/HealthRagStatus'
+        catalog_count:
+          type: integer
+          example: 8
+
+    CatalogSyncItem:
+      type: object
+      required: [name]
+      properties:
+        id:
+          type: integer
+          nullable: true
+          example: 1
+        code:
+          type: string
+          nullable: true
+          example: "MA"
+        name:
+          type: string
+          minLength: 1
+          example: "Mie Ayam"
+        category:
+          type: string
+          default: "Makanan"
+          example: "Makanan"
+        price:
+          type: integer
+          minimum: 0
+          default: 0
+          example: 20000
+        aliases:
+          type: array
+          items:
+            type: string
+          default: []
+          example: ["ma", "mie ayam"]
+        isAvailable:
+          type: boolean
+          default: true
+          example: true
+
+    CatalogSyncRequest:
+      type: object
+      properties:
+        items:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/CatalogSyncItem'
+        from_prisma:
+          type: boolean
+          default: false
+        prisma_db_path:
+          type: string
+          nullable: true
+          example: null
+
+    CatalogSyncResponse:
+      type: object
+      required: [status, source, catalog_count, items]
+      properties:
+        status:
+          type: string
+          default: "success"
+          example: "success"
+        source:
+          type: string
+          enum: [prisma_sqlite, web_payload, default_reset]
+          example: "web_payload"
+        catalog_count:
+          type: integer
+          example: 8
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CatalogSyncItem'
+
     ExtractedLineItem:
       type: object
+      required: [raw_text, raw_item]
       properties:
         raw_text:
           type: string
           example: "1 MA"
         qty:
           type: integer
+          minimum: 1
+          default: 1
           example: 1
         raw_item:
           type: string
@@ -34,6 +213,9 @@ components:
         confidence:
           type: number
           format: float
+          minimum: 0.0
+          maximum: 1.0
+          default: 0.0
           example: 0.94
         metode_bayar:
           type: string
@@ -50,9 +232,11 @@ components:
       properties:
         status:
           type: string
-          example: success
+          default: "success"
+          example: "success"
         raw_text:
           type: string
+          default: ""
           example: "1 MA\n1 MP\n1 MB"
         items:
           type: array
@@ -61,9 +245,13 @@ components:
         overall_confidence:
           type: number
           format: float
+          minimum: 0.0
+          maximum: 1.0
+          default: 0.0
           example: 0.93
         perlu_tinjauan_manual:
           type: boolean
+          default: true
           example: false
 
     MatchItemInput:
@@ -79,11 +267,15 @@ components:
           example: "MP"
         qty:
           type: integer
+          minimum: 1
           nullable: true
           example: 1
         confidence:
           type: number
           format: float
+          minimum: 0.0
+          maximum: 1.0
+          default: 1.0
           example: 0.95
         metode_bayar:
           type: string
@@ -92,18 +284,28 @@ components:
 
     MatchRequest:
       type: object
-      required: [items]
       properties:
         items:
           type: array
+          default: []
           items:
             oneOf:
               - $ref: '#/components/schemas/MatchItemInput'
               - type: string
+        catalog:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/CatalogSyncItem'
 
     MatchedItem:
       type: object
+      required: [nama_menu]
       properties:
+        menu_item_id:
+          type: integer
+          nullable: true
+          example: 2
         menu_code:
           type: string
           nullable: true
@@ -113,28 +315,41 @@ components:
           example: "Mie Ayam Pangsit"
         qty:
           type: integer
+          minimum: 1
+          default: 1
           example: 1
         harga_satuan:
           type: integer
+          minimum: 0
+          default: 0
           example: 25000
         subtotal:
           type: integer
+          minimum: 0
+          default: 0
           example: 25000
         confidence:
           type: number
           format: float
+          minimum: 0.0
+          maximum: 1.0
+          default: 0.0
           example: 0.95
         matched:
           type: boolean
+          default: false
           example: true
         raw_text:
           type: string
+          default: ""
           example: "1 MP"
         raw_item:
           type: string
+          default: ""
           example: "mp"
         metode_bayar:
           type: string
+          default: "Tunai"
           example: "Tunai"
 
     MatchResponse:
@@ -142,20 +357,24 @@ components:
       properties:
         status:
           type: string
-          example: success
+          default: "success"
+          example: "success"
         matched:
           type: array
           items:
             $ref: '#/components/schemas/MatchedItem'
         unmatched_count:
           type: integer
+          default: 0
           example: 0
         grand_total:
           type: integer
+          default: 0
           example: 70000
 
     OcrRecapItem:
       type: object
+      required: [teks_mentah_ocr, nama_menu]
       properties:
         teks_mentah_ocr:
           type: string
@@ -163,7 +382,14 @@ components:
         ocr_confidence:
           type: number
           format: float
+          minimum: 0.0
+          maximum: 1.0
+          default: 0.0
           example: 0.93
+        menu_item_id:
+          type: integer
+          nullable: true
+          example: 1
         menu_code:
           type: string
           nullable: true
@@ -173,36 +399,91 @@ components:
           example: "Mie Ayam"
         qty:
           type: integer
+          minimum: 1
+          default: 1
           example: 1
         harga_satuan:
           type: integer
+          minimum: 0
+          default: 0
           example: 20000
         subtotal:
           type: integer
+          minimum: 0
+          default: 0
           example: 20000
         metode_bayar:
           type: string
-          enum: [Tunai, QRIS]
+          default: "Tunai"
           example: "Tunai"
         matched:
           type: boolean
+          default: true
           example: true
+        row_index:
+          type: integer
+          nullable: true
+          example: 0
+        bbox:
+          type: array
+          items:
+            type: integer
+          nullable: true
+        qty_bbox:
+          type: array
+          items:
+            type: integer
+          nullable: true
+        item_bbox:
+          type: array
+          items:
+            type: integer
+          nullable: true
+        predicted_qty:
+          type: integer
+          nullable: true
+          example: 1
+        predicted_item:
+          type: string
+          nullable: true
+          example: "MA"
+        predicted_menu_code:
+          type: string
+          nullable: true
+          example: "MA"
+        qty_confidence:
+          type: number
+          format: float
+          nullable: true
+          example: 0.96
+        item_confidence:
+          type: number
+          format: float
+          nullable: true
+          example: 0.93
+        assisted_by_gemini:
+          type: boolean
+          default: false
+          example: false
 
     OcrRecapResponse:
       type: object
+      required: [engine_used, tanggal_catatan]
       properties:
         status:
           type: string
-          example: success
+          default: "success"
+          example: "success"
         engine_used:
           type: string
-          enum: [custom_ocr_plus_gemini, custom_ocr_local_fallback]
-          example: "custom_ocr_local_fallback"
+          enum: [custom_ocr_local, custom_ocr_local+gemini_fallback]
+          example: "custom_ocr_local"
         tanggal_catatan:
           type: string
-          example: "2026-11-25"
+          example: "2026-12-19"
         raw_text:
           type: string
+          default: ""
           example: "1 MA\n1 MP\n1 MB"
         items:
           type: array
@@ -210,21 +491,306 @@ components:
             $ref: '#/components/schemas/OcrRecapItem'
         total_tunai:
           type: integer
+          default: 0
           example: 70000
         total_qris:
           type: integer
+          default: 0
           example: 0
         grand_total:
           type: integer
+          default: 0
           example: 70000
         ringkasan_harian:
           type: string
+          default: ""
         perlu_tinjauan_manual:
           type: boolean
+          default: false
           example: false
+        extraction_id:
+          type: string
+          nullable: true
+          example: "ext_a1b2c3d4e5f6"
+        source_photo_hash:
+          type: string
+          nullable: true
+          example: "9f86d081884c7d65"
+        gemini_fallback_used:
+          type: boolean
+          default: false
+        gemini_fallback_reason:
+          type: string
+          nullable: true
+          example: "local_confident"
+        gemini_quota_remaining:
+          type: integer
+          nullable: true
+          example: 20
+        gemini_daily_limit:
+          type: integer
+          nullable: true
+          example: 20
+        gemini_cached:
+          type: boolean
+          default: false
+
+    FeedbackCorrectionItem:
+      type: object
+      properties:
+        action_type:
+          type: string
+          enum: [corrected, deleted_noise]
+          default: "corrected"
+        row_index:
+          type: integer
+          nullable: true
+        bbox:
+          type: array
+          items:
+            type: integer
+          nullable: true
+        qty_bbox:
+          type: array
+          items:
+            type: integer
+          nullable: true
+        item_bbox:
+          type: array
+          items:
+            type: integer
+          nullable: true
+        predicted_qty:
+          type: integer
+          nullable: true
+        predicted_item:
+          type: string
+          nullable: true
+        predicted_menu_code:
+          type: string
+          nullable: true
+        ocr_confidence:
+          type: number
+          format: float
+          nullable: true
+        qty_confidence:
+          type: number
+          format: float
+          nullable: true
+        item_confidence:
+          type: number
+          format: float
+          nullable: true
+        corrected_qty:
+          type: integer
+          nullable: true
+        corrected_menu_code:
+          type: string
+          nullable: true
+        corrected_menu_name:
+          type: string
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+
+    FeedbackStagingSubmitRequest:
+      type: object
+      required: [extraction_id]
+      properties:
+        extraction_id:
+          type: string
+          minLength: 1
+          example: "ext_a1b2c3d4e5f6"
+        source_photo_hash:
+          type: string
+          nullable: true
+        corrections:
+          type: array
+          default: []
+          items:
+            $ref: '#/components/schemas/FeedbackCorrectionItem'
+
+    FeedbackSampleItem:
+      type: object
+      required:
+        - sample_id
+        - extraction_id
+        - source_photo_hash
+        - created_at
+        - updated_at
+        - kind
+        - predicted_label
+        - predicted_conf
+        - corrected_label
+        - in_14_classes
+        - crop_path
+        - status
+      properties:
+        sample_id:
+          type: string
+        extraction_id:
+          type: string
+        source_photo_hash:
+          type: string
+        row_index:
+          type: integer
+          nullable: true
+        created_at:
+          type: string
+        updated_at:
+          type: string
+        kind:
+          type: string
+          enum: [qty, item, unknown_candidate]
+        predicted_label:
+          type: string
+        predicted_conf:
+          type: number
+          format: float
+        corrected_label:
+          type: string
+        in_14_classes:
+          type: boolean
+        crop_path:
+          type: string
+        status:
+          type: string
+          enum: [pending, approved, rejected, archived_out_of_scope, trained]
+        rejection_reason:
+          type: string
+          nullable: true
+        model_version:
+          type: string
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+
+    FeedbackStagingSummaryResponse:
+      type: object
+      properties:
+        pending:
+          type: integer
+          default: 0
+        approved:
+          type: integer
+          default: 0
+        rejected:
+          type: integer
+          default: 0
+        archived_out_of_scope:
+          type: integer
+          default: 0
+        trained:
+          type: integer
+          default: 0
+        total:
+          type: integer
+          default: 0
+        approved_trainable:
+          type: integer
+          default: 0
+        unique_photos_approved:
+          type: integer
+          default: 0
+        retrain_threshold:
+          type: integer
+          default: 50
+        ready_to_retrain:
+          type: boolean
+          default: false
+
+    FeedbackStagingSubmitResponse:
+      type: object
+      required: [summary]
+      properties:
+        status:
+          type: string
+          default: "success"
+        saved_count:
+          type: integer
+          default: 0
+        skipped_count:
+          type: integer
+          default: 0
+        saved_samples:
+          type: array
+          items:
+            $ref: '#/components/schemas/FeedbackSampleItem'
+        skipped:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        summary:
+          $ref: '#/components/schemas/FeedbackStagingSummaryResponse'
+
+    FeedbackStagingSamplesResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          default: "success"
+        total:
+          type: integer
+          default: 0
+        samples:
+          type: array
+          items:
+            $ref: '#/components/schemas/FeedbackSampleItem'
+
+    FeedbackSampleCurateRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          pattern: '^(pending|approved|rejected|archived_out_of_scope)$'
+          enum: [pending, approved, rejected, archived_out_of_scope]
+          example: "approved"
+        rejection_reason:
+          type: string
+          nullable: true
+          example: null
+        corrected_label:
+          type: string
+          nullable: true
+          example: "MA"
+
+    ReloadModelRequest:
+      type: object
+      properties:
+        model_path:
+          type: string
+          nullable: true
+          description: Path opsional file checkpoint .pth baru untuk dimuat ulang.
+
+    ReloadModelResponse:
+      type: object
+      required: [architecture, num_classes, model_path, model_version]
+      properties:
+        status:
+          type: string
+          default: "success"
+        architecture:
+          type: string
+          example: "mobilenet_v2"
+        num_classes:
+          type: integer
+          example: 14
+        classes:
+          type: array
+          items:
+            type: string
+        model_path:
+          type: string
+        model_version:
+          type: string
 
     RagHitItem:
       type: object
+      required: [chunk_id, source, title, content]
       properties:
         chunk_id:
           type: string
@@ -240,9 +806,13 @@ components:
         score:
           type: number
           format: float
+          minimum: 0.0
+          maximum: 1.0
+          default: 0.0
           example: 0.9232
         backend:
           type: string
+          default: "tfidf_local"
           example: "gemini_embedding_001"
 
     RagRetrieveRequest:
@@ -251,9 +821,13 @@ components:
       properties:
         query:
           type: string
+          minLength: 1
+          maxLength: 2000
           example: "bisa minta kuah dipisah tanpa sawi?"
         top_k:
           type: integer
+          minimum: 1
+          maximum: 10
           default: 3
         intent:
           type: string
@@ -262,14 +836,16 @@ components:
 
     RagRetrieveResponse:
       type: object
+      required: [query, embedding_backend]
       properties:
         status:
           type: string
-          example: success
+          default: "success"
         query:
           type: string
         vector_db:
           type: string
+          default: "faiss"
           example: "faiss"
         embedding_backend:
           type: string
@@ -279,12 +855,48 @@ components:
           items:
             $ref: '#/components/schemas/RagHitItem'
 
+    RagRebuildRequest:
+      type: object
+      properties:
+        force:
+          type: boolean
+          default: true
+
+    RagRebuildResponse:
+      type: object
+      required: [embedding_backend]
+      properties:
+        status:
+          type: string
+          default: "success"
+        vector_db:
+          type: string
+          default: "faiss"
+        ready:
+          type: boolean
+          default: true
+        embedding_backend:
+          type: string
+          example: "tfidf_local"
+        chunk_count:
+          type: integer
+          default: 0
+          example: 13
+        dim:
+          type: integer
+          default: 0
+          example: 768
+        knowledge_hash:
+          type: string
+          default: ""
+
     ChatRequest:
       type: object
       required: [message]
       properties:
         message:
           type: string
+          minLength: 1
           example: "kak mie ayam komplit harganya berapa ya?"
         skip_generation:
           type: boolean
@@ -293,10 +905,11 @@ components:
 
     ChatResponse:
       type: object
+      required: [predicted_intent, reply]
       properties:
         status:
           type: string
-          example: success
+          default: "success"
         predicted_intent:
           type: string
           enum: [tanya_produk, pemesanan, operasional, keluhan, oot]
@@ -304,14 +917,19 @@ components:
         confidence:
           type: number
           format: float
+          minimum: 0.0
+          maximum: 1.0
+          default: 0.0
           example: 0.89
         normalized_text:
           type: string
+          default: ""
           example: "kakak mie ayam komplit harganya berapa ya"
         reply:
           type: string
         escalate_to_owner:
           type: boolean
+          default: false
           example: false
         sources:
           type: array
@@ -325,22 +943,276 @@ components:
         generation_source:
           type: string
           nullable: true
+          enum: [rag_gemini, rag_local_fallback, policy_template, skipped]
           example: "rag_gemini"
         retrieved_chunks:
           type: array
           items:
             $ref: '#/components/schemas/RagHitItem'
 
+    RecommendationOrderItemInput:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          example: "Mie Ayam Pangsit"
+        qty:
+          type: integer
+          minimum: 0
+          default: 1
+          example: 2
+        price:
+          type: number
+          format: float
+          nullable: true
+          example: 25000
+        subtotal:
+          type: number
+          format: float
+          nullable: true
+          example: 50000
+
+    RecommendationOrderInput:
+      type: object
+      required: [createdAt]
+      properties:
+        id:
+          type: string
+          nullable: true
+        orderNumber:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          example: "2026-12-18T12:30:00+07:00"
+        total:
+          type: number
+          format: float
+          nullable: true
+          default: 0
+        source:
+          type: string
+          nullable: true
+          default: "kasir"
+        status:
+          type: string
+          nullable: true
+          default: "terkonfirmasi"
+        items:
+          type: array
+          default: []
+          items:
+            $ref: '#/components/schemas/RecommendationOrderItemInput'
+
+    RecommendationChatInput:
+      type: object
+      required: [timestamp]
+      properties:
+        timestamp:
+          type: string
+          example: "2026-12-18T22:15:00+07:00"
+        storeStatusAtTime:
+          type: string
+          default: "buka"
+          example: "tutup"
+
+    RecommendationRequest:
+      type: object
+      properties:
+        periode_hari:
+          type: integer
+          minimum: 1
+          maximum: 90
+          default: 7
+        max_insights:
+          type: integer
+          minimum: 1
+          maximum: 10
+          default: 3
+        orders:
+          type: array
+          default: []
+          items:
+            $ref: '#/components/schemas/RecommendationOrderInput'
+        chats:
+          type: array
+          default: []
+          items:
+            $ref: '#/components/schemas/RecommendationChatInput'
+
+    RecommendationInsightItem:
+      type: object
+      required: [id, kategori, prioritas, judul, deskripsi, dampak]
+      properties:
+        id:
+          type: string
+        kategori:
+          type: string
+        prioritas:
+          type: string
+        judul:
+          type: string
+        deskripsi:
+          type: string
+        dampak:
+          type: string
+        rekomendasi:
+          type: array
+          items:
+            type: string
+        metrik:
+          type: object
+          additionalProperties: true
+
+    RecommendationMetadata:
+      type: object
+      required: [periode_hari, jumlah_insight, generated_at]
+      properties:
+        periode_hari:
+          type: integer
+          example: 7
+        jumlah_insight:
+          type: integer
+          example: 3
+        generated_at:
+          type: string
+          example: "2026-12-19T10:00:00+07:00"
+
+    RecommendationResponse:
+      type: object
+      required: [message, metadata]
+      properties:
+        status:
+          type: string
+          default: "success"
+        message:
+          type: string
+        metadata:
+          $ref: '#/components/schemas/RecommendationMetadata'
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecommendationInsightItem'
+
+    SentimentRequest:
+      type: object
+      required: [text]
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          example: "Mie ayamnya enak banget, kuahnya gurih dan porsinya pas!"
+
+    SentimentResponse:
+      type: object
+      required: [sentiment]
+      properties:
+        status:
+          type: string
+          default: "success"
+        sentiment:
+          type: string
+          enum: [positif, negatif]
+          example: "positif"
+        confidence:
+          type: number
+          format: float
+          minimum: 0.0
+          maximum: 1.0
+          default: 0.0
+          example: 0.94
+        normalized_text:
+          type: string
+          default: ""
+        scores:
+          type: object
+          additionalProperties:
+            type: number
+            format: float
+          example:
+            positif: 0.94
+            negatif: 0.06
+
+    SentimentBatchRequest:
+      type: object
+      required: [texts]
+      properties:
+        texts:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: string
+          example:
+            - "Mie ayam pangsitnya mantap pol!"
+            - "Pesanan datang dingin dan kuahnya tumpah"
+
+    SentimentBatchItem:
+      type: object
+      required: [text, sentiment]
+      properties:
+        text:
+          type: string
+        sentiment:
+          type: string
+          enum: [positif, negatif]
+        confidence:
+          type: number
+          format: float
+          minimum: 0.0
+          maximum: 1.0
+          default: 0.0
+        normalized_text:
+          type: string
+          default: ""
+        scores:
+          type: object
+          additionalProperties:
+            type: number
+            format: float
+
+    SentimentBatchResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          default: "success"
+        total:
+          type: integer
+          default: 0
+          example: 2
+        positif_count:
+          type: integer
+          default: 0
+          example: 1
+        negatif_count:
+          type: integer
+          default: 0
+          example: 1
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SentimentBatchItem'
+
 paths:
   /health:
     get:
+      tags: [Health]
       summary: Health check service dan kesiapan model lokal
+      description: Mengembalikan status kesehatan service (healthy/degraded), status proteksi API key, kesiapan model OCR, intent, sentimen, dan RAG FAISS, serta jumlah item katalog aktif.
       responses:
         '200':
-          description: Service status healthy/degraded
+          description: Service status healthy atau degraded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
 
   /extract:
     post:
+      tags: [Extraction]
       summary: Stage 1 - Ekstraksi teks mentah kolom kiri nota menggunakan Custom OCR lokal
       security:
         - ApiKeyAuth: []
@@ -355,6 +1227,7 @@ paths:
                 file:
                   type: string
                   format: binary
+                  description: Berkas foto nota (JPG, PNG, WebP, HEIC).
       responses:
         '200':
           description: Berhasil mengekstrak kandidat baris nota
@@ -363,13 +1236,28 @@ paths:
               schema:
                 $ref: '#/components/schemas/ExtractResponse'
         '400':
-          description: Gambar kosong atau format tidak valid
+          description: File gambar kosong atau format gambar tidak valid/gagal didekode
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: Invalid API Key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error (field file hilang atau tidak valid)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
 
   /match:
     post:
-      summary: Normalisasi dan pencocokan item terhadap 8 menu resmi
+      tags: [Matching]
+      summary: Normalisasi dan pencocokan item terhadap katalog menu resmi atau tersinkron
       security:
         - ApiKeyAuth: []
       requestBody:
@@ -387,10 +1275,64 @@ paths:
                 $ref: '#/components/schemas/MatchResponse'
         '401':
           description: Invalid API Key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+
+  /api/v1/ai/catalog/sync:
+    post:
+      tags: [AI Endpoints]
+      summary: Sinkronisasi katalog menu & harga aktual dari Web/Prisma ke ML service
+      description: Memperbarui katalog aktif yang dipakai Menu Matcher serta memicu best-effort rebuild indeks RAG FAISS.
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogSyncRequest'
+      responses:
+        '200':
+          description: Katalog menu berhasil disinkronkan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogSyncResponse'
+        '401':
+          description: Invalid API Key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Database SQLite Prisma tidak ditemukan atau belum memiliki item menu (saat from_prisma=true)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
 
   /api/v1/ai/ocr-recap:
     post:
-      summary: Orchestrator 3-Stage Hybrid OCR Recap (1x HTTP call untuk Express.js)
+      tags: [AI Endpoints]
+      summary: Orchestrator 3-Stage Hybrid OCR Recap untuk Web Next.js
+      description: >
+        Menjalankan Stage 1 (Custom OCR lokal kolom kiri), Stage 2 (Normalisasi & Menu Matcher lokal),
+        serta Stage 3 opsional (Gemini Confidence Fallback dengan daily quota cap & cache harian),
+        lalu menyimpan snapshot ekstraksi secara best-effort untuk active learning feedback_staging.
       security:
         - ApiKeyAuth: []
       requestBody:
@@ -404,28 +1346,302 @@ paths:
                 file:
                   type: string
                   format: binary
+                  description: Foto nota tulisan tangan (JPG, PNG, WebP, HEIC).
                 tanggal:
                   type: string
-                  description: Tanggal catatan format YYYY-MM-DD (opsional)
+                  description: Tanggal catatan format YYYY-MM-DD (opsional; default tanggal hari ini).
                 metode_bayar:
                   type: string
-                  enum: [Tunai, QRIS]
-                  default: Tunai
+                  default: "Tunai"
+                  description: Metode pembayaran default (mis. Tunai atau QRIS).
+                catalog:
+                  type: string
+                  description: "Opsional JSON string berisi array item menu atau objek {items: [...]}."
+                force_gemini:
+                  type: boolean
+                  default: false
+                  description: Jika true, memaksa evaluasi Stage 3 Gemini Confidence Fallback (tetap menghormati batas kuota harian).
       responses:
         '200':
-          description: Laporan rekapitulasi terstruktur
+          description: Laporan rekapitulasi terstruktur beserta metadata ekstraksi & Gemini fallback
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/OcrRecapResponse'
         '400':
-          description: Gambar kosong atau tidak valid
+          description: File gambar kosong, format gambar tidak valid, atau parameter catalog bukan JSON valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: Invalid API Key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+
+  /api/v1/ai/feedback-staging:
+    post:
+      tags: [AI Endpoints]
+      summary: Kirim koreksi kasir dari UI Review ke karantina active learning feedback_staging
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeedbackStagingSubmitRequest'
+      responses:
+        '200':
+          description: Koreksi berhasil diproses ke ruang karantina feedback_staging
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeedbackStagingSubmitResponse'
+        '400':
+          description: Data koreksi tidak valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Invalid API Key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Snapshot ekstraksi untuk extraction_id tidak ditemukan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+
+  /api/v1/ai/feedback-staging/summary:
+    get:
+      tags: [AI Endpoints]
+      summary: Ringkasan statistik karantina feedback_staging dan kesiapan kuota retrain
+      security:
+        - ApiKeyAuth: []
+      responses:
+        '200':
+          description: Statistik jumlah sampel per status dan indikator ready_to_retrain
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeedbackStagingSummaryResponse'
+        '401':
+          description: Invalid API Key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/ai/feedback-staging/samples:
+    get:
+      tags: [AI Endpoints]
+      summary: Daftar sampel crop pada karantina feedback_staging
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Filter status sampel (mis. pending, approved, rejected, archived_out_of_scope, trained).
+        - name: kind
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Filter jenis crop (qty, item, unknown_candidate).
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: Daftar sampel karantina sesuai filter
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeedbackStagingSamplesResponse'
+        '401':
+          description: Invalid API Key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error (parameter query di luar batas)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+
+  /api/v1/ai/feedback-staging/samples/{sample_id}/crop:
+    get:
+      tags: [AI Endpoints]
+      summary: Preview gambar PNG crop 128x64 ternormalisasi untuk kurasi sampel
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: sample_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Gambar PNG crop 128x64 sampel
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+        '401':
+          description: Invalid API Key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Crop gambar untuk sample_id tidak ditemukan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+
+  /api/v1/ai/feedback-staging/samples/{sample_id}:
+    patch:
+      tags: [AI Endpoints]
+      summary: Kurasi status atau koreksi label sampel feedback_staging
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: sample_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeedbackSampleCurateRequest'
+      responses:
+        '200':
+          description: Sampel berhasil dikurasi
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeedbackSampleItem'
+        '400':
+          description: Status atau corrected_label tidak valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Invalid API Key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Sampel sample_id tidak ditemukan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+
+  /api/v1/ai/reload-model:
+    post:
+      tags: [AI Endpoints]
+      summary: Hot-reload checkpoint bobot .pth Custom OCR tanpa restart server
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReloadModelRequest'
+      responses:
+        '200':
+          description: Model OCR berhasil dimuat ulang
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReloadModelResponse'
+        '401':
+          description: Invalid API Key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: File checkpoint model .pth tidak ditemukan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+        '500':
+          description: Gagal memuat ulang model OCR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /api/v1/ai/chat:
     post:
-      summary: Chatbot Intent Classifier & RAG FAISS
+      tags: [AI Endpoints]
+      summary: Chatbot Intent Classifier (5 kelas) + RAG FAISS
       security:
         - ApiKeyAuth: []
       requestBody:
@@ -442,12 +1658,27 @@ paths:
               schema:
                 $ref: '#/components/schemas/ChatResponse'
         '400':
-          description: Pesan kosong
+          description: Pesan kosong setelah trim
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: Invalid API Key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
 
   /api/v1/ai/rag/retrieve:
     post:
+      tags: [AI Endpoints]
       summary: Retrieval Top-K Knowledge Base dari Vector DB FAISS
       security:
         - ApiKeyAuth: []
@@ -465,30 +1696,161 @@ paths:
               schema:
                 $ref: '#/components/schemas/RagRetrieveResponse'
         '400':
-          description: Query kosong
+          description: Query RAG kosong setelah trim
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: Invalid API Key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
 
   /api/v1/ai/rag/rebuild:
     post:
-      summary: Membangun ulang indeks FAISS dari dokumen knowledge base & katalog aktif
+      tags: [AI Endpoints]
+      summary: Membangun ulang indeks vektor FAISS dari dokumen knowledge base & katalog aktif
       security:
         - ApiKeyAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RagRebuildRequest'
       responses:
         '200':
           description: Indeks FAISS berhasil dibangun ulang
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RagRebuildResponse'
         '401':
           description: Invalid API Key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+
+  /api/v1/ai/recommendations:
+    post:
+      tags: [AI Endpoints]
+      summary: Rekomendasi bisnis mingguan berbasis Forecasting + 7 Business Rules
+      description: Menghubungkan data transaksi & log chat ke data-science/analytics/recommendation_engine.py dan forecasting_engine.py (forecast_model_best.joblib).
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecommendationRequest'
+      responses:
+        '200':
+          description: Daftar insight rekomendasi bisnis mingguan beserta metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecommendationResponse'
+        '401':
+          description: Invalid API Key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+        '500':
+          description: Artefak model/modul rekomendasi tidak ditemukan atau gagal menghasilkan rekomendasi bisnis
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /api/v1/ai/sentiment:
     post:
+      tags: [AI Endpoints]
       summary: Klasifikasi sentimen ulasan/pesan pelanggan (positif atau negatif)
       security:
         - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SentimentRequest'
       responses:
         '200':
-          description: Hasil prediksi sentimen dan probabilitas
+          description: Hasil prediksi sentimen dan probabilitas per kelas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SentimentResponse'
         '400':
-          description: Teks kosong
+          description: Teks ulasan kosong setelah trim
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: Invalid API Key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+
+  /api/v1/ai/sentiment/batch:
+    post:
+      tags: [AI Endpoints]
+      summary: Klasifikasi sentimen sekumpulan ulasan/pesan pelanggan sekaligus (maks. 100 teks)
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SentimentBatchRequest'
+      responses:
+        '200':
+          description: Ringkasan jumlah sentimen positif/negatif dan hasil per item
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SentimentBatchResponse'
+        '401':
+          description: Invalid API Key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
