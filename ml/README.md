@@ -80,9 +80,16 @@ python data-science/evaluation/train_sentiment.py
 
 ---
 
-## Evaluasi Model & Rujukan Laporan
+## Evaluasi Model, Sumber Data & Rujukan Laporan
 
-Ringkasan performa model lokal pada *held-out test set* (detail arsitektur, preprocessing, *class imbalance*, dan perbandingan kandidat tersedia di [`../README.md`](../README.md) serta [`../data-science/evaluation/reports/`](../data-science/evaluation/reports/)):
+### Sumber Data & Pemisahan Eksperimen Awal vs Pelatihan Final
+- **Eksperimen Awal EasyOCR ([`eda_and_ocr_experiment.ipynb`](../data-science/notebooks/eda_and_ocr_experiment.ipynb))**: Menguji dataset publik **IAM-line** (`Teklia/IAM-line`, `6.482` train / `976` val / `2.915` test) dan **CORD-v2** (`naver-clova-ix/cord-v2`, `800` train / `100` val / `100` test) bersama `10` halaman awal `DATASET_TULIS` UMKM. Karena model `en` bawaan EasyOCR masih menghasilkan `CER micro 0.5778` pada tulisan tangan nota UMKM, **IAM-line dan CORD-v2 tidak digunakan dalam pelatihan model Custom OCR produksi**.
+- **Dataset Custom OCR Final (14 Kelas — [`DATA_DICTIONARY_OCR.md`](../data-science/dataset/ocr/DATA_DICTIONARY_OCR.md))**: Menggunakan data primer UMKM (`DATASET_TULIS` 19 halaman + `unknown_raw`: **`1.658` crop real** pada `961` train / `331` val / `366` test), **MNIST** (`torchvision.datasets.MNIST`, `600` crop digit `1`–`5` pada `train/`), dan **data sintetis tulisan tangan** (`3.609` crop `train/` dari 12 font latih + `490` crop `test/` dari 4 *unseen handwriting fonts*), serta karantina *active learning* `ml/data/feedback_staging/`. Keterbatasan: *closed-set* 14 kelas (kuantitas `1`–`5`, 8 menu resmi, `unknown`); variasi di luar kelas atau foto ekstrem buram ditangani melalui review kasir, Stage 3 Gemini fallback, atau input manual.
+- **Dataset Chatbot Intent (`1.204` sampel unik, 5 kelas — [`DATA_DICTIONARY_INTENT.md`](../data-science/dataset/chat/DATA_DICTIONARY_INTENT.md))** dan **Sentimen (`326` sampel unik, 2 kelas: `160` positif / `166` negatif — [`DATA_DICTIONARY_SENTIMENT.md`](../data-science/dataset/chat/DATA_DICTIONARY_SENTIMENT.md))**: Data kurasi internal UMKM dengan dialek Suroboyoan/singkatan WhatsApp, bebas duplikasi & *data leakage*; keterbatasan berupa *typo* ekstrem multi-karakter, pesan panjang multi-intent, dan klasifikasi sentimen biner (tanpa kelas `netral`).
+- **Dataset Forecasting & Recommendation**: Data simulasi transaksi 30 hari dari [`web/lib/admin/mock/seed.ts`](../web/lib/admin/mock/seed.ts) (`45` transaksi, `224` porsi, `Rp 3.850.000`, `CV = 100.70%`).
+
+### Ringkasan Performa Model pada Held-Out Test Set
+Detail arsitektur, preprocessing, *class imbalance*, dan perbandingan kandidat tersedia di [`../README.md`](../README.md) serta [`../data-science/evaluation/reports/`](../data-science/evaluation/reports/):
 
 - **Custom OCR (`mobilenet_v2`, 14 kelas, `n=856`)** — [`ocr_evaluation_report.md`](../data-science/evaluation/reports/ocr_evaluation_report.md):
   - Overall Test Accuracy: **`96.50%`** | Macro-F1: **`0.9668`** | Weighted-F1: **`0.9648`**

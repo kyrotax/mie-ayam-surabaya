@@ -4,8 +4,8 @@ Monorepo sistem operasional & layanan pelanggan **Mie Ayam Surabaya**, mencakup 
 
 ## Struktur Direktori & Kapabilitas Utama
 
-- `docs/`: Dokumentasi API contract ([`docs/api-contract/openapi.yaml`](docs/api-contract/openapi.yaml)), ERD ([`docs/erd.md`](docs/erd.md)), dan alur sistem ([`docs/flows.md`](docs/flows.md)).
-- `web/`: Aplikasi Next.js (Company Profile, `ChatWidget`, webhook WhatsApp, dan Dashboard Admin terintegrasi Supabase Auth/RBAC & Database, termasuk halaman `/admin/sentimen` dan badge sentimen di `/admin/chatbot`).
+- `docs/`: Dokumentasi panduan penggunaan ([`docs/user-guide.md`](docs/user-guide.md)), API contract ([`docs/api-contract/openapi.yaml`](docs/api-contract/openapi.yaml)), ERD ([`docs/erd.md`](docs/erd.md)), dan alur sistem ([`docs/flows.md`](docs/flows.md)).
+- `web/`: Aplikasi Next.js (Company Profile, keranjang WhatsApp `CartDrawer`, `ChatWidget`, webhook WhatsApp, dan Dashboard Admin terintegrasi Supabase Auth/RBAC & Database, termasuk `/admin/kurasi-ocr`, `/admin/sentimen`, dan badge sentimen di `/admin/chatbot`).
 - `ml/`: FastAPI ML service terpadu untuk:
   - **Custom OCR 3-Stage Hybrid** (`app/ocr/`, `app/pipeline/`):
     - *Stage 1*: Custom OCR lokal berbasis OpenCV + PyTorch **MobileNetV2** (14 kelas: `1`–`5`, `MA`, `MB`, `MK`, `MP`, `air mineral`, `es teh`, `es teler`, `teh hangat`, `unknown`) dengan *batch inference* (`_OCR_BATCH_SIZE=64`), deduplikasi *forward pass* per *crop*, `TORCH_NUM_THREADS=1` agar ringan di 1-vCPU tanpa retrain, serta `run_in_threadpool` agar server tetap responsif.
@@ -15,7 +15,7 @@ Monorepo sistem operasional & layanan pelanggan **Mie Ayam Surabaya**, mencakup 
   - **Chatbot Intent Classifier (5 Kelas) + RAG FAISS** (`app/classifier/`, `app/rag/`): Normalisasi dialek Suroboyoan/slang (`normalize.py`) + TF-IDF Word+Char & Calibrated Linear SVM (`intent_model_best.joblib`) untuk 5 kelas (`tanya_produk`, `pemesanan`, `operasional`, `keluhan`, `oot`), dipadukan dengan sistem **RAG** (`FAISS` + `gemini-embedding-001` dengan fallback `tfidf_local`) atas knowledge base `app/rag/knowledge/*.md`.
   - **Sentiment Classifier (`C15` — 2 Kelas)** (`app/classifier/sentiment_service.py`): Klasifikasi sentimen ulasan & pesan pelanggan (`positif` / `negatif`) menggunakan `Word+Char TF-IDF + Calibrated Linear SVM` (`sentiment_model.joblib`) melalui endpoint `POST /api/v1/ai/sentiment` & `POST /api/v1/ai/sentiment/batch` (status `sentiment_ready` di `/health`, panel `/admin/sentimen`, dan monitoring di `/admin/chatbot`).
   - **Recommendation & Forecasting Service** (`app/pipeline/recommendation_service.py`): Endpoint `/api/v1/ai/recommendations` yang menghubungkan `data-science/analytics/` dan `data-science/models/forecast_model_best.joblib`.
-- `data-science/`: Dataset, skrip pelatihan & evaluasi (`evaluation/`), laporan metrik (`evaluation/reports/`), modul analitik (`analytics/`), dan artefak model (`models/`).
+- `data-science/`: Dataset & kamus data (`dataset/ocr/`, `dataset/chat/`), notebook EDA & analisis bisnis (`notebooks/`), skrip pelatihan & evaluasi (`evaluation/`), laporan metrik (`evaluation/reports/`), modul analitik (`analytics/`), dasbor interaktif **Streamlit** (`streamlit/`), dan artefak model (`models/`).
 
 ### Masalah UMKM yang Diselesaikan Tiap Model
 
@@ -44,6 +44,40 @@ Monorepo sistem operasional & layanan pelanggan **Mie Ayam Surabaya**, mencakup 
 
 ---
 
+## Panduan Penggunaan Aplikasi (Pelanggan, Kasir, & Pemilik UMKM)
+
+Panduan operasional lengkap langkah demi langkah tersedia di [`docs/user-guide.md`](docs/user-guide.md). Berikut ringkasan penggunaan aktual sesuai UI dan rute aplikasi `web/`:
+
+### 1. Untuk Pelanggan (Situs Publik: `/`, `/menu`, `/lokasi`, `/tentang`)
+- **Cek Status & Informasi Warung**: Buka `/` (atau `/lokasi` dan `/tentang`) untuk melihat status **Buka / Tutup** real-time (zona waktu **WIB**), alamat warung di Taman Pinang Indah (Sidoarjo), jam operasional, dan tautan Google Maps.
+- **Jelajahi Menu & Pesan via Keranjang WhatsApp**: Saring hidangan berdasarkan kategori (**Semua**, **Mie**, **Minuman**) di `/` atau buka katalog lengkap `/menu`. Klik tombol tambah (`+`) pada menu, buka bilah **Lihat pesanan** (`CartDrawer`), isi nama, pilih *Makan di tempat* / *Bungkus*, jam datang (opsional), dan catatan (mis. *kuah dipisah*, *tanpa sawi*), lalu kirim format pesanan langsung ke WhatsApp warung atau gunakan tautan GoFood.
+- **Asisten Chat Web (`ChatWidget`)**: Klik tombol chat di kanan bawah untuk memakai tombol cepat (**Jam buka**, **Menu & harga**, **Lokasi**) atau bertanya langsung dalam bahasa santai / dialek Suroboyoan. `ChatWidget` menyimpan memori sementara hingga **8 pesan terakhir** dalam sesi aktif, menjawab berdasarkan data live warung + RAG FAISS, meneruskan keluhan untuk eskalasi ke pemilik, serta menolak sopan pertanyaan di luar topik warung.
+
+### 2. Untuk Kasir / Admin (`/admin/login` -> Peran `admin`)
+- **Masuk Panel**: Login di `/admin/login` menggunakan akun staf terdaftar (`Supabase Auth` + RBAC). Setelah selesai pada perangkat bersama, klik **Keluar dari panel** di bagian bawah sidebar.
+- **Catat Pesanan via Foto Nota (`/admin/pesanan/baru`)**:
+  1. Pastikan nota difoto tegak lurus dengan pencahayaan merata serta menuliskan angka porsi (`1`–`5`) dan singkatan resmi (`MA`, `MP`, `MB`, `MK`, `Es Teh`, `Teh Hangat`, `Es Teler`, `Air Mineral`).
+  2. Pilih **Ambil foto** (kamera) atau **Pilih berkas** / *drag-and-drop* (format **JPG, PNG, WebP, HEIC**, maks. **10 MB**), putar gambar jika miring (**Putar kiri / Putar kanan**), lalu klik **Baca catatan**.
+- **Periksa & Koreksi Hasil Pemindaian (`/admin/pesanan/[id]/review`)**:
+  1. Periksa banner **Perlu Tinjauan Manual (`perlu_tinjauan_manual`)** apabila ada item belum cocok dengan katalog resmi (*unmatched*) atau memiliki keyakinan di bawah **80%**.
+  2. Gunakan toolbar *Foto Catatan Asli* (**Terang**, **Exposure**, **Kontras**, **Tajam**, **Crop**, **Putar**, **Zoom**, **Reset**) untuk mencocokkan tulisan pada nota.
+  3. Ubah dropdown menu, jumlah porsi (`-` / `+`), atau catatan per baris; tekan **Tambah Item** jika ada baris nota terlewat, atau hapus baris noise yang bukan pesanan.
+  4. Pastikan seluruh baris valid lalu klik **Simpan pesanan**. Koreksi kasir pada baris hasil OCR otomatis dikirim ke karantina *active learning* (`feedback_staging`).
+- **Penanganan Kegagalan OCR & Input Manual (`/admin/pesanan/manual/review`)**:
+  - Jika pembacaan lokal kurang akurat: di halaman Review tersedia tombol **Baca Ulang** (OCR lokal), **Baca Ulang dengan Gemini** (Stage 3 fallback, batas 20 panggilan/hari + cache harian), dan **Foto Ulang**.
+  - Jika kamera ditolak, foto terlalu buram (0 baris terbaca), atau layanan ML FastAPI sedang tidak terjangkau: tekan **Input manual tanpa foto** di `/admin/pesanan/baru` (atau di banner error / layar *Ekstraksi Catatan Gagal*, maupun tombol **Input manual** di `/admin/pesanan`) untuk langsung menuju **`/admin/pesanan/manual/review`**, memilih menu & porsi secara manual, lalu menyimpan transaksi.
+- **Operasional Kasir Lainnya**: Kelola riwayat pesanan & ekspor CSV (`/admin/pesanan` & `/admin/pesanan/[id]`), buka/tutup warung sementara & atur tanggal libur (`/admin/toko`), pantau log percakapan, kelola template pesan tutup/FAQ serta tandai keluhan eskalasi selesai (`/admin/chatbot`), dan pantau/uji klasifikasi sentimen (`/admin/sentimen`).
+
+### 3. Untuk Pemilik UMKM / Owner (`/admin/login` -> Peran `owner`)
+Owner memiliki seluruh akses Kasir ditambah modul khusus berikut (dibatasi RBAC `web/lib/admin/permissions.ts`):
+- **Ringkasan & Pop-up Insight Mingguan (`/admin`)**: Melihat ringkasan omzet harian/30 hari dan pop-up rekomendasi bisnis mingguan berbasis *Forecasting + 7 Business Rules*.
+- **Laporan Penjualan (`/admin/laporan`)**: Memilih rentang **7 / 14 / 30 hari**, memantau omzet, total transaksi, porsi terjual, jam pemesanan terpadat, menu terlaris, serta menggunakan tombol **Ekspor CSV** dan **Cetak**.
+- **Kelola Menu & Harga (`/admin/menu`)**: Tambah/ubah/hapus menu, harga, ketersediaan, dan alias singkatan nota untuk sinkronisasi OCR & chatbot.
+- **Pengaturan (`/admin/pengaturan`), Konten Situs (`/admin/konten`), & Akun Staf (`/admin/pengguna`)**: Memperbarui profil/galeri/kontak situs publik dengan *live preview*, serta membuat/menonaktifkan akun Kasir/Admin.
+- **Kurasi OCR & Active Learning (`/admin/kurasi-ocr`)**: Meninjau *preview crop* `128x64` koreksi kasir pada tab *Menunggu Kurasi*, menyesuaikan label ke 14 kelas resmi bila perlu, lalu memilih **Setujui**, **Crop Rusak**, atau **Tolak** hingga target minimal `50` sampel `approved` tercapai sebelum retrain berkala via CLI (`ml/scripts/retrain_from_feedback.py`).
+
+---
+
 ## Arsitektur Teknis Gen AI & Data Science
 
 ### 1. Penyesuaian Model & Tahapan Preprocessing Data
@@ -55,22 +89,47 @@ Monorepo sistem operasional & layanan pelanggan **Mie Ayam Surabaya**, mencakup 
 - **Sentiment Classifier (`C15` — 2 Kelas)**: `positif` dan `negatif` (lihat [`data-science/evaluation/train_sentiment.py`](data-science/evaluation/train_sentiment.py)).
   - **Preprocessing & Deduplikasi**: Menggunakan `normalize_text` dari [`ml/app/classifier/normalize.py`](ml/app/classifier/normalize.py) pada [`data-science/dataset/chat/sentiment_dataset.csv`](data-science/dataset/chat/sentiment_dataset.csv), diikuti deduplikasi berbasis `clean_text` sebelum *stratified 80/20 split* (`260` train / `66` held-out test) agar bebas duplikasi dan *data leakage*.
 
-### 2. Sumber Dataset, API Eksternal & Library Utama
+### 2. Sumber Dataset, API Eksternal, Model & Library Utama
 
-- **Sumber Dataset**:
-  - **OCR**: Gabungan crop foto nota tulisan tangan asli UMKM Mie Ayam Surabaya (`961` crop real pada train/val/test, termasuk `366` crop real pada held-out test) dan dataset tulisan tangan sintetis/MNIST (`3.577` crop sintetis/MNIST pada train, `490` *unseen handwriting fonts* pada held-out test), serta ruang karantina *active learning* `ml/data/feedback_staging/`.
-  - **Chatbot Intent**: [`data-science/dataset/chat/intent_dataset.csv`](data-science/dataset/chat/intent_dataset.csv) (`1.204` sampel unik ternormalisasi pada [`evaluation_summary.json`](data-science/evaluation/reports/evaluation_summary.json)), hasil penggabungan dataset `data-science/dataset/chat/` dan `ml-chatbot/dataset/` dengan perluasan dialek Suroboyoan, *hard negatives*, dan variasi OOT curhat cuaca/macet bernada negatif.
-  - **Sentiment Analysis (`C15`)**: [`data-science/dataset/chat/sentiment_dataset.csv`](data-science/dataset/chat/sentiment_dataset.csv) (`326` sampel unik ternormalisasi bebas duplikasi & *data leakage*: `positif = 160`, `negatif = 166`).
-  - **RAG Knowledge Base**: Dokumen terstruktur UMKM di [`ml/app/rag/knowledge/`](ml/app/rag/knowledge/) (`faq_kustomisasi.md`, `operational_hours.md`, `order_guide.md`, `escalation_policy.md`) ditambah chunk dinamis `menu_catalog.md` dari katalog aktif (`13` chunk total).
-  - **Forecasting**: Data transaksi historis 30 hari kalender penuh pada [`web/lib/admin/mock/seed.ts`](web/lib/admin/mock/seed.ts).
-- **API & Layanan Eksternal**:
-  - **Groq API** (`GROQ_MODEL`, default `openai/gpt-oss-20b`): LLM utama untuk *Soft Conversational Pivot* & balasan ramah bergaya penjual di [`web/lib/whatsapp/index.ts`](web/lib/whatsapp/index.ts).
-  - **Google Gemini API** (`@google/genai`): Stage 3 OCR Confidence Fallback (`gemini-3.5-flash-lite` di `ml/`) dan LLM fallback chatbot di `web/` (`gemini-4-hydrogen`).
-  - **Supabase**: Autentikasi, RBAC (`user_profiles`), dan PostgreSQL database (`menu_items`, `orders`, `store_status`).
-  - **Twilio / WhatsApp Webhook**: Integrasi kanal WhatsApp melalui [`web/app/api/whatsapp/twilio/route.ts`](web/app/api/whatsapp/twilio/route.ts) (`twilio` SDK) dan [`web/app/api/whatsapp/webhook/route.ts`](web/app/api/whatsapp/webhook/route.ts).
-- **Library Utama** (terverifikasi di [`ml/requirements.txt`](ml/requirements.txt) & [`web/package.json`](web/package.json)):
+#### A. Perbedaan Eksperimen Awal EasyOCR vs Dataset Pelatihan Custom OCR Final
+Agar tidak terjadi kerancuan asal data, proyek ini memisahkan secara tegas antara **dataset eksperimen awal EasyOCR** dan **dataset pelatihan Custom OCR final**:
+
+| Tahap / Model | Dataset & Sumber | Komposisi / Ukuran Aktual | Peran dalam Proyek | Keterbatasan (Limitations) |
+| :--- | :--- | :--- | :--- | :--- |
+| **Eksperimen Awal EasyOCR** ([`eda_and_ocr_experiment.ipynb`](data-science/notebooks/eda_and_ocr_experiment.ipynb)) | **IAM-line** (`Teklia/IAM-line`, HuggingFace Datasets) | `6.482` train / `976` val / `2.915` test (evaluasi EasyOCR pada `100` sampel uji) | Benchmark awal preprocessing & tuning EasyOCR pada tulisan tangan baris berbahasa Inggris (`CER micro` turun `0.7024 -> 0.4471`). **Tidak digunakan untuk melatih model Custom OCR produksi.** | Berbahasa Inggris & gaya tulisan umum non-nota kuliner Indonesia. |
+| **Eksperimen Awal EasyOCR** ([`eda_and_ocr_experiment.ipynb`](data-science/notebooks/eda_and_ocr_experiment.ipynb)) | **CORD-v2** (`naver-clova-ix/cord-v2`, HuggingFace Datasets) | `800` train / `100` val / `100` test (evaluasi EasyOCR pada `100` sampel uji) | Benchmark awal preprocessing & tuning EasyOCR pada foto struk cetak (`CER micro` turun `0.3954 -> 0.3233`). **Tidak digunakan untuk melatih model Custom OCR produksi.** | Struk cetak (bukan tulisan tangan nota) dan anotasi `valid_line` hanya mencakup sebagian teks struk. |
+| **Eksperimen Awal EasyOCR** ([`eda_and_ocr_experiment.ipynb`](data-science/notebooks/eda_and_ocr_experiment.ipynb)) | **UMKM `DATASET_TULIS` (fase awal)** (Data Primer foto nota tulisan tangan Mie Ayam Surabaya) | `10` halaman berlabel (`12` foto uji) | Validasi kegagalan EasyOCR `en` pada nota tulisan tangan UMKM (`CER micro` tetap tinggi di `0.5778`, hanya turun `3.59%` dari baseline `0.5992`), yang mendasari keputusan beralih ke **Custom OCR CNN 14-kelas**. | Sampel awal kecil & model bawaan EasyOCR `en` dioptimalkan untuk teks cetak bahasa Inggris. |
+| **Custom OCR Final — MobileNetV2 (14 Kelas)** ([`DATA_DICTIONARY_OCR.md`](data-science/dataset/ocr/DATA_DICTIONARY_OCR.md)) | **1) Data Primer UMKM (`DATASET_TULIS`, 19 halaman + `unknown_raw`)** | **`1.658` crop real** (`train`: `961`, `val`: `331`, `test`: `366`) dengan *page-level* & *sheet-level split* | Sumber utama domain tulisan tangan asli kasir & noise (`unknown`) untuk pelatihan & evaluasi akhir (`Real UMKM Held-Out: 96.99%`). | Variasi penulis terbatas pada 19 halaman nota; foto sangat miring/buram tetap perlu review kasir. |
+| **Custom OCR Final — MobileNetV2 (14 Kelas)** | **2) Dataset Publik MNIST** (`torchvision.datasets.MNIST`, khusus digit `1`–`5`) | **`600` crop** pada `train/` (`mnist__*`) | Memperkaya variasi tulisan tangan angka kuantitas `1` sampai `5`. | Hanya mencakup digit `1`–`5` terisolasi (kuantitas `> 5` ditangani saat review / manual). |
+| **Custom OCR Final — MobileNetV2 (14 Kelas)** | **3) Data Sintetis Tulisan Tangan** ([`prepare_umkm_ocr_dataset.py`](data-science/dataset/ocr/prepare_umkm_ocr_dataset.py)) | **`3.609` crop** pada `train/` (`12` `TRAIN_FONTS` Windows + *elastic warp*) & **`490` crop** pada `test/` (`4` `UNSEEN_TEST_FONTS`: Bradley Hand ITC, Kristen ITC, Gabriola, Times) | Menyeimbangkan variasi teks menu & menguji generalisasi pada gaya tulisan belum pernah dilihat (`Unseen Fonts: 96.12%`). Saat training, 15% `synth`/`mnist` di `train/` (`632` crop) dipisahkan ke validasi internal sehingga subset latih memakai `961` real + `3.577` sintetis/MNIST. | Bersifat sintetis berbasis font (*closed-set* 14 kelas); tetap diimbangi `WeightedRandomSampler(real_share=0.55)` dan karantina *active learning* `ml/data/feedback_staging/`. |
+
+#### B. Sumber Dataset Chatbot, Sentimen, RAG, & Data Science
+- **Chatbot Intent (`1.204` sampel unik, 5 kelas)** — [`data-science/dataset/chat/intent_dataset.csv`](data-science/dataset/chat/intent_dataset.csv) ([`DATA_DICTIONARY_INTENT.md`](data-science/dataset/chat/DATA_DICTIONARY_INTENT.md)):
+  - *Sumber*: Data teks percakapan kurasi internal domain UMKM Mie Ayam Surabaya (gabungan `data-science/dataset/chat/` dan `ml-chatbot/dataset/`) dengan perluasan dialek Suroboyoan/Sidoarjo, singkatan chat, pertanyaan pembuka pengunjung baru, *hard negatives*, dan OOT curhat cuaca/macet bernada negatif.
+  - *Keterbatasan*: Belum mencakup *typo* ekstrem multi-karakter atau pesan panjang yang menggabungkan dua intent dominan sekaligus dalam satu teks.
+- **Sentiment Analysis (`C15`, `326` sampel unik, 2 kelas)** — [`data-science/dataset/chat/sentiment_dataset.csv`](data-science/dataset/chat/sentiment_dataset.csv) ([`DATA_DICTIONARY_SENTIMENT.md`](data-science/dataset/chat/DATA_DICTIONARY_SENTIMENT.md)):
+  - *Sumber*: Data teks ulasan dan pesan pelanggan kurasi internal UMKM (`positif = 160`, `negatif = 166`) berbahasa Indonesia santai dan dialek Suroboyoan, telah dideduplikasi setelah `normalize_text` sebelum *stratified 80/20 split*.
+  - *Keterbatasan*: Ukuran sampel moderat (`326` teks unik) dan klasifikasi biner (belum memisahkan kelas `netral` secara eksplisit); pada chatbot dipadukan dengan guardrail `hasStoreComplaintContext` agar curhat negatif non-warung tidak salah dieskalasi.
+- **RAG Knowledge Base (`13` chunk)** — [`ml/app/rag/knowledge/`](ml/app/rag/knowledge/):
+  - *Sumber*: Dokumen operasional resmi UMKM (`faq_kustomisasi.md`, `operational_hours.md`, `order_guide.md`, `escalation_policy.md`) ditambah chunk dinamis `menu_catalog.md` dari katalog aktif.
+  - *Keterbatasan*: Informasi operasional statis bergantung pada pembaruan dokumen markdown & sinkronisasi katalog `/api/v1/ai/catalog/sync`.
+- **Dataset Transaksi Forecasting, Recommendation Engine, & Dasbor Streamlit (Simulasi 30 Hari)**:
+  - *Sumber*: Data transaksi simulasi 30 hari kalender penuh (`45` transaksi terkonfirmasi, `224` porsi terjual, estimasi omzet `Rp 3.850.000`, `8` menu, `25` log chat) yang bersumber dari [`web/lib/admin/mock/seed.ts`](web/lib/admin/mock/seed.ts) dan diekspor ke `data-science/streamlit/data/*.csv` melalui [`data-science/streamlit/export_data.ts`](data-science/streamlit/export_data.ts). Data simulasi terstruktur digunakan karena pemilik UMKM membatasi akses langsung ke buku keuangan asli yang sensitif ([`ml/CAPSTONE_SPEC.md`](ml/CAPSTONE_SPEC.md)).
+  - *Keterbatasan*: Rentang historis baru 30 hari (dengan 21 hari aktif transaksi dan 9 hari bernilai 0 porsi) sehingga volatilitas harian tinggi (`CV = 100.70%`) dan memengaruhi `MAPE` forecasting (`33.08%`).
+
+#### C. Model, API Eksternal & Library Utama
+- **Model Pretrained & Proprietary yang Digunakan**:
+  - **PyTorch / TorchVision**: `MobileNetV2` (model terpilih Custom OCR 14-kelas) dan `ResNet18` (model pembanding evaluasi).
+  - **Scikit-learn**: `TfidfVectorizer` + `FeatureUnion` (`word` + `char_wb`), `CalibratedClassifierCV(LinearSVC)` & `LogisticRegression` (Intent & Sentimen), serta `Ridge`, `RandomForestRegressor`, `GradientBoostingRegressor` (Forecasting).
+  - **Google Gemini API (`google-genai` / `@google/genai`)**: `gemini-3.5-flash-lite` (Stage 3 OCR Confidence Fallback di `ml/`), `gemini-embedding-001` (embedding RAG FAISS 768 dimensi di `ml/`), dan `gemini-4-hydrogen` (fallback LLM chatbot di `web/`).
+  - **Groq API (`https://api.groq.com/openai/v1/chat/completions`)**: `GROQ_MODEL` (default `openai/gpt-oss-20b`) sebagai LLM utama *Soft Conversational Pivot* & balasan ramah penjual di [`web/lib/whatsapp/index.ts`](web/lib/whatsapp/index.ts).
+- **Layanan Eksternal & Infrastruktur**:
+  - **Supabase**: Autentikasi, RBAC (`public.user_profiles`), dan PostgreSQL database dengan RLS (`menu_items`, `orders`, `store_status`).
+  - **Twilio & WhatsApp Webhook**: Integrasi kanal WhatsApp di [`web/app/api/whatsapp/twilio/route.ts`](web/app/api/whatsapp/twilio/route.ts) dan [`web/app/api/whatsapp/webhook/route.ts`](web/app/api/whatsapp/webhook/route.ts).
+- **Library Utama** (terverifikasi pada [`ml/requirements.txt`](ml/requirements.txt), [`web/package.json`](web/package.json), [`data-science/streamlit/requirements.txt`](data-science/streamlit/requirements.txt), dan notebook `data-science/notebooks/`):
   - **Backend ML (`ml/`)**: `torch>=2.2.0`, `torchvision>=0.17.0`, `opencv-python-headless>=4.9.0`, `pillow>=10.0.0`, `pillow-heif>=0.16.0`, `scikit-learn>=1.4.0`, `pandas>=2.2.0`, `numpy>=1.26.0`, `joblib>=1.3.0`, `fastapi>=0.100.0`, `uvicorn[standard]>=0.23.0`, `pydantic>=2.0.0`, `httpx>=0.27.0`, `faiss-cpu>=1.8.0`, `google-genai>=1.0.0`, `pytest>=7.0.0`.
-  - **Frontend Web (`web/`)**: `next` (`^16.4.6`), `react` (`^18.3.1`), `@prisma/client` (`^5.21.1`), `@supabase/supabase-js` (`^2.119.2`), `@supabase/ssr` (`^0.12.7`), `@google/genai` (`^3.6.1`), `twilio` (`^6.3.1`), `whatsapp-web.js` (`^1.34.8`), `recharts` (`^3.10.1`), `zod` (`^4.6.7`).
+  - **Frontend & Full-Stack (`web/`)**: `next` (`^16.4.6`), `react` (`^18.3.1`), `tailwindcss` (`^3.4.14`), `lucide-react` (`^0.454.0`), `react-hook-form` (`^7.92.0`), `@prisma/client` (`^5.21.1`), `@supabase/supabase-js` (`^2.119.2`), `@supabase/ssr` (`^0.12.7`), `@google/genai` (`^3.6.1`), `twilio` (`^6.3.1`), `whatsapp-web.js` (`^1.34.8`), `recharts` (`^3.10.1`), `zod` (`^4.6.7`).
+  - **Data Science, Evaluasi & Dasbor (`data-science/`)**: `streamlit>=1.32.0`, `plotly>=5.20.0`, `pandas`, `numpy`, `scikit-learn`, `matplotlib`, `seaborn`, serta pada notebook eksperimen awal EasyOCR (`eda_and_ocr_experiment.ipynb`): `easyocr`, `jiwer`, `datasets` (HuggingFace), dan `gdown`.
 
 ### 3. Penanganan Class Imbalance, Augmentasi & Tuning Hyperparameter
 
@@ -400,11 +459,29 @@ NEXT_PUBLIC_SHOW_DEMO_CREDENTIALS=false
 
 ---
 
-## Evaluasi Model Forecasting & Recommendation Engine
+## Analisis Data Science, Forecasting, Recommendation Engine & Dasbor Streamlit
 
-Modul forecasting (`data-science/analytics/forecasting_engine.py`) berjalan secara internal di balik layar menggunakan artefak `data-science/models/forecast_model_best.joblib` untuk menyuplai proyeksi permintaan harian ke `recommendation_engine.py`, yang menghasilkan insight bisnis mingguan terstruktur ke pop-up rekomendasi di Dashboard Admin.
+### 1. Peran Data dalam Solusi UMKM
+Tim Data Science menghubungkan permasalahan operasional **Mie Ayam Surabaya** (selisih rekapitulasi manual, tidak terpantauannya tren permintaan & jam sibuk, serta pesan pelanggan saat tutup) ke solusi terukur melalui tiga jalur:
+1. **Penyediaan & Validasi Dataset AI**: menyiapkan dataset gambar tulisan tangan OCR 14 kelas bebas *data leakage* ([`DATA_DICTIONARY_OCR.md`](data-science/dataset/ocr/DATA_DICTIONARY_OCR.md)), dataset intent 1.204 sampel ([`DATA_DICTIONARY_INTENT.md`](data-science/dataset/chat/DATA_DICTIONARY_INTENT.md)), dan dataset sentimen 326 sampel ([`DATA_DICTIONARY_SENTIMENT.md`](data-science/dataset/chat/DATA_DICTIONARY_SENTIMENT.md)).
+2. **Analisis Bisnis, Time-Series Forecasting & Recommendation Engine**: mengolah data transaksi 30 hari ([`Analisis_Insight.ipynb`](data-science/notebooks/Analisis_Insight.ipynb), [`forecasting_engine.py`](data-science/analytics/forecasting_engine.py), [`recommendation_engine.py`](data-science/analytics/recommendation_engine.py), [`DATA_DICTIONARY_RECOMMENDATION.md`](data-science/analytics/DATA_DICTIONARY_RECOMMENDATION.md)) untuk memproyeksikan permintaan 7 hari ke depan dan menghasilkan rekomendasi aksi bagi pemilik usaha di pop-up *Insight Mingguan* Dashboard Admin (`/admin`).
+3. **Dasbor Analitik Interaktif Streamlit**: menyajikan KPI transaksi, tren pesanan, menu terlaris, kepadatan jam pemesanan WIB, dan ringkasan harian di [`data-science/streamlit/app.py`](data-science/streamlit/app.py).
 
-### Perbandingan Model Forecasting (Out-of-Sample 7 Hari Terakhir)
+### 2. Rumusan Pertanyaan Bisnis & Ringkasan Temuan Analisis
+Berdasarkan analisis pada [`data-science/notebooks/Analisis_Insight.ipynb`](data-science/notebooks/Analisis_Insight.ipynb) (data transaksi simulasi 30 hari dari `web/lib/admin/mock/seed.ts`, tanggal acuan `2026-11-14`):
+
+| No | Pertanyaan Bisnis | Temuan Aktual dari Analisis Data | Rekomendasi Operasional |
+| :---: | :--- | :--- | :--- |
+| 1 | Bagaimana kinerja penjualan dan tren permintaan pada rentang 7, 14, dan 30 hari? | 30 hari: `45` transaksi (`21` hari aktif), `224` porsi, omzet `Rp 3.850.000` (rata-rata `Rp 85.556`/nota; `7,47` porsi/hari). 7 hari terakhir: `10` transaksi, `55` porsi, omzet `Rp 1.050.000` (rata-rata harian `Rp 150.000`, naik `+233,33%` vs 7 hari sebelumnya `Rp 45.000`). Rata-rata Weekday (`9,38` porsi/hari) lebih tinggi dari Weekend (`5,29` porsi/hari) pada sampel simulasi. | Pantau perbandingan 7 hari berjalan terhadap proyeksi forecast harian; naikkan kesiapan bahan baku saat permintaan melebihi forecast `>= +15%`. |
+| 2 | Menu makanan dan minuman apa yang paling laris serta kombinasi menu apa yang paling sering dibeli bersama (*Market Basket*)? | Makanan terlaris: **Mie Ayam Pangsit** (`39` porsi, `Rp 975.000`), diikuti *Mie Ayam* (`28`), *Mie Ayam Komplit* (`27`), *Mie Ayam Bakso* (`24`). Minuman terlaris: **Es Teh** (`40` gelas, `Rp 200.000`). Pasangan nota tertinggi: **Es Teh + Mie Ayam Pangsit** (`15,56%` nota), diikuti *Mie Ayam Bakso + Mie Ayam Pangsit* (`13,33%`). | Gunakan pasangan minuman terlaris (*Es Teh*) sebagai paket *bundling* untuk mendongkrak menu makanan dengan penjualan di bawah 70% rata-rata kategori (`Rule 3`). |
+| 3 | Pada jam dan shift operasional (WIB) kapan kepadatan transaksi paling tinggi, serta seberapa besar peluang pesan saat warung tutup? | Jam puncak: **20.00 WIB** (`18` transaksi); shift **Dinner Peak (18.00–21.59 WIB)** menyumbang `36` dari `45` transaksi (`Rp 3.230.000`). Distribusi pencatatan: `28` foto OCR vs `17` manual. Terdapat `12` dari `25` pesan pelanggan masuk saat status warung `tutup`. | Selesaikan persiapan mie, kuah, dan topping minimal 30 menit sebelum jam puncak (`Rule 5`) serta aktifkan *auto-reply* jam buka & katalog saat warung tutup (`Rule 6`). |
+| 4 | Seberapa akurat proyeksi permintaan harian menggunakan model time-series dibandingkan baseline? | Model **Ridge Regression** mencapai `MAE 5,43` porsi dan `RMSE 7,69` porsi pada Temporal Holdout 7 hari terakhir, mengungguli 7-Day Moving Average (`MAE 6,71`), Random Forest (`6,86`), dan Gradient Boosting (`7,29`). | Gunakan `forecast_model_best.joblib` sebagai masukan *Rule-Based Recommendation Engine*, disertai catatan keterbatasan rentang data 30 hari (`CV 100,70%`, `MAPE 33,08%`). |
+
+### 3. Tahapan Data Wrangling & Verifikasi Ketepatan Data
+- **Transaksi & Analitik ([`Analisis_Insight.ipynb`](data-science/notebooks/Analisis_Insight.ipynb) & [`data-science/streamlit/utils/data_preprocessing.py`](data-science/streamlit/utils/data_preprocessing.py))**: normalisasi nama kolom, konversi tipe timestamp ke zona waktu **Asia/Jakarta (WIB / UTC+7)** dan kolom numerik, pemeriksaan *missing value* (`0`), duplikasi `id_nota` & `(id_nota, nama_menu)` (`0`), validasi integritas relasi `detail -> transaksi` (`0` orphan), pengisian kalender penuh 30 hari (`fillna(0)`), klasifikasi kategori `Makanan`/`Minuman`, serta kalibrasi threshold sensitivitas (`±15%` demand, `< 70%` rata-rata menu).
+- **Data OCR & Chat ([`eda_and_ocr_experiment.ipynb`](data-science/notebooks/eda_and_ocr_experiment.ipynb), [`prepare_umkm_ocr_dataset.py`](data-science/dataset/ocr/prepare_umkm_ocr_dataset.py), [`train_intent.py`](ml/scripts/train_intent.py), [`train_sentiment.py`](data-science/evaluation/train_sentiment.py))**: perbaikan tipe `list`->`str` pada `CORD-v2`, koreksi rotasi EXIF & konversi `.HEIC`, pemisahan *page-level* / *sheet-level* bebas kebocoran, deduplikasi berbasis `clean_text` (`overlap == 0`), validasi 4/4 skenario *Recommendation Engine* ([`recommendation_eval_report.json`](data-science/evaluation/reports/recommendation_eval_report.json)), serta *Promotion Gate* anti-regresi pada OCR.
+
+### 4. Perbandingan Model Forecasting (Out-of-Sample 7 Hari Terakhir)
 Sumber lengkap: [`data-science/evaluation/reports/forecasting_evaluation_report.md`](data-science/evaluation/reports/forecasting_evaluation_report.md) (Temporal Holdout Split, bebas *data leakage*).
 
 | Nama Model / Konfigurasi | Tipe | MAE (Porsi) | RMSE (Porsi) | MAPE (%) | Keterangan |
@@ -414,11 +491,42 @@ Sumber lengkap: [`data-science/evaluation/reports/forecasting_evaluation_report.
 | Random Forest Regressor | Machine Learning Regressor | 6.86 | 9.13 | 68.05% | Kandidat model berbasis fitur lag & kalender |
 | Gradient Boosting Regressor | Machine Learning Regressor | 7.29 | 10.26 | 83.35% | Kandidat model berbasis fitur lag & kalender |
 
-### Cara Menjalankan Recommendation Engine
-1. **Via Endpoint FastAPI (`ml/`)**:
+### 5. Cara Menjalankan Recommendation Engine & Dasbor Streamlit
+1. **Recommendation Engine via Endpoint FastAPI (`ml/`)**:
    - Pastikan dependensi terpasang (`pip install -r ml/requirements.txt`, termasuk `pandas`, `scikit-learn`, `joblib`).
    - Jalankan FastAPI service (`uvicorn app.main:app --port 8000` dari folder `ml/`), lalu kirim `POST /api/v1/ai/recommendations` (atau buka Dashboard Admin `/admin` yang memanggil proxy `/api/recommendations`).
 2. **Evaluasi Skenario Rule Engine Secara Mandiri**:
    ```bash
    python data-science/evaluation/evaluate_recommendation.py
    ```
+3. **Menjalankan Dasbor Analitik Interaktif Streamlit (`data-science/streamlit/`)**:
+   ```bash
+   cd data-science/streamlit
+   pip install -r requirements.txt
+   # (Opsional) Perbarui file CSV dari web/lib/admin/mock/seed.ts:
+   # npm install && npx tsx export_data.ts
+   streamlit run app.py
+   ```
+   Dasbor menampilkan filter rentang **7 / 14 / 30 hari**, kartu estimasi omzet, hari & jam terpadat WIB, total transaksi, porsi terjual, rata-rata nilai transaksi, grafik *Tren pesanan* (Plotly), *Menu terlaris*, *Jam pemesanan*, dan tabel *Ringkasan harian*.
+
+---
+
+## Ringkasan Bukti Implementasi Side Quest
+
+Tabel berikut hanya mencantumkan Side Quest yang benar-benar memiliki bukti implementasi pada repositori ini:
+
+| Jalur | Side Quest Terimplementasi | Bukti Nyata di Repositori |
+| :--- | :--- | :--- |
+| **Full-Stack** | Antarmuka modern responsif dengan CSS framework & UI component | Tailwind CSS + komponen modular di `web/components/public/`, `web/components/admin/ui/`, `web/components/admin/shell/` (*mobile bottom nav*, *drawer*, *swipe*). |
+| **Full-Stack** | Data tersimpan persisten & riwayat hasil Gen AI tersimpan di DB | Supabase PostgreSQL + RLS (`web/supabase-auth-rbac.sql`: `orders`, `menu_items`, `store_status`, `user_profiles`) & Prisma `ChatLog` (`web/prisma/schema.prisma`, termasuk `detectedIntent`, `confidence`, `botReply`, `sentiment`, `sentimentConfidence`). |
+| **Full-Stack** | Layanan Gen AI diakses melalui Backend (bukan langsung dari Frontend) | Seluruh pemanggilan ML/LLM melewati Next.js API Routes server-side (`web/app/api/orders/extract/route.ts`, `api/chat/route.ts`, `api/recommendations/route.ts`, `api/admin/sentiment/route.ts`, `api/admin/feedback-staging/**`, `web/lib/ml-client.ts`). |
+| **Full-Stack** | Hasil Data Science tampil pada fitur aplikasi web | Pop-up *Insight Mingguan* di Dashboard Admin (`web/app/admin/(panel)/page.tsx` via `/api/recommendations`) & halaman `/admin/laporan`. |
+| **Full-Stack** | Validasi schema pada endpoint kritis & penanganan error AI/DS jelas | Validasi `zod` pada `api/chat/route.ts`, `api/whatsapp/webhook/route.ts`, `api/admin/sentiment/route.ts`, dan `admin/(panel)/konten/page.tsx`; pesan error + fallback manual/lokal pada `orders/extract`, `recommendations`, `kurasi-ocr`, dan `ChatWidget`. |
+| **Full-Stack** | Kolaborasi Git/GitHub, kontrak API, & deployment online | Riwayat Git kolaboratif 3 learning path, kontrak [`docs/api-contract/openapi.yaml`](docs/api-contract/openapi.yaml), deployment Vercel + Supabase + RyHarPanel (serta opsi Modal/Docker). |
+| **Gen AI** | Penanganan *class imbalance*, augmentasi/tuning, & evaluasi *held-out test* | `WeightedRandomSampler(real_share=0.55)` + augmentasi affine/blur/noise (`train_custom_ocr.py`); `class_weight="balanced"` + `FeatureUnion` Word+Char & tuning `C=2.0` (`train_intent.py`); laporan held-out di `data-science/evaluation/reports/`. |
+| **Gen AI** | Model tambahan klasifikasi sentimen 2 kelas (`C15`) tampil di web | `data-science/evaluation/train_sentiment.py`, `ml/app/classifier/sentiment_service.py`, panel `/admin/sentimen`, badge sentimen di `/admin/chatbot`. |
+| **Gen AI** | Sistem RAG (`FAISS` + Embedding + Generation), Intent >= 4 kelas, Prompt terstruktur, & Uji >= 10 OOT | `ml/app/rag/` (`FAISS IndexFlatIP` + `gemini-embedding-001` fallback `tfidf_local`), 5 kelas intent (`keluhan` eskalasi owner), structured seller prompt (`web/lib/whatsapp/index.ts`), dan 14 skenario OOT teruji (`ml/tests/test_intent_chat.py`, `test_api.py`). |
+| **Gen AI** | Kontrak API, penanganan input tidak valid/kuota, integrasi WhatsApp, & Swagger/OpenAPI | `docs/api-contract/openapi.yaml`, Swagger UI `/docs` & `/openapi.json` FastAPI, quota cap Gemini `20/hari` + fallback lokal, integrasi WhatsApp (`api/whatsapp/webhook`, `api/whatsapp/twilio`), 115 pytest pass (`pytest ml/tests/`). |
+| **Data Science** | Dasbor interaktif Streamlit + indikator bisnis & filter periode | `data-science/streamlit/app.py` (Plotly, filter 7/14/30 hari, KPI omzet/transaksi/porsi/jam puncak) + skrip pembaruan data `data-science/streamlit/export_data.ts`. |
+| **Data Science** | Penyediaan data AI (kamus data, pelabelan, anti *data leakage*) | `DATA_DICTIONARY_OCR.md`, `DATA_DICTIONARY_INTENT.md`, `DATA_DICTIONARY_SENTIMENT.md`, `DATA_DICTIONARY_RECOMMENDATION.md`, `NEW_PAGES_GUIDE.md`, page-level/stratified split bebas leakage. |
+| **Data Science** | Model prediksi (*forecasting*), feature engineering, perbandingan model, & integrasi ke web | `forecasting_engine.py` (fitur lag/rolling/kalender kausal `shift(1)`), perbandingan 4 model (`forecasting_evaluation_report.md`), integrasi ke `/admin` via `/api/v1/ai/recommendations`. |
